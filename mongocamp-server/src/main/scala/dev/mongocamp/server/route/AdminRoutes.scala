@@ -18,6 +18,7 @@ import dev.mongocamp.server.route.parameter.paging.Paging
 import dev.mongocamp.server.route.parameter.paging.PagingFunctions
 import dev.mongocamp.server.service.ExistingResourceService
 import io.circe.generic.auto._
+import io.circe.Decoder
 import scala.concurrent.Future
 import sttp.capabilities.pekko.PekkoStreams
 import sttp.capabilities.WebSockets
@@ -31,6 +32,18 @@ import sttp.tapir.stringToPath
 
 object AdminRoutes extends BaseRoute with RoutesPlugin {
   private val adminBase = adminEndpoint.in("admin").tag("Admin")
+
+  // the roles are optional, like in the documentation of the API
+  implicit private val userInformationDecoder: Decoder[UserInformation] = Decoder.instance(
+    cursor =>
+      for {
+        userId   <- cursor.get[String]("userId")
+        password <- cursor.get[String]("password")
+        apiKey   <- cursor.get[Option[String]]("apiKey")
+        roles    <- cursor.get[Option[List[String]]]("roles")
+        disabled <- cursor.get[Option[Boolean]]("disabled")
+      } yield UserInformation(userId, password, apiKey, roles.getOrElse(List()), disabled)
+  )
 
   val listUsersEndpoint = adminBase
     .in("users")

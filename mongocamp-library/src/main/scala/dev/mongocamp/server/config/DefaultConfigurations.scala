@@ -17,6 +17,7 @@ object DefaultConfigurations {
   lazy val ConfigKeyAuthExpiringDuration       = "AUTH_EXPIRING_DURATION"
   lazy val ConfigKeyAuthRefreshGraceDuration   = "AUTH_REFRESH_GRACE_DURATION"
   lazy val ConfigKeyAuthGrantDeniedStatus      = "AUTH_GRANT_DENIED_STATUS"
+  lazy val ConfigKeyAuthRevalidateDuration     = "AUTH_REVALIDATE_DURATION"
   lazy val ConfigKeyAuthTokensMaxPerUser       = "AUTH_TOKENS_MAX_PER_USER"
   lazy val ConfigKeyRateLimitStore             = "RATE_LIMIT_STORE"
   lazy val ConfigKeyRateLimitLogin             = "RATE_LIMIT_LOGIN"

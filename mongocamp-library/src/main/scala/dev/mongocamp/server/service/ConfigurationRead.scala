@@ -93,6 +93,7 @@ trait ConfigurationRead extends LazyLogging {
     registerConfig(ConfigKeyAuthRefreshGraceDuration, MongoCampConfiguration.confTypeDuration)
     registerConfig(ConfigKeyAuthGrantDeniedStatus, MongoCampConfiguration.confTypeLong)
     replaceFormerDefault(ConfigKeyAuthGrantDeniedStatus, 401L)
+    registerConfig(ConfigKeyAuthRevalidateDuration, MongoCampConfiguration.confTypeDuration)
     registerConfig(ConfigKeyAuthTokensMaxPerUser, MongoCampConfiguration.confTypeLong)
     registerConfig(ConfigKeyRateLimitStore, MongoCampConfiguration.confTypeString)
     registerConfig(ConfigKeyRateLimitLogin, MongoCampConfiguration.confTypeString)

@@ -40,8 +40,10 @@ object TokenCache {
 
   /** @param sequence
     *   the order in which the tokens were made
+    * @param checkedAt
+    *   when the token was read from or written to the database last
     */
-  private case class CachedToken(user: UserInformation, sequence: Long)
+  private case class CachedToken(user: UserInformation, sequence: Long, checkedAt: Long = System.currentTimeMillis())
 
   private val sequence = new AtomicLong()
 
@@ -93,7 +95,7 @@ object TokenCache {
 
   private def validateKnownToken(token: String): Option[UserInformation] = {
     val cachedToken = internalTokenCache.getIfPresent(token)
-    if (cachedToken.isEmpty && authTokenCacheDB) {
+    if (authTokenCacheDB && !cachedToken.exists(isFresh)) {
       val userOption = tokenCacheDao
         .find(tokenFilter(token))
         .resultOption()
@@ -106,11 +108,13 @@ object TokenCache {
             result
           }
         )
-        .map(
-          tokenCache => handler.findUser(tokenCache.userId)
+        .flatMap(
+          tokenCache => handler.findUserOption(tokenCache.userId)
         )
-      if (userOption.isDefined) {
-        internalTokenCache.put(token, CachedToken(userOption.get, sequence.incrementAndGet()))
+      userOption match {
+        case Some(user) => internalTokenCache.put(token, CachedToken(user, cachedToken.map(_.sequence).getOrElse(sequence.incrementAndGet())))
+        // ended by another instance
+        case None => forget(token)
       }
       userOption
     }
@@ -118,6 +122,11 @@ object TokenCache {
       cachedToken.map(_.user)
     }
   }
+
+  // another instance can end the token or change its user, so the copy in the memory is only used for AUTH_REVALIDATE_DURATION
+  private def isFresh(cached: CachedToken): Boolean =
+    System
+      .currentTimeMillis() - cached.checkedAt < ConfigurationService.getConfigValue[Duration](DefaultConfigurations.ConfigKeyAuthRevalidateDuration).toMillis
 
   /** The token stays valid for the grace period (requests that are already on the way, concurrent clients) and is invalid afterwards. */
   def supersede(token: String, grace: FiniteDuration): Unit = {
@@ -152,7 +161,7 @@ object TokenCache {
 
   /** Revokes the tokens of a user (password changed, user deleted). `keep` stays valid, so that a user who changes the own password stays logged in.
     *
-    * Other instances that share the token database keep their in-memory copy for up to five minutes (the cache duration with AUTH_CACHE_DB).
+    * Other instances that share the token database keep their in-memory copy for up to AUTH_REVALIDATE_DURATION.
     */
   def invalidateUserTokens(userId: String, keep: Option[String] = None): Unit = {
     tokensOfUser(userId).filterNot(keep.contains).foreach(invalidateToken)
