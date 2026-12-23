@@ -194,7 +194,13 @@ object BucketFileRoutes extends BucketBaseRoute with RoutesPlugin {
     })
   }
 
+  private def checkFileId(fileId: String): Unit =
+    if (!ObjectId.isValid(fileId)) {
+      throw MongoCampException.badRequestException("the id is not a valid ObjectId, it must be a string with 24 hexadecimal characters")
+    }
+
   def getFileInformation(bucketName: String, fileId: String): FileInformation = {
+    checkFileId(fileId)
     val result = FileInformationDao(bucketName).findById(fileId).resultOption()
     result
       .map(
@@ -246,6 +252,7 @@ object BucketFileRoutes extends BucketBaseRoute with RoutesPlugin {
     parameter: String
   ): Future[Either[(StatusCode, ErrorDescription, ErrorDescription), DeleteResponse]] = {
     Future.successful(Right {
+      checkFileId(parameter)
       val fileCollectionDelete = FileInformationDao(authorizedCollectionRequest.collection).deleteOne(Map("_id" -> convertIdField(parameter))).result()
       val fileDeleted          = FileAdapterHolder.handler.deleteFile(authorizedCollectionRequest.collection, parameter)
       val deleteResponse       = DeleteResponse(fileCollectionDelete.wasAcknowledged() && fileDeleted, fileCollectionDelete.getDeletedCount)
@@ -274,6 +281,7 @@ object BucketFileRoutes extends BucketBaseRoute with RoutesPlugin {
   ): Future[Either[(StatusCode, ErrorDescription, ErrorDescription), UpdateResponse]] = {
     Future.successful(Right {
       val fileId = parameter._1
+      checkFileId(fileId)
       var fileInformation = FileInformationDao(authorizedCollectionRequest.collection)
         .findById(fileId)
         .resultOption()
