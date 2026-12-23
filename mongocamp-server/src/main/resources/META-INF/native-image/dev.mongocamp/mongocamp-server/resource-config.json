@@ -92,10 +92,7 @@
         "pattern": "\\QmimeByExtensions.txt\\E"
       },
       {
-        "pattern": "\\Qorg/joda/time/tz/data/Europe/Berlin\\E"
-      },
-      {
-        "pattern": "\\Qorg/joda/time/tz/data/ZoneInfoMap\\E"
+        "pattern": "org/joda/time/tz/data/.*"
       },
       {
         "pattern": "\\Qorg/quartz/core/quartz-build.properties\\E"

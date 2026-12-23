@@ -2,6 +2,7 @@ package dev.mongocamp.server.route
 
 import dev.mongocamp.driver.mongodb._
 import dev.mongocamp.server.converter.ExtendedJsonWriter
+import dev.mongocamp.server.converter.LuceneFilter
 import dev.mongocamp.server.converter.LuceneQueryTools
 import dev.mongocamp.server.converter.MongoCampBsonConverter
 import dev.mongocamp.server.converter.MongoCampBsonConverter.convertFields
@@ -13,7 +14,6 @@ import dev.mongocamp.server.route.parameter.ExtendedJsonFunctions
 import dev.mongocamp.server.service.DocumentExportService
 import dev.mongocamp.server.service.SecretFieldService
 import java.nio.charset.StandardCharsets
-import org.apache.lucene.search.Query
 import org.apache.pekko.stream.scaladsl.Source
 import org.apache.pekko.util.ByteString
 import org.mongodb.scala.bson.collection.immutable.Document
@@ -36,9 +36,7 @@ object DocumentExportRoutes extends CollectionBaseRoute {
     .in("export")
     .in(query[String]("format").description("ndjson (one JSON document per line), json (one array) or csv").default("ndjson"))
     .in(
-      query[Option[Query]]("filter")(using Codec.listHeadOption(LuceneQueryTools.filterCodec))
-        .description("Filter Query like on the list of documents, by default all documents are exported")
-        .default(None)
+      LuceneQueryTools.filterInput("Filter Query like on the list of documents, by default all documents are exported")
     )
     .in(query[List[String]]("sort").description("Sorting like on the list of documents, a leading - sorts descending").default(List.empty))
     .in(query[List[String]]("projection").description("The fields to export, for csv they are the columns in this order").default(List.empty))
@@ -59,7 +57,7 @@ object DocumentExportRoutes extends CollectionBaseRoute {
 
   def exportDocuments(
     authorizedCollectionRequest: AuthorizedCollectionRequest,
-    parameter: (String, Option[Query], List[String], List[String], Option[Int], Option[String])
+    parameter: (String, Option[LuceneFilter], List[String], List[String], Option[Int], Option[String])
   ): Future[Either[(StatusCode, ErrorDescription, ErrorDescription), (String, Source[ByteString, Any])]] =
     Future.successful(Right {
       val (formatName, luceneFilter, sortFields, projectionFields, limit, extendedJson) = parameter
@@ -70,7 +68,7 @@ object DocumentExportRoutes extends CollectionBaseRoute {
       limit.foreach(
         value => if (value <= 0) throw MongoCampException.badRequestException("limit has to be greater than 0")
       )
-      val filter = convertFields(LuceneQueryTools.toFilterMap(luceneFilter))
+      val filter = convertFields(LuceneQueryTools.toFilterMap(luceneFilter, authorizedCollectionRequest.collection))
       val sort = sortFields
         .map(
           field => if (field.startsWith("-")) (field.substring(1) -> -1) else (field -> 1)

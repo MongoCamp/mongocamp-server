@@ -4,8 +4,7 @@ import dev.mongocamp.server.test.client.api.CollectionApi
 import dev.mongocamp.server.test.client.api.DocumentApi
 import dev.mongocamp.server.test.MongoCampBaseServerSuite
 
-// Probe of the Lucene gaps after mongodb-driver 3.3.7 (plan 05 phase 9). What works is pinned, so a downgrade of the driver fails here; known wrong results
-// are `.fail` tests: they pass while the driver is wrong and fail when it is fixed (then move them up and delete the entry in docs/guide/api-behaviour.md).
+// Probe of the Lucene filters of the driver. What works is pinned, so a downgrade of the driver fails here.
 class LuceneFilterLeftoversSuite extends MongoCampBaseServerSuite {
 
   private lazy val documentsApi = DocumentApi()
@@ -48,7 +47,7 @@ class LuceneFilterLeftoversSuite extends MongoCampBaseServerSuite {
     assertEquals(ids("city:A"), Nil)
   }
 
-  test("number wildcards find nothing (driver gap, answer should be 1,2 and 3,4)".fail) {
+  test("number wildcards") {
     assertEquals(ids("n:1*"), List("1", "2"))
     assertEquals(ids("n:2?"), List("3", "4"))
   }
