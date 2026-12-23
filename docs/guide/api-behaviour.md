@@ -81,7 +81,7 @@ A named zone follows the daylight saving time, an offset does not: on 2026-03-29
 `GET /auth/token/refresh` issues a new token. The bearer token that was used for the call stays valid for a grace period (`AUTH_REFRESH_GRACE_DURATION`, default 60 seconds, for concurrent requests) and is
 invalid afterwards. A call with basic auth or an API key has no bearer token and revokes nothing.
 
-The token only identifies the user: its claims are `user` and `isAdmin` (plus `exp`, `iat`, `jti` and `iss`). It does not contain the API key, the roles or the grants, so its size does not grow with the grants of the user (browsers drop cookies over about 4 KB, proxies often limit headers to about 8 KB). The server resolves roles and grants itself on every request. `/auth/profile` returns the API key, roles and grants, `/auth/permissions` returns what the user may do.
+The token only identifies the user: its claims are `user` and `isAdmin` (plus `exp`, `iat`, `jti` and `iss`). It does not contain the API key, the roles or the grants, so its size does not grow with the grants of the user (browsers drop cookies over about 4 KB, proxies often limit headers to about 8 KB). The server resolves roles and grants itself on every request. `/auth/profile` returns the roles and grants, `/auth/permissions` returns what the user may do.
 
 Changes to a user apply to the tokens that are already issued (`mongo` auth handler):
 - a new password revokes all tokens of the user. `PATCH /auth/profile/password` keeps the bearer token that was used for the call, so the user stays logged in and the other sessions end.
@@ -91,6 +91,17 @@ Changes to a user apply to the tokens that are already issued (`mongo` auth hand
 With `AUTH_CACHE_DB` and several server instances, the other instances keep their in-memory copy of a token for up to five minutes.
 
 The token database (`AUTH_CACHE_DB`) holds the SHA-256 of each token, not the token, so reading the collection does not give usable tokens. Entries written before 1.9.2 hold the token itself; they stay valid until they expire (`AUTH_EXPIRING_DURATION`), so nobody has to log in again after the upgrade.
+
+## Passwords and API keys
+With the `mongo` auth handler the server stores passwords as salted scrypt hashes and API keys as their SHA-256, in the same format as `nuxt-mongocamp-server`.
+- Hashes of older versions (SHA-256 without a salt) are accepted and replaced at the next login.
+- Plain API keys of older versions are replaced by their hash when the server starts. The keys stay valid.
+- An API key is only returned when it is generated. `apiKey` of a user or profile is empty afterwards.
+- `PATCH /auth/profile/password` and `PATCH /auth/profile/apikey` need the current password in the field `currentPassword`: 400 without it, 401 if it is wrong. The routes for admins do not need it.
+
+::: warning
+An older server cannot check the new hashes. Back up the users collection before the upgrade if you may have to go back.
+:::
 
 ## Permissions
 

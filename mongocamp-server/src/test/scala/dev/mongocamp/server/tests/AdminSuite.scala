@@ -39,7 +39,8 @@ class AdminSuite extends MongoCampBaseServerSuite {
     assertEquals(apiKey.value.isBlank, false)
 
     val user = executeRequestToResponse(adminApi.getUser("", "", adminBearerToken, "")("myTestUser"))
-    assertEquals(user.apiKey, Some(apiKey.value))
+    // the key is answered once, only its hash is stored
+    assertEquals(user.apiKey, None)
   }
 
   test("update password for user as admin") {

@@ -11,7 +11,6 @@ import dev.mongocamp.server.route.parameter.paging.Paging
 import dev.mongocamp.server.service.ConfigurationService
 import io.circe.syntax._
 import io.circe.Json
-import java.security.MessageDigest
 import java.time.Instant
 import java.util.UUID
 import org.joda.time.DateTime
@@ -28,6 +27,7 @@ trait AuthHolder {
 
   def findUserOption(userId: String): Option[UserInformation]
 
+  /** The user with this password (as the user typed it), 401 for a wrong one. */
   def findUser(userId: String, password: String): UserInformation
 
   def findUserByApiKeyOption(apiKey: String): Option[UserInformation]
@@ -41,8 +41,6 @@ trait AuthHolder {
   def findRole(roles: String): Option[Role] = findRoles(List(roles)).headOption
 
   def findRoles(userInformation: UserInformation): List[Role] = findRoles(userInformation.roles)
-
-  def encryptPassword(password: String): String = MessageDigest.getInstance("SHA-256").digest(password.getBytes("UTF-8")).map("%02x".format(_)).mkString
 
   // The token only identifies the user. The server never reads the claims back (a token is validated against the TokenCache, which holds
   // the user), so roles and grants are not needed in it:
@@ -138,7 +136,7 @@ object AuthHolder {
         }
       case a: AuthInputBasicWithApiKey =>
         if (a.basic.isDefined) {
-          AuthHolder.handler.findUser(a.basic.get.username, AuthHolder.handler.encryptPassword(a.basic.get.password.getOrElse("not_set")))
+          AuthHolder.handler.findUser(a.basic.get.username, a.basic.get.password.getOrElse("not_set"))
         }
         else if (a.apiKey.isDefined) {
           val apiKey = a.apiKey.get
@@ -154,7 +152,7 @@ object AuthHolder {
         }
       case a: AuthInputBasic =>
         if (a.basic.isDefined) {
-          AuthHolder.handler.findUser(a.basic.get.username, AuthHolder.handler.encryptPassword(a.basic.get.password.getOrElse("not_set")))
+          AuthHolder.handler.findUser(a.basic.get.username, a.basic.get.password.getOrElse("not_set"))
         }
         else {
           throw MongoCampException.unauthorizedException()
@@ -165,7 +163,7 @@ object AuthHolder {
           userInfo
         }
         else if (a.basic.isDefined) {
-          AuthHolder.handler.findUser(a.basic.get.username, AuthHolder.handler.encryptPassword(a.basic.get.password.getOrElse("not_set")))
+          AuthHolder.handler.findUser(a.basic.get.username, a.basic.get.password.getOrElse("not_set"))
         }
         else if (a.apiKey.isDefined) {
           val apiKey = a.apiKey.get
@@ -185,7 +183,7 @@ object AuthHolder {
           userInfo
         }
         else if (a.basic.isDefined) {
-          AuthHolder.handler.findUser(a.basic.get.username, AuthHolder.handler.encryptPassword(a.basic.get.password.getOrElse("not_set")))
+          AuthHolder.handler.findUser(a.basic.get.username, a.basic.get.password.getOrElse("not_set"))
         }
         else {
           throw MongoCampException.unauthorizedException()

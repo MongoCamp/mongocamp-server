@@ -15,6 +15,9 @@ libraryDependencies += "com.softwaremill.sttp.client3" %% "core"               %
 
 libraryDependencies += "com.github.jwt-scala" %% "jwt-circe" % "12.2.1"
 
+// scrypt for the password hashes, the JDK has none
+libraryDependencies += "org.bouncycastle" % "bcprov-jdk18on" % "1.87"
+
 libraryDependencies += "org.jgroups" % "jgroups" % "5.5.8.Final"
 
 libraryDependencies += "org.quartz-scheduler" % "quartz"   % "2.5.2"

@@ -7,6 +7,7 @@ import dev.mongocamp.server.model.ModelConstants
 import dev.mongocamp.server.service.ConfigurationService
 import dev.mongocamp.server.test.client.api.AuthApi
 import dev.mongocamp.server.test.client.model
+import dev.mongocamp.server.test.client.model.CurrentPasswordRequest
 import dev.mongocamp.server.test.client.model.Grant
 import dev.mongocamp.server.test.client.model.Login
 import dev.mongocamp.server.test.client.model.PasswordUpdateRequest
@@ -92,7 +93,7 @@ class AuthSuite extends MongoCampBaseServerSuite {
 
   test("a refresh with an api key does not revoke a token") {
     val login  = executeRequestToResponse(adminApi.login(Login(TestAdditions.adminUser, TestAdditions.adminPassword)))
-    val apiKey = executeRequestToResponse(adminApi.generateNewApiKey("", "", login.authToken, "")()).value
+    val apiKey = executeRequestToResponse(adminApi.generateNewApiKey("", "", login.authToken, "")(CurrentPasswordRequest(TestAdditions.adminPassword))).value
     // the generated client always sends an Authorization header, an api key call has none
     val request = adminApi.refreshToken("", "", "", apiKey)()
     val refresh = executeRequestToResponse(request.copy(headers = request.headers.filterNot(_.is("Authorization"))))
@@ -102,19 +103,19 @@ class AuthSuite extends MongoCampBaseServerSuite {
 
   test("update api key") {
     clearAdminToken
-    val updateResponse = executeRequestToResponse(adminApi.generateNewApiKey("", "", adminBearerToken, "")())
+    val updateResponse = executeRequestToResponse(adminApi.generateNewApiKey("", "", adminBearerToken, "")(CurrentPasswordRequest(TestAdditions.adminPassword)))
     assertEquals(updateResponse.value.isBlank, false)
     val userProfile = executeRequestToResponse(adminApi.userProfile("", "", adminBearerToken, "")())
-    assertEquals(updateResponse.value, userProfile.apiKey.getOrElse("not_set"))
+    // the key is answered once, only its hash is stored
+    assertEquals(userProfile.apiKey, None)
   }
 
   test("token claims do not contain the api key, roles or grants") {
     clearAdminToken
-    val apiKey  = executeRequestToResponse(adminApi.generateNewApiKey("", "", adminBearerToken, "")()).value
+    val apiKey  = executeRequestToResponse(adminApi.generateNewApiKey("", "", adminBearerToken, "")(CurrentPasswordRequest(TestAdditions.adminPassword))).value
     val login   = executeRequestToResponse(adminApi.login(Login(TestAdditions.adminUser, TestAdditions.adminPassword)))
     val refresh = executeRequestToResponse(adminApi.refreshToken("", "", login.authToken, "")())
-    // the owner of the token still gets the api key in the response, only the token itself must not carry it
-    assertEquals(login.userProfile.apiKey, Some(apiKey))
+    assertEquals(login.userProfile.apiKey, None)
     List(login.authToken, refresh.authToken).foreach(
       token => {
         val payload = new String(java.util.Base64.getUrlDecoder.decode(token.split('.')(1)), "UTF-8")
@@ -136,11 +137,11 @@ class AuthSuite extends MongoCampBaseServerSuite {
 
   test("update password") {
     val newPassword    = "test1234"
-    val updateResponse = executeRequestToResponse(adminApi.updatePassword("", "", testUserBearerToken, "")(PasswordUpdateRequest(newPassword)))
+    val updateResponse = executeRequestToResponse(adminApi.updatePassword("", "", testUserBearerToken, "")(PasswordUpdateRequest(newPassword, Some(TestAdditions.testPassword))))
     assertEquals(updateResponse.value, true)
     val userProfile = executeRequestToResponse(adminApi.login(Login(TestAdditions.testUser, newPassword)))
     assertEquals(userProfile.userProfile.user, TestAdditions.testUser)
-    executeRequestToResponse(adminApi.updatePassword("", "", testUserBearerToken, "")(PasswordUpdateRequest(TestAdditions.testPassword)))
+    executeRequestToResponse(adminApi.updatePassword("", "", testUserBearerToken, "")(PasswordUpdateRequest(TestAdditions.testPassword, Some(newPassword))))
   }
 
   test("permissions of an admin are resolved for every collection") {

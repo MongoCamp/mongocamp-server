@@ -10,6 +10,7 @@ import dev.mongocamp.server.route.parameter.paging.Paging
 import dev.mongocamp.server.service.ConfigurationService
 import io.circe.generic.auto._
 import io.circe.parser._
+import java.security.MessageDigest
 
 class StaticAuthHolder extends AuthHolder {
 
@@ -21,8 +22,9 @@ class StaticAuthHolder extends AuthHolder {
       )
       .filter(_.isRight)
       .map(_.getOrElse(None).get)
+      // the configuration holds the plain passwords, a slow hash of them would protect nothing
       .map(
-        userInfo => userInfo.copy(password = encryptPassword(userInfo.password))
+        userInfo => userInfo.copy(password = SecretHash.sha256(userInfo.password))
       )
   }
 
@@ -39,7 +41,7 @@ class StaticAuthHolder extends AuthHolder {
   override def findUser(userId: String, password: String): UserInformation = {
     users
       .find(
-        user => user.userId.equalsIgnoreCase(userId) && user.password.equals(password)
+        user => user.userId.equalsIgnoreCase(userId) && MessageDigest.isEqual(user.password.getBytes, SecretHash.sha256(password).getBytes)
       )
       .getOrElse(throw userOrPasswordException)
   }

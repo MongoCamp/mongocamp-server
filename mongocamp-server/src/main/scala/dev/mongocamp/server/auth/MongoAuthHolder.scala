@@ -19,6 +19,7 @@ import dev.mongocamp.server.route.parameter.paging.Paging
 import dev.mongocamp.server.route.parameter.paging.PagingFunctions
 import dev.mongocamp.server.service.ConfigurationService
 import org.mongodb.scala.model.Filters
+import org.mongodb.scala.result.UpdateResult
 import scala.util.Random
 import sttp.model.StatusCode
 
@@ -26,6 +27,7 @@ class MongoAuthHolder extends AuthHolder {
 
   private val KeyUserId   = "userId"
   private val KeyApiKey   = "apiKey"
+  private val KeyApiKeyHash = "apiKeyHash"
   private val KeyPassword = "password"
   private val KeyRoles    = "roles"
 
@@ -40,7 +42,7 @@ class MongoAuthHolder extends AuthHolder {
         val generatedUserId = "admin"
         val roleName        = "adminRole"
         userDao
-          .insertOne(UserInformation(userId = generatedUserId, password = encryptPassword(newPassword), apiKey = None, roles = List(roleName)))
+          .insertOne(UserInformation(userId = generatedUserId, password = SecretHash.hashPassword(newPassword), apiKey = None, roles = List(roleName)))
           .result()
 
         userDao.createUniqueIndexForField(KeyUserId).result()
@@ -64,6 +66,7 @@ class MongoAuthHolder extends AuthHolder {
         println(s"* Password: $newPassword")
         println("****************************************")
       }
+      hashApiKeys()
       true
     }
     catch {
@@ -71,11 +74,38 @@ class MongoAuthHolder extends AuthHolder {
     }
   }
 
+  /** Stores the plain api keys of an older version as their hash. The keys stay valid, but they cannot be read any more. */
+  def hashApiKeys(): Unit = {
+    userDao
+      .find(Map(KeyApiKey -> Map("$type" -> "string", "$ne" -> "")))
+      .resultList()
+      .flatMap(_.apiKey)
+      .foreach(replacePlainApiKey)
+  }
+
+  private def replacePlainApiKey(apiKey: String): Unit = setFields(Map(KeyApiKey -> apiKey), apiKeyFields(apiKey))
+
+  private def apiKeyFields(apiKey: String): Map[String, Any] = Map(KeyApiKey -> null, KeyApiKeyHash -> SecretHash.sha256(apiKey))
+
+  /** Changes only these fields, the user can have more fields than this server knows. */
+  private def setFields(filter: Map[String, Any], fields: Map[String, Any]): UpdateResult = userDao.updateOne(filter, Map("$set" -> fields)).result()
+
   override def findUserOption(userId: String) = {
     userDao.find(KeyUserId, userId).resultOption()
   }
   override def findUser(userId: String, password: String): UserInformation = {
-    userDao.find(Map(KeyUserId -> userId, KeyPassword -> password)).resultOption().getOrElse(throw userOrPasswordException)
+    val user = findUserOption(userId).getOrElse {
+      SecretHash.verifyNothing(password)
+      throw userOrPasswordException
+    }
+    if (!SecretHash.verifyPassword(password, user.password)) {
+      throw userOrPasswordException
+    }
+    if (SecretHash.needsUpgrade(user.password)) {
+      // only if the password was not changed in the meantime
+      setFields(Map(KeyUserId -> userId, KeyPassword -> user.password), Map(KeyPassword -> SecretHash.hashPassword(password)))
+    }
+    user
   }
 
   override def findRoles(roles: List[String]): List[Role] = {
@@ -87,14 +117,17 @@ class MongoAuthHolder extends AuthHolder {
     if (findUserOption(userInformation.userId).isDefined) {
       throw MongoCampException("User already exists.", StatusCode.BadRequest)
     }
-    val userToAdd = userInformation.copy(password = encryptPassword(userInformation.password))
-    userDao.insertOne(userToAdd).result()
-    findUser(userToAdd.userId, userToAdd.password)
+    val apiKey = userInformation.apiKey.filterNot(_.isBlank)
+    userDao.insertOne(userInformation.copy(password = SecretHash.hashPassword(userInformation.password), apiKey = None)).result()
+    apiKey.foreach(
+      key => setFields(Map(KeyUserId -> userInformation.userId), apiKeyFields(key))
+    )
+    findUser(userInformation.userId)
   }
 
   def updateUsersRoles(userId: String, roles: List[String]): UserInformation = {
-    val userInformation = findUser(userId)
-    userDao.replaceOne(Map(KeyUserId -> userId), userInformation.copy(roles = roles)).result()
+    findUser(userId)
+    setFields(Map(KeyUserId -> userId), Map(KeyRoles -> roles))
     val updatedUser = findUser(userId)
     // the tokens of the user use the new roles right away
     TokenCache.refreshUserTokens(updatedUser)
@@ -112,8 +145,8 @@ class MongoAuthHolder extends AuthHolder {
 
   /** Revokes the tokens of the user (the old password may have leaked), except `keepToken` (the token of a user who changes the own password). */
   def updatePasswordForUser(userId: String, newPassword: String, keepToken: Option[String] = None): Boolean = {
-    val userInformation = findUser(userId)
-    val updateResult    = userDao.replaceOne(Map(KeyUserId -> userId), userInformation.copy(password = encryptPassword(newPassword))).result()
+    findUser(userId)
+    val updateResult = setFields(Map(KeyUserId -> userId), Map(KeyPassword -> SecretHash.hashPassword(newPassword)))
     if (updateResult.wasAcknowledged() && updateResult.getMatchedCount == 1) {
       TokenCache.invalidateUserTokens(userId, keepToken)
     }
@@ -121,9 +154,9 @@ class MongoAuthHolder extends AuthHolder {
   }
 
   def updateApiKeyUser(userId: String): String = {
-    val userInformation = findUser(userId)
-    val apiKey          = Random.alphanumeric.take(ConfigurationService.getConfigValue[Long](DefaultConfigurations.ConfigKeyAuthApiKeyLength).toInt).mkString
-    val updateResult    = userDao.replaceOne(Map(KeyUserId -> userId), userInformation.copy(apiKey = Some(apiKey))).result()
+    findUser(userId)
+    val apiKey       = Random.alphanumeric.take(ConfigurationService.getConfigValue[Long](DefaultConfigurations.ConfigKeyAuthApiKeyLength).toInt).mkString
+    val updateResult = setFields(Map(KeyUserId -> userId), apiKeyFields(apiKey))
     if (updateResult.wasAcknowledged() && updateResult.getModifiedCount == 1) {
       TokenCache.refreshUserTokens(findUser(userId))
       apiKey
@@ -138,8 +171,12 @@ class MongoAuthHolder extends AuthHolder {
       throw apiKeyException
     }
     else {
-      val searchMap = Map(KeyApiKey -> apiKey)
-      userDao.find(searchMap).resultOption()
+      userDao.find(Map(KeyApiKeyHash -> SecretHash.sha256(apiKey))).resultOption().orElse {
+        // a plain key of an older version that was not replaced at the start (a restored backup)
+        val user = userDao.find(Map(KeyApiKey -> apiKey)).resultOption()
+        user.foreach(_ => replacePlainApiKey(apiKey))
+        user.map(_.copy(apiKey = None))
+      }
     }
   }
 

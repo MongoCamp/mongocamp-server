@@ -126,7 +126,7 @@ object AdminRoutes extends BaseRoute with RoutesPlugin {
     .in("apikey")
     .out(jsonBody[JsonValue[String]])
     .summary("Update ApiKey")
-    .description("Generate an new APIkey for the user")
+    .description("Generate an new APIkey for the user. The key is only returned here, the server stores its hash.")
     .method(Method.PATCH)
     .name("gnerateNewApiKeyForUser")
     .serverLogic(
