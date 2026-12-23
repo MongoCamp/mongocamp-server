@@ -1,5 +1,6 @@
 package dev.mongocamp.server.service
 
+import dev.mongocamp.server.auth.LoginLimit
 import dev.mongocamp.server.config.DefaultConfigurations
 import dev.mongocamp.server.exception.MongoCampException
 import dev.mongocamp.server.model.MongoCampConfiguration
@@ -29,6 +30,7 @@ object ConfigurationValueService {
       throw MongoCampException.badRequestException(s"the masked value of ${configuration.key} cannot be stored")
     }
     def invalid = throw MongoCampException.badRequestException(s"invalid value for configuration ${configuration.key} of type $configType")
+    if (configuration.key == DefaultConfigurations.ConfigKeyRateLimitLogin && !isLoginLimit(value)) invalid
     configType match {
       case s"List[$elementType]" =>
         value match {
@@ -43,6 +45,12 @@ object ConfigurationValueService {
         }
       case _ => convert(configType, value).getOrElse(invalid)
     }
+  }
+
+  // an empty text switches the limit off
+  private def isLoginLimit(value: Any): Boolean = value match {
+    case text: String => text.isBlank || LoginLimit.parse(text).isDefined
+    case _            => false
   }
 
   private def convert(elementType: String, value: Any): Option[Any] = (elementType, value) match {

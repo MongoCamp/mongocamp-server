@@ -1,6 +1,7 @@
 package dev.mongocamp.server.route
 
 import dev.mongocamp.server.auth.AuthHolder
+import dev.mongocamp.server.auth.ClientAddress
 import dev.mongocamp.server.config.DefaultConfigurations
 import dev.mongocamp.server.converter.TapirSchema
 import dev.mongocamp.server.exception
@@ -23,6 +24,9 @@ abstract class BaseRoute extends TapirSchema with SchemaDerivation {
     (error._1, error._2, error._2)
 
   protected val baseEndpoint = endpoint.errorOut(errorEndpointDefinition)
+
+  /** The address of the client, for the limit of the failed logins. It is not a part of the documentation. */
+  protected lazy val clientAddress: EndpointInput[String] = extractFromRequest(ClientAddress.of)
 
   protected val securedEndpointDefinition = {
     val token               = auth.apiKey(header[Option[String]]("X-AUTH-APIKEY").example(Some("secret1234")).description("Static API Key of the User"))
@@ -56,7 +60,9 @@ abstract class BaseRoute extends TapirSchema with SchemaDerivation {
     else {
       throw exception.MongoCampException("not expected setting", StatusCode.InternalServerError)
     }
-    baseEndpoint.securityIn(authInput)
+    baseEndpoint.securityIn(
+      (authInput: EndpointInput[_ <: AuthInput]).asInstanceOf[EndpointInput[AuthInput]].and(clientAddress).mapTo[AuthInputWithAddress]
+    )
   }
 
   protected val securedEndpoint = securedEndpointDefinition.serverSecurityLogic(

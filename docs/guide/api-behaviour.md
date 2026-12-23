@@ -99,6 +99,9 @@ With the `mongo` auth handler the server stores passwords as salted scrypt hashe
 - An API key is only returned when it is generated. `apiKey` of a user or profile is empty afterwards.
 - `PATCH /auth/profile/password` and `PATCH /auth/profile/apikey` need the current password in the field `currentPassword`: 400 without it, 401 if it is wrong. The routes for admins do not need it.
 
+- After 10 failed logins of a user from one address in 15 minutes the server answers 429 with the header `Retry-After` (`RATE_LIMIT_LOGIN`). Behind a reverse proxy set `RATE_LIMIT_TRUSTED_PROXIES`.
+- The routes for documents never answer `password`, `apiKey` and `apiKeyHash` of the users collection and `value` of the configuration collection.
+
 ::: warning
 An older server cannot check the new hashes. Back up the users collection before the upgrade if you may have to go back.
 :::

@@ -2,7 +2,8 @@ package dev.mongocamp.server.exception
 
 import sttp.model.StatusCode
 
-case class MongoCampException(message: String, statusCode: StatusCode, errorCode: Int = -1, additionalInfo: String = "") extends Exception {
+case class MongoCampException(message: String, statusCode: StatusCode, errorCode: Int = -1, additionalInfo: String = "", retryAfterSeconds: Option[Long] = None)
+    extends Exception {
   override def getMessage: String = message
 }
 

@@ -1,0 +1,125 @@
+package dev.mongocamp.server.tests
+
+import dev.mongocamp.server.database.TestAdditions
+import dev.mongocamp.server.test.client.api.AdminApi
+import dev.mongocamp.server.test.client.model.UserInformation
+import dev.mongocamp.server.test.MongoCampBaseServerSuite
+import dev.mongocamp.server.test.TestServer
+import java.util.Base64
+import sttp.client3._
+import sttp.model.Method
+
+// failed logins are counted per user and address (RATE_LIMIT_LOGIN, 10/15m like in the nuxt server)
+class LoginLimitSuite extends MongoCampBaseServerSuite {
+
+  private lazy val adminApi: AdminApi = AdminApi()
+
+  private val limitKey = "RATE_LIMIT_LOGIN"
+
+  private def send(method: Method, path: String, body: Option[String], headers: Map[String, String] = Map()): Response[Either[String, String]] = {
+    val request = basicRequest.method(method, uri"${TestServer.serverBaseUrl + path}").headers(headers)
+    TestAdditions.backend.send(body.map(request.body(_).contentType("application/json")).getOrElse(request))
+  }
+
+  private def login(userId: String, password: String, headers: Map[String, String] = Map()): Response[Either[String, String]] =
+    send(Method.POST, "/auth/login", Some(s"""{"userId":"$userId","password":"$password"}"""), headers)
+
+  private def basic(userId: String, password: String): Response[Either[String, String]] = {
+    val credentials = Base64.getEncoder.encodeToString(s"$userId:$password".getBytes("UTF-8"))
+    send(Method.GET, "/auth/authenticated", None, Map("Authorization" -> s"Basic $credentials"))
+  }
+
+  private def setLimit(value: String): Unit = {
+    val response = send(Method.PATCH, s"/system/configurations/$limitKey", Some(s"""{"value":"$value"}"""), Map("Authorization" -> s"Bearer $adminBearerToken"))
+    assertEquals(response.code.code, 200, response.body.toString)
+  }
+
+  private def withUser(userId: String)(body: => Unit): Unit = {
+    executeRequestToResponse(adminApi.addUser("", "", adminBearerToken, "")(UserInformation(userId, "password-1", None, List("test"))))
+    try body
+    finally executeRequestToResponse(adminApi.deleteUser("", "", adminBearerToken, "")(userId))
+  }
+
+  private def fail(userId: String, times: Int): Unit =
+    (1 to times).foreach(
+      attempt => assertEquals(login(userId, "wrong").code.code, 401, s"attempt $attempt")
+    )
+
+  test("the login is refused after ten failed ones, with the right password too") {
+    withUser("limitUser") {
+      fail("limitUser", 10)
+      val refused = login("limitUser", "password-1")
+      assertEquals(refused.code.code, 429)
+      assertEquals(refused.header("x-error-code"), Some("4291"))
+      val retryAfter = refused.header("Retry-After").flatMap(_.toLongOption).getOrElse(0L)
+      assert(retryAfter > 0 && retryAfter <= 15 * 60, retryAfter)
+      // another user of the same address is not affected
+      assertEquals(login(TestAdditions.adminUser, TestAdditions.adminPassword).code.code, 200)
+    }
+  }
+
+  test("a login resets the count") {
+    withUser("limitResetUser") {
+      fail("limitResetUser", 9)
+      assertEquals(login("limitResetUser", "password-1").code.code, 200)
+      fail("limitResetUser", 9)
+      assertEquals(login("limitResetUser", "password-1").code.code, 200)
+    }
+  }
+
+  test("an unknown user is limited like a known one") {
+    fail("limitUnknownUser", 10)
+    assertEquals(login("limitUnknownUser", "wrong").code.code, 429)
+  }
+
+  test("basic auth and the login share the count") {
+    withUser("limitBasicUser") {
+      fail("limitBasicUser", 5)
+      (1 to 5).foreach(
+        _ => assertEquals(basic("limitBasicUser", "wrong").code.code, 401)
+      )
+      assertEquals(basic("limitBasicUser", "password-1").code.code, 429)
+      assertEquals(login("limitBasicUser", "password-1").code.code, 429)
+    }
+  }
+
+  test("the check of the current password is limited") {
+    withUser("limitProfileUser") {
+      val token = login("limitProfileUser", "password-1").body.toOption.flatMap("\"authToken\":\"([^\"]+)\"".r.findFirstMatchIn(_)).map(_.group(1)).get
+      def update(path: String, body: String) = send(Method.PATCH, s"/auth/profile/$path", Some(body), Map("Authorization" -> s"Bearer $token")).code.code
+      (1 to 5).foreach(
+        _ => {
+          assertEquals(update("password", """{"password":"new","currentPassword":"wrong"}"""), 401)
+          assertEquals(update("apikey", """{"currentPassword":"wrong"}"""), 401)
+        }
+      )
+      assertEquals(update("password", """{"password":"new","currentPassword":"password-1"}"""), 429)
+      assertEquals(update("apikey", """{"currentPassword":"password-1"}"""), 429)
+    }
+  }
+
+  test("a forged X-Forwarded-For does not reset the count") {
+    (1 to 10).foreach(
+      i => assertEquals(login("limitForwardedUser", "wrong", Map("X-Forwarded-For" -> s"10.0.0.$i")).code.code, 401)
+    )
+    assertEquals(login("limitForwardedUser", "wrong", Map("X-Forwarded-For" -> "10.0.0.99")).code.code, 429)
+  }
+
+  test("the limit can be changed and switched off") {
+    try {
+      setLimit("2/1m")
+      fail("limitConfigUser", 2)
+      assertEquals(login("limitConfigUser", "wrong").code.code, 429)
+      setLimit("")
+      fail("limitConfigUser", 12)
+    }
+    finally setLimit("10/15m")
+  }
+
+  test("a limit that cannot be read is refused") {
+    val headers = Map("Authorization" -> s"Bearer $adminBearerToken")
+    List("ten", "10", "0/15m", "10/soon").foreach(
+      value => assertEquals(send(Method.PATCH, s"/system/configurations/$limitKey", Some(s"""{"value":"$value"}"""), headers).code.code, 400, value)
+    )
+  }
+}

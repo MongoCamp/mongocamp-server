@@ -22,6 +22,8 @@ object ErrorCodes {
   val forbiddenStage: Int             = 4031
   val forbiddenCollectionInStage: Int = 4032
 
+  val rateLimited: Int = 4291
+
   val jobAlreadyAdded: Int    = 4121
   val jobCouldNotUpdated: Int = 4122
   val jobCouldNotFound: Int   = 4041
