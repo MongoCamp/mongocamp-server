@@ -94,7 +94,12 @@ object AuthHolder {
     }
   }
 
-  def findUserInformationByLoginRequest(loginInformation: Any): UserInformation = {
+  def findUserInformationByLoginRequest(loginInformation: Any): UserInformation = loginInformation match {
+    case AuthInputWithAddress(credentials, address) => findUserByCredentials(credentials, address)
+    case _                                          => throw MongoCampException.badAuthConfiguration()
+  }
+
+  private def findUserByCredentials(loginInformation: AuthInput, address: String): UserInformation = {
     val userInformation = loginInformation match {
       case a: AuthInputBearer =>
         if (a.bearerToken.isEmpty) {
@@ -136,7 +141,7 @@ object AuthHolder {
         }
       case a: AuthInputBasicWithApiKey =>
         if (a.basic.isDefined) {
-          AuthHolder.handler.findUser(a.basic.get.username, a.basic.get.password.getOrElse("not_set"))
+          LoginLimiter.findUser(a.basic.get.username, a.basic.get.password.getOrElse("not_set"), address)
         }
         else if (a.apiKey.isDefined) {
           val apiKey = a.apiKey.get
@@ -152,7 +157,7 @@ object AuthHolder {
         }
       case a: AuthInputBasic =>
         if (a.basic.isDefined) {
-          AuthHolder.handler.findUser(a.basic.get.username, a.basic.get.password.getOrElse("not_set"))
+          LoginLimiter.findUser(a.basic.get.username, a.basic.get.password.getOrElse("not_set"), address)
         }
         else {
           throw MongoCampException.unauthorizedException()
@@ -163,7 +168,7 @@ object AuthHolder {
           userInfo
         }
         else if (a.basic.isDefined) {
-          AuthHolder.handler.findUser(a.basic.get.username, a.basic.get.password.getOrElse("not_set"))
+          LoginLimiter.findUser(a.basic.get.username, a.basic.get.password.getOrElse("not_set"), address)
         }
         else if (a.apiKey.isDefined) {
           val apiKey = a.apiKey.get
@@ -183,7 +188,7 @@ object AuthHolder {
           userInfo
         }
         else if (a.basic.isDefined) {
-          AuthHolder.handler.findUser(a.basic.get.username, a.basic.get.password.getOrElse("not_set"))
+          LoginLimiter.findUser(a.basic.get.username, a.basic.get.password.getOrElse("not_set"), address)
         }
         else {
           throw MongoCampException.unauthorizedException()

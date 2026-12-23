@@ -1,6 +1,7 @@
 package dev.mongocamp.server.route
 
 import dev.mongocamp.server.auth.AuthHolder
+import dev.mongocamp.server.auth.LoginLimiter
 import dev.mongocamp.server.auth.MongoAuthHolder
 import dev.mongocamp.server.auth.TokenCache
 import dev.mongocamp.server.config.DefaultConfigurations
@@ -35,19 +36,20 @@ object AuthRoutes extends BaseRoute {
     .in("auth")
     .in("login")
     .in(jsonBody[Login].description("Login Information for your Users").example(Login("myUser", "privatePassword")))
+    .in(clientAddress)
     .out(jsonBody[LoginResult])
     .summary("Login User")
-    .description("Login for one user and return Login Information")
+    .description("Login for one user and return Login Information. Too many failed logins of a user from one address are answered with 429 and the header Retry-After.")
     .tag("Auth")
     .method(Method.POST)
     .name("login")
     .serverLogic(
-      loginInformation => generateAuthToken(loginInformation)
+      (loginInformation, address) => generateAuthToken(loginInformation, address)
     )
 
-  def generateAuthToken(loginInformation: Login): Future[Either[(StatusCode, ErrorDescription, ErrorDescription), LoginResult]] = {
+  def generateAuthToken(loginInformation: Login, address: String): Future[Either[(StatusCode, ErrorDescription, ErrorDescription), LoginResult]] = {
     Future.successful {
-      val user                     = AuthHolder.handler.findUser(loginInformation.userId, loginInformation.password)
+      val user                     = LoginLimiter.findUser(loginInformation.userId, loginInformation.password, address)
       val loginResult: LoginResult = AuthHolder.handler.generateLoginResult(user)
       EventSystem.publish(LoginEvent(user))
       Right(loginResult)
@@ -192,22 +194,24 @@ object AuthRoutes extends BaseRoute {
     .in("password")
     .in(jsonBody[OwnPasswordUpdateRequest])
     .in(auth.bearer[Option[String]]())
+    .in(clientAddress)
     .out(jsonBody[JsonValue[Boolean]])
     .summary("Update Password")
     .description("Change Password of logged in User, which needs the current password. The other tokens of the user are revoked, the bearer token that was used for the call stays valid.")
     .method(Method.PATCH)
     .name("updatePassword")
     .serverLogic(
-      loggedInUser => parameter => updatePassword(loggedInUser, parameter._1, parameter._2)
+      loggedInUser => parameter => updatePassword(loggedInUser, parameter._1, parameter._2, parameter._3)
     )
 
   def updatePassword(
     loggedInUser: UserInformation,
     loginToUpdate: OwnPasswordUpdateRequest,
-    token: Option[String] = None
+    token: Option[String],
+    address: String
   ): Future[Either[(StatusCode, ErrorDescription, ErrorDescription), JsonValue[Boolean]]] = {
     Future.successful {
-      AuthHolder.handler.findUser(loggedInUser.userId, loginToUpdate.currentPassword)
+      LoginLimiter.findUser(loggedInUser.userId, loginToUpdate.currentPassword, address)
       val result = AuthHolder.handler.asInstanceOf[MongoAuthHolder].updatePasswordForUser(loggedInUser.userId, loginToUpdate.password, token)
       if (result) {
         EventSystem.publish(UpdatePasswordEvent(loggedInUser, loggedInUser.userId))
@@ -220,21 +224,23 @@ object AuthRoutes extends BaseRoute {
     .in("profile")
     .in("apikey")
     .in(jsonBody[CurrentPasswordRequest])
+    .in(clientAddress)
     .out(jsonBody[JsonValue[String]])
     .summary("Update ApiKey")
     .description("Generate new ApiKey of logged in User, which needs the current password. The key is only returned here, the server stores its hash.")
     .method(Method.PATCH)
     .name("generateNewApiKey")
     .serverLogic(
-      loggedInUser => request => updateApiKey(loggedInUser, request)
+      loggedInUser => parameter => updateApiKey(loggedInUser, parameter._1, parameter._2)
     )
 
   def updateApiKey(
     loggedInUser: UserInformation,
-    request: CurrentPasswordRequest
+    request: CurrentPasswordRequest,
+    address: String
   ): Future[Either[(StatusCode, ErrorDescription, ErrorDescription), JsonValue[String]]] = {
     Future.successful {
-      AuthHolder.handler.findUser(loggedInUser.userId, request.currentPassword)
+      LoginLimiter.findUser(loggedInUser.userId, request.currentPassword, address)
       val result = AuthHolder.handler.asInstanceOf[MongoAuthHolder].updateApiKeyUser(loggedInUser.userId)
       EventSystem.publish(UpdateApiKeyEvent(loggedInUser, loggedInUser.userId))
       Right(JsonValue(result))

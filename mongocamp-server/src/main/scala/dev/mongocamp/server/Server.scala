@@ -160,6 +160,8 @@ object Server extends LazyLogging with RouteConcatenation with RestServer {
     doBeforeServerStartUp()
     Http()
       .newServerAt(interface, port)
+      // the address of the client, for the limit of the failed logins
+      .adaptSettings(_.withRemoteAddressAttribute(true))
       .bindFlow(routeHandler(routes))
       .map(
         serverBinding => {

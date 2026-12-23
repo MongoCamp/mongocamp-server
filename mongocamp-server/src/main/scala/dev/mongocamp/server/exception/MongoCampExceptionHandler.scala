@@ -3,8 +3,10 @@ package dev.mongocamp.server.exception
 import com.typesafe.scalalogging.LazyLogging
 import dev.mongocamp.server.exception.ErrorDefinition.errorEndpointDefinition
 import scala.concurrent.Future
+import sttp.model.HeaderNames
 import sttp.model.StatusCode
 import sttp.monad.MonadError
+import sttp.tapir.header
 import sttp.tapir.server.interceptor.exception.ExceptionContext
 import sttp.tapir.server.interceptor.exception.ExceptionHandler
 import sttp.tapir.server.model.ValuedEndpointOutput
@@ -16,7 +18,11 @@ class MongoCampExceptionHandler extends ExceptionHandler[Future] with LazyLoggin
     val response = ctx.e match {
       case jEx: MongoCampException =>
         val description = ErrorDescription(jEx.errorCode, jEx.message, jEx.additionalInfo)
-        ValuedEndpointOutput(errorEndpointDefinition, (jEx.statusCode, description, description))
+        jEx.retryAfterSeconds match {
+          case Some(seconds) =>
+            ValuedEndpointOutput(errorEndpointDefinition.and(header[Long](HeaderNames.RetryAfter)), (jEx.statusCode, description, description, seconds))
+          case None => ValuedEndpointOutput(errorEndpointDefinition, (jEx.statusCode, description, description))
+        }
       case ex: Exception =>
         // the full error is logged, the client only gets a description without the address of the database server
         val databaseException = DatabaseErrorDescription.findDatabaseException(ex)
