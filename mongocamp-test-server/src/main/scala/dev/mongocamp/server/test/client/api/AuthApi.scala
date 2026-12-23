@@ -26,7 +26,7 @@ class AuthApi(baseUrl: String) extends ClientCirceSchema {
     *
     * Available security schemes: httpAuth1 (http) httpAuth (http) apiKeyAuth (apiKey)
     */
-  def generateNewApiKey(username: String, password: String, bearerToken: String, apiKey: String)() =
+  def generateNewApiKey(username: String, password: String, bearerToken: String, apiKey: String)(currentPasswordRequest: CurrentPasswordRequest) =
     basicRequest
       .method(Method.PATCH, uri"$baseUrl/auth/profile/apikey")
       .contentType("application/json")
@@ -35,6 +35,7 @@ class AuthApi(baseUrl: String) extends ClientCirceSchema {
       .auth
       .bearer(bearerToken)
       .header("X-AUTH-APIKEY", apiKey)
+      .body(currentPasswordRequest)
       .response(asJson[JsonValueString])
 
   /** Check a given Login for is authenticated

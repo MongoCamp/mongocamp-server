@@ -47,7 +47,7 @@ object AuthRoutes extends BaseRoute {
 
   def generateAuthToken(loginInformation: Login): Future[Either[(StatusCode, ErrorDescription, ErrorDescription), LoginResult]] = {
     Future.successful {
-      val user                     = AuthHolder.handler.findUser(loginInformation.userId, AuthHolder.handler.encryptPassword(loginInformation.password))
+      val user                     = AuthHolder.handler.findUser(loginInformation.userId, loginInformation.password)
       val loginResult: LoginResult = AuthHolder.handler.generateLoginResult(user)
       EventSystem.publish(LoginEvent(user))
       Right(loginResult)
@@ -190,11 +190,11 @@ object AuthRoutes extends BaseRoute {
   val updatePasswordEndpoint = authBase
     .in("profile")
     .in("password")
-    .in(jsonBody[PasswordUpdateRequest])
+    .in(jsonBody[OwnPasswordUpdateRequest])
     .in(auth.bearer[Option[String]]())
     .out(jsonBody[JsonValue[Boolean]])
     .summary("Update Password")
-    .description("Change Password of logged in User. The other tokens of the user are revoked, the bearer token that was used for the call stays valid.")
+    .description("Change Password of logged in User, which needs the current password. The other tokens of the user are revoked, the bearer token that was used for the call stays valid.")
     .method(Method.PATCH)
     .name("updatePassword")
     .serverLogic(
@@ -203,10 +203,11 @@ object AuthRoutes extends BaseRoute {
 
   def updatePassword(
     loggedInUser: UserInformation,
-    loginToUpdate: PasswordUpdateRequest,
+    loginToUpdate: OwnPasswordUpdateRequest,
     token: Option[String] = None
   ): Future[Either[(StatusCode, ErrorDescription, ErrorDescription), JsonValue[Boolean]]] = {
     Future.successful {
+      AuthHolder.handler.findUser(loggedInUser.userId, loginToUpdate.currentPassword)
       val result = AuthHolder.handler.asInstanceOf[MongoAuthHolder].updatePasswordForUser(loggedInUser.userId, loginToUpdate.password, token)
       if (result) {
         EventSystem.publish(UpdatePasswordEvent(loggedInUser, loggedInUser.userId))
@@ -218,17 +219,22 @@ object AuthRoutes extends BaseRoute {
   val updateApiKeyEndpoint = authBase
     .in("profile")
     .in("apikey")
+    .in(jsonBody[CurrentPasswordRequest])
     .out(jsonBody[JsonValue[String]])
     .summary("Update ApiKey")
-    .description("Generate new ApiKey of logged in User")
+    .description("Generate new ApiKey of logged in User, which needs the current password. The key is only returned here, the server stores its hash.")
     .method(Method.PATCH)
     .name("generateNewApiKey")
     .serverLogic(
-      loggedInUser => _ => updateApiKey(loggedInUser)
+      loggedInUser => request => updateApiKey(loggedInUser, request)
     )
 
-  def updateApiKey(loggedInUser: UserInformation): Future[Either[(StatusCode, ErrorDescription, ErrorDescription), JsonValue[String]]] = {
+  def updateApiKey(
+    loggedInUser: UserInformation,
+    request: CurrentPasswordRequest
+  ): Future[Either[(StatusCode, ErrorDescription, ErrorDescription), JsonValue[String]]] = {
     Future.successful {
+      AuthHolder.handler.findUser(loggedInUser.userId, request.currentPassword)
       val result = AuthHolder.handler.asInstanceOf[MongoAuthHolder].updateApiKeyUser(loggedInUser.userId)
       EventSystem.publish(UpdateApiKeyEvent(loggedInUser, loggedInUser.userId))
       Right(JsonValue(result))

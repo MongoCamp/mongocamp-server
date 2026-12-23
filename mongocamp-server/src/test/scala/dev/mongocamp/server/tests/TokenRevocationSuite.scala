@@ -28,7 +28,7 @@ class TokenRevocationSuite extends MongoCampBaseServerSuite {
       val current = login("password-1")
       val other   = login("password-1")
       assertEquals(authenticatedStatus(other), StatusCode.Ok.code)
-      val updated = executeRequestToResponse(authApi.updatePassword("", "", current, "")(PasswordUpdateRequest("password-2")))
+      val updated = executeRequestToResponse(authApi.updatePassword("", "", current, "")(PasswordUpdateRequest("password-2", Some("password-1"))))
       assertEquals(updated.value, true)
       assertEquals(authenticatedStatus(current), StatusCode.Ok.code)
       assertEquals(authenticatedStatus(other), StatusCode.Unauthorized.code)
