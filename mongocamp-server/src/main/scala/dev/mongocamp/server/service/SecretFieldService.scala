@@ -8,7 +8,7 @@ import dev.mongocamp.server.exception.MongoCampException
   */
 object SecretFieldService {
 
-  private val UserFields = Set("password", "apiKey")
+  private val UserFields = Set("password", "apiKey", "apiKeyHash")
 
   // expressions can reach every field of the document ($$ROOT, $getField), they are not needed to read users
   private val ExpressionOperators = Set("$expr", "$where", "$jsonSchema")
