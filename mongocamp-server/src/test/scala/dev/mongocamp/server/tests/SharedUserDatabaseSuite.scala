@@ -139,8 +139,16 @@ class SharedUserDatabaseSuite extends MongoCampBaseServerSuite {
 
   test("a user can be added without roles") {
     val added = send(Method.PUT, "/admin/users", bearer(adminBearerToken), Some(s"""{"userId":"$userId","password":"$password"}"""))
-    assertEquals(added.code.code, 200, added.body.merge)
-    assert(added.body.merge.contains("\"roles\":[]"), added.body.merge)
-    executeRequestToResponse(adminApi.deleteUser("", "", adminBearerToken, "")(userId))
+    try {
+      assertEquals(added.code.code, 200, added.body.merge)
+      assert(added.body.merge.contains("\"roles\":[]"), added.body.merge)
+      // the field is only there for a disabled user
+      List(added, login(), send(Method.GET, "/admin/users", bearer(adminBearerToken))).foreach {
+        response =>
+          assertEquals(response.code.code, 200)
+          assert(!response.body.merge.contains("disabled"), response.body.merge)
+      }
+    }
+    finally executeRequestToResponse(adminApi.deleteUser("", "", adminBearerToken, "")(userId))
   }
 }
