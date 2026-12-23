@@ -49,6 +49,7 @@ import dev.mongocamp.server.service.CollectionStatusService
 import dev.mongocamp.server.service.ConfigurationService
 import dev.mongocamp.server.service.GrantDenied
 import dev.mongocamp.server.service.SchemaService
+import dev.mongocamp.server.service.SecretFieldService
 import org.apache.lucene.search.Query
 import scala.concurrent.Future
 import sttp.capabilities
@@ -666,6 +667,7 @@ object CollectionRoutes extends CollectionBaseRoute with RoutesPlugin {
     parameter: (String, Paging)
   ): Future[Either[(StatusCode, ErrorDescription, ErrorDescription), (List[Any], PaginationInfo)]] = {
     Future.successful(Right {
+      SecretFieldService.checkField(authorizedCollectionRequest.collection, parameter._1)
       val fieldName   = "$" + parameter._1
       val pagingInfo  = parameter._2
       val rowsPerPage = pagingInfo.rowsPerPage.getOrElse(PagingFunctions.DefaultRowsPerPage)
