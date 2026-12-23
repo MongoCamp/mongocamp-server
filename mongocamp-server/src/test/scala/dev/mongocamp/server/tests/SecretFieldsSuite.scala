@@ -1,5 +1,6 @@
 package dev.mongocamp.server.tests
 
+import dev.mongocamp.server.database.MongoDatabase
 import dev.mongocamp.server.database.TestAdditions
 import dev.mongocamp.server.exception.ErrorCodes
 import dev.mongocamp.server.test.MongoCampBaseServerSuite
@@ -110,5 +111,18 @@ class SecretFieldsSuite extends MongoCampBaseServerSuite {
     val result = documents(name, "?filter=password:visible")
     assertEquals(result._1, 200)
     assert(result._2.contains("visible"), result._2)
+  }
+
+  test("the values of the configurations are only answered by their own route") {
+    val configurations = MongoDatabase.CollectionNameConfiguration
+    val list           = documents(configurations, "?rowsPerPage=500")
+    assertEquals(list._1, 200, list._2)
+    assert(list._2.contains("AUTH_SECRET"), list._2)
+    assert(!list._2.contains("\"value\""), list._2)
+    val pipeline = aggregate(configurations, """[{"stage":"project","value":{"key":1,"copy":"$value"}}]""")
+    assertEquals(pipeline._1, 200, pipeline._2)
+    assert(!pipeline._2.contains("\"copy\""), pipeline._2)
+    assertRefused(documents(configurations, "?filter=" + encoded("value:a*")))
+    assertEquals(aggregate("test", s"""[{"stage":"lookup","value":{"from":"$configurations","pipeline":[],"as":"c"}}]""")._1, 403)
   }
 }

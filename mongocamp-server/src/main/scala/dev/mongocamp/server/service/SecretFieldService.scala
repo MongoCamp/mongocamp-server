@@ -3,21 +3,27 @@ package dev.mongocamp.server.service
 import dev.mongocamp.server.database.MongoDatabase
 import dev.mongocamp.server.exception.MongoCampException
 
-/** The password hash and the api key of the users collection. The routes for documents and collections do not answer them, and they refuse requests that would
-  * give them away in another form (a copy under another name, a filter that guesses them). `GET /admin/users` is the way to read users.
+/** The password hash and the api key of the users collection and the values of the configurations (`AUTH_SECRET`). The routes for documents and collections do not answer them, and they refuse requests that would
+  * give them away in another form (a copy under another name, a filter that guesses them). `GET /admin/users` and `GET /system/configurations` are the ways to read them.
   */
 object SecretFieldService {
 
   private val UserFields = Set("password", "apiKey", "apiKeyHash")
 
-  // expressions can reach every field of the document ($$ROOT, $getField), they are not needed to read users
+  private val ConfigurationFields = Set("value")
+
+  // expressions can reach every field of the document ($$ROOT, $getField), they are not needed to read these collections
   private val ExpressionOperators = Set("$expr", "$where", "$jsonSchema")
 
-  /** The secret fields of a collection (`mc_users`, `<default database>:mc_users`), empty for every other collection. */
+  /** The secret fields of a collection (`mc_users`, `<default database>:mc_users`, `mc_configuration`), empty for every other collection. */
   def fieldsOf(collection: String): Set[String] = {
     val name      = CollectionNameService.parse(collection)
     val inDefault = name.database.forall(_.equalsIgnoreCase(MongoDatabase.databaseProvider.DefaultDatabaseName))
-    if (inDefault && name.name == MongoDatabase.CollectionNameUsers) UserFields else Set()
+    name.name match {
+      case MongoDatabase.CollectionNameUsers if inDefault         => UserFields
+      case MongoDatabase.CollectionNameConfiguration if inDefault => ConfigurationFields
+      case _                                                      => Set()
+    }
   }
 
   def without(collection: String, document: Map[String, Any]): Map[String, Any] = document -- fieldsOf(collection)
@@ -59,5 +65,5 @@ object SecretFieldService {
     case _                     =>
   }
 
-  private def refuse(field: String) = throw MongoCampException.badRequestException(s"$field cannot be used for the users collection")
+  private def refuse(field: String) = throw MongoCampException.badRequestException(s"$field cannot be used for this collection")
 }
