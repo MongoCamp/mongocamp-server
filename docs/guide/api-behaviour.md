@@ -94,6 +94,8 @@ Changes to a user apply to the tokens that are already issued (`mongo` auth hand
 - deleting a user revokes all tokens of the user.
 - new roles and a new API key apply to the existing tokens right away. Changed grants of a role always did, the server reads the roles on every check.
 
+A user holds at most 100 tokens (`AUTH_TOKENS_MAX_PER_USER`). A login or refresh over the limit ends the oldest token of the user.
+
 With `AUTH_CACHE_DB` and several server instances, the other instances keep their in-memory copy of a token for up to five minutes.
 
 The token database (`AUTH_CACHE_DB`) holds the SHA-256 of each token, not the token, so reading the collection does not give usable tokens. Entries written before 1.9.2 hold the token itself; they stay valid until they expire (`AUTH_EXPIRING_DURATION`), so nobody has to log in again after the upgrade.
@@ -105,7 +107,7 @@ With the `mongo` auth handler the server stores passwords as salted scrypt hashe
 - An API key is only returned when it is generated. `apiKey` of a user or profile is empty afterwards.
 - `PATCH /auth/profile/password` and `PATCH /auth/profile/apikey` need the current password in the field `currentPassword`: 400 without it, 401 if it is wrong. The routes for admins do not need it.
 
-- After 10 failed logins of a user from one address in 15 minutes the server answers 429 with the header `Retry-After` (`RATE_LIMIT_LOGIN`). Behind a reverse proxy (Kubernetes, Coolify) set `RATE_LIMIT_TRUSTED_PROXY_COUNT` to the number of proxies.
+- After 10 failed logins of a user from one address in 15 minutes the server answers 429 with the header `Retry-After` (`RATE_LIMIT_LOGIN`). Behind a reverse proxy (Kubernetes, Coolify) set `RATE_LIMIT_TRUSTED_PROXY_COUNT` to the number of proxies. With several instances set `RATE_LIMIT_STORE=mongo`, otherwise each instance counts for itself.
 - The routes for documents never answer `password`, `apiKey` and `apiKeyHash` of the users collection and `value` of the configuration collection. A filter, sort or distinct on these fields is a `400`. `$lookup`, `$graphLookup` and `$unionWith` on these collections are a `403`, also for administrators.
 
 ::: warning
