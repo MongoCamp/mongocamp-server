@@ -18,6 +18,7 @@ object DefaultConfigurations {
   lazy val ConfigKeyAuthRefreshGraceDuration = "AUTH_REFRESH_GRACE_DURATION"
   lazy val ConfigKeyAuthGrantDeniedStatus    = "AUTH_GRANT_DENIED_STATUS"
   lazy val ConfigKeyRateLimitLogin           = "RATE_LIMIT_LOGIN"
+  lazy val ConfigKeyRateLimitTrustedProxyCount = "RATE_LIMIT_TRUSTED_PROXY_COUNT"
   lazy val ConfigKeyRateLimitTrustedProxies  = "RATE_LIMIT_TRUSTED_PROXIES"
   lazy val ConfigKeyImportMaxBytes           = "IMPORT_MAX_BYTES"
   lazy val ConfigKeyAuthPrefix               = "AUTH_PREFIX"

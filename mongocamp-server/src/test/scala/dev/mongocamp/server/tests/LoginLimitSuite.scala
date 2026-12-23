@@ -14,7 +14,8 @@ class LoginLimitSuite extends MongoCampBaseServerSuite {
 
   private lazy val adminApi: AdminApi = AdminApi()
 
-  private val limitKey = "RATE_LIMIT_LOGIN"
+  private val limitKey      = "RATE_LIMIT_LOGIN"
+  private val proxyCountKey = "RATE_LIMIT_TRUSTED_PROXY_COUNT"
 
   private def send(method: Method, path: String, body: Option[String], headers: Map[String, String] = Map()): Response[Either[String, String]] = {
     val request = basicRequest.method(method, uri"${TestServer.serverBaseUrl + path}").headers(headers)
@@ -29,9 +30,18 @@ class LoginLimitSuite extends MongoCampBaseServerSuite {
     send(Method.GET, "/auth/authenticated", None, Map("Authorization" -> s"Basic $credentials"))
   }
 
+  private def updateConfiguration(key: String, value: String): Response[Either[String, String]] =
+    send(Method.PATCH, s"/system/configurations/$key", Some(s"""{"value":$value}"""), Map("Authorization" -> s"Bearer $adminBearerToken"))
+
   private def setLimit(value: String): Unit = {
-    val response = send(Method.PATCH, s"/system/configurations/$limitKey", Some(s"""{"value":"$value"}"""), Map("Authorization" -> s"Bearer $adminBearerToken"))
+    val response = updateConfiguration(limitKey, s"\"$value\"")
     assertEquals(response.code.code, 200, response.body.toString)
+  }
+
+  private def withProxyCount(count: Int)(body: => Unit): Unit = {
+    assertEquals(updateConfiguration(proxyCountKey, count.toString).code.code, 200)
+    try body
+    finally assertEquals(updateConfiguration(proxyCountKey, "0").code.code, 200)
   }
 
   private def withUser(userId: String)(body: => Unit): Unit = {
@@ -120,6 +130,23 @@ class LoginLimitSuite extends MongoCampBaseServerSuite {
     val headers = Map("Authorization" -> s"Bearer $adminBearerToken")
     List("ten", "10", "0/15m", "10/soon").foreach(
       value => assertEquals(send(Method.PATCH, s"/system/configurations/$limitKey", Some(s"""{"value":"$value"}"""), headers).code.code, 400, value)
+    )
+  }
+
+  test("behind a proxy the clients are told apart by the address that the proxy added") {
+    withProxyCount(1) {
+      // the client writes what it wants on the left, the proxy adds the address of the client on the right
+      (1 to 10).foreach(
+        i => assertEquals(login("limitProxyUser", "wrong", Map("X-Forwarded-For" -> s"10.0.0.$i, 203.0.113.1")).code.code, 401)
+      )
+      assertEquals(login("limitProxyUser", "wrong", Map("X-Forwarded-For" -> "10.0.0.99, 203.0.113.1")).code.code, 429)
+      assertEquals(login("limitProxyUser", "wrong", Map("X-Forwarded-For" -> "203.0.113.2")).code.code, 401)
+    }
+  }
+
+  test("a count of proxies that is no positive number is refused") {
+    List("-1", "\"one\"").foreach(
+      value => assertEquals(updateConfiguration(proxyCountKey, value).code.code, 400, value)
     )
   }
 }

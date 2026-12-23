@@ -47,9 +47,25 @@ class LoginCounterSuite extends munit.FunSuite {
 
   test("the forwarded address is only read from a trusted proxy") {
     val forwarded = List("1.1.1.1, 2.2.2.2, 10.0.0.2")
-    assertEquals(ClientAddress.of(Some("9.9.9.9"), forwarded, List("10.0.0.1")), "9.9.9.9")
-    assertEquals(ClientAddress.of(Some("10.0.0.1"), forwarded, List("10.0.0.1", "10.0.0.2")), "2.2.2.2")
-    assertEquals(ClientAddress.of(Some("10.0.0.1"), Nil, List("10.0.0.1")), "10.0.0.1")
-    assertEquals(ClientAddress.of(None, forwarded, List("10.0.0.1")), "unknown")
+    assertEquals(ClientAddress.of(Some("9.9.9.9"), forwarded, 0, List("10.0.0.1")), "9.9.9.9")
+    assertEquals(ClientAddress.of(Some("10.0.0.1"), forwarded, 0, List("10.0.0.1", "10.0.0.2")), "2.2.2.2")
+    assertEquals(ClientAddress.of(Some("10.0.0.1"), Nil, 0, List("10.0.0.1")), "10.0.0.1")
+    assertEquals(ClientAddress.of(None, forwarded, 0, List("10.0.0.1")), "unknown")
+  }
+
+  test("with a count of proxies the client is the entry at this position from the right") {
+    val connection                                      = Some("10.42.0.7")
+    def client(count: Int, header: String*): String = ClientAddress.of(connection, header.toList, count, Nil)
+    assertEquals(client(1, "6.6.6.6, 1.1.1.1"), "1.1.1.1")
+    assertEquals(client(2, "6.6.6.6, 1.1.1.1, 10.0.0.2"), "1.1.1.1")
+    // a header that is sent several times is one list
+    assertEquals(client(2, "6.6.6.6, 1.1.1.1", "10.0.0.2"), "1.1.1.1")
+    assertEquals(client(1, "1.1.1.1:50123"), "1.1.1.1")
+    assertEquals(client(1, "[2001:db8::1]:50123"), "2001:db8::1")
+    // not through all proxies, or no address
+    assertEquals(client(2, "1.1.1.1"), "10.42.0.7")
+    assertEquals(client(1), "10.42.0.7")
+    assertEquals(client(1, "1.1.1.1, unknown"), "10.42.0.7")
+    assertEquals(client(1, "1.1.1.1,"), "10.42.0.7")
   }
 }
