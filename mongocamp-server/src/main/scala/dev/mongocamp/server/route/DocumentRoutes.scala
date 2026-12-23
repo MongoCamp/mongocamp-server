@@ -29,6 +29,7 @@ import dev.mongocamp.server.plugin.RoutesPlugin
 import dev.mongocamp.server.route.parameter.paging.Paging
 import dev.mongocamp.server.route.parameter.paging.PagingFunctions
 import dev.mongocamp.server.route.parameter.ExtendedJsonFunctions
+import dev.mongocamp.server.service.ExistingResourceService
 import dev.mongocamp.server.service.SecretFieldService
 import java.util.Date
 import org.apache.lucene.search.Query
@@ -302,6 +303,7 @@ object DocumentRoutes extends CollectionBaseRoute with RoutesPlugin {
       val filter         = pathIdFilter(parameter)
       val oldValues      = MongoDatabase.databaseProvider.dao(authorizedCollectionRequest.collection).find(filter).resultList()
       val result         = MongoDatabase.databaseProvider.dao(authorizedCollectionRequest.collection).deleteOne(filter).result()
+      if (result.getDeletedCount == 0) throw ExistingResourceService.documentNotFound
       val deleteResponse = DeleteResponse(result.wasAcknowledged(), result.getDeletedCount)
       EventSystem.publish(DeleteDocumentEvent(authorizedCollectionRequest.userInformation, deleteResponse, oldValues))
       deleteResponse
@@ -333,6 +335,7 @@ object DocumentRoutes extends CollectionBaseRoute with RoutesPlugin {
       val filter             = pathIdFilter(parameter._1)
       val oldValues          = dao.find(filter).resultList()
       val result             = dao.replaceOne(filter, documentFromScalaMap(convertFields(documentMap))).result()
+      if (result.getMatchedCount == 0) throw ExistingResourceService.documentNotFound
       val maybeValue: Option[String] = if (result.getModifiedCount == 1 && result.getUpsertedId == null) {
         Some(idToString(originalDocumentId))
       }
@@ -373,6 +376,7 @@ object DocumentRoutes extends CollectionBaseRoute with RoutesPlugin {
       val filter             = pathIdFilter(parameter._1)
       val oldValues          = dao.find(filter).resultList()
       val result             = dao.updateOne(filter, documentFromScalaMap(convertToOperationMap(convertFields(parameter._2)))).result()
+      if (result.getMatchedCount == 0) throw ExistingResourceService.documentNotFound
       val maybeValue: Option[String] = if (result.getModifiedCount == 1 && result.getUpsertedId == null) {
         Some(idToString(originalDocumentId))
       }

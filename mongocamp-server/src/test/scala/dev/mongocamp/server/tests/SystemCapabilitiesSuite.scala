@@ -27,7 +27,7 @@ class SystemCapabilitiesSuite extends MongoCampBaseServerSuite {
           feature => assert(result.features.contains(feature), s"$feature is missing")
         )
         assertEquals(result.limits.importMaxBytes, 1073741824L)
-        assertEquals(result.limits.grantDeniedStatus, 401)
+        assertEquals(result.limits.grantDeniedStatus, 403)
         assert(result.aggregationStagesDenied.contains("$function"), result.aggregationStagesDenied.toString)
         assert(result.aggregationStagesDenied.contains("$out"), result.aggregationStagesDenied.toString)
       }
@@ -44,22 +44,22 @@ class SystemCapabilitiesSuite extends MongoCampBaseServerSuite {
     val importKey = DefaultConfigurations.ConfigKeyImportMaxBytes
     val stageKey  = DefaultConfigurations.ConfigKeyAggregationStagesDenied
     val stages    = ConfigurationService.getConfigValue[List[String]](stageKey)
-    assertEquals(ConfigurationService.updateConfig(statusKey, 403L), true)
+    assertEquals(ConfigurationService.updateConfig(statusKey, 401L), true)
     assertEquals(ConfigurationService.updateConfig(importKey, 2000L), true)
     assertEquals(ConfigurationService.updateConfig(stageKey, List("$limit", "$skip")), true)
     try {
       val result = capabilities(testUserBearerToken)
-      assertEquals(result.limits.grantDeniedStatus, 403)
+      assertEquals(result.limits.grantDeniedStatus, 401)
       assertEquals(result.limits.importMaxBytes, 2000L)
       assertEquals(result.aggregationStagesDenied.toList, List("$limit", "$skip"))
     }
     finally {
-      ConfigurationService.updateConfig(statusKey, 401L)
+      ConfigurationService.updateConfig(statusKey, 403L)
       ConfigurationService.updateConfig(importKey, 1073741824L)
       ConfigurationService.updateConfig(stageKey, stages)
     }
     val restored = capabilities(testUserBearerToken)
-    assertEquals(restored.limits.grantDeniedStatus, 401)
+    assertEquals(restored.limits.grantDeniedStatus, 403)
     assertEquals(restored.limits.importMaxBytes, 1073741824L)
     assertEquals(restored.aggregationStagesDenied.toList, stages.sorted)
   }

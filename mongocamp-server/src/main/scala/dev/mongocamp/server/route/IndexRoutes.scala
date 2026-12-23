@@ -12,6 +12,7 @@ import dev.mongocamp.server.model.index.IndexInfo
 import dev.mongocamp.server.model.index.IndexOptionsRequest
 import dev.mongocamp.server.model.index.IndexUsage
 import dev.mongocamp.server.plugin.RoutesPlugin
+import dev.mongocamp.server.service.ExistingResourceService
 import dev.mongocamp.server.service.IndexCreateService
 import dev.mongocamp.server.service.IndexInfoService
 import org.bson.BsonDocument
@@ -68,6 +69,7 @@ object IndexRoutes extends CollectionBaseRoute with RoutesPlugin {
     authorizedCollectionRequest: AuthorizedCollectionRequest
   ): Future[Either[(StatusCode, ErrorDescription, ErrorDescription), List[IndexUsage]]] = {
     Future.successful(Right {
+      ExistingResourceService.requireCollection(authorizedCollectionRequest.collection)
       val dao = MongoDatabase.databaseProvider.dao(authorizedCollectionRequest.collection)
       dao
         .findAggregated(Seq(org.mongodb.scala.bson.Document("$indexStats" -> org.mongodb.scala.bson.Document())))
@@ -118,7 +120,7 @@ object IndexRoutes extends CollectionBaseRoute with RoutesPlugin {
   val indexByNameEndpoint = administrateCollectionEndpoint
     .in("index")
     .in(path[String]("indexName").description("The name of your Index"))
-    .out(jsonBody[Option[MongoIndex]])
+    .out(jsonBody[MongoIndex])
     .summary("Index for Collection")
     .description("Index by Name for given Collection")
     .tag("Index")
@@ -131,11 +133,10 @@ object IndexRoutes extends CollectionBaseRoute with RoutesPlugin {
   def indexByNameInCollection(
     authorizedCollectionRequest: AuthorizedCollectionRequest,
     parameter: String
-  ): Future[Either[(StatusCode, ErrorDescription, ErrorDescription), Option[MongoIndex]]] = {
+  ): Future[Either[(StatusCode, ErrorDescription, ErrorDescription), MongoIndex]] = {
     Future.successful(Right {
-      val dao      = MongoDatabase.databaseProvider.dao(authorizedCollectionRequest.collection)
-      val response = dao.indexForName(parameter)
-      response
+      val dao = MongoDatabase.databaseProvider.dao(authorizedCollectionRequest.collection)
+      dao.indexForName(parameter).getOrElse(throw ExistingResourceService.indexNotFound(parameter))
     })
   }
 
@@ -298,6 +299,8 @@ object IndexRoutes extends CollectionBaseRoute with RoutesPlugin {
   ): Future[Either[(StatusCode, ErrorDescription, ErrorDescription), IndexDropResponse]] = {
     Future.successful(Right {
       val dao = MongoDatabase.databaseProvider.dao(authorizedCollectionRequest.collection)
+      // MongoDB 9.0 drops a missing index without an error
+      if (dao.indexForName(parameter).isEmpty) throw ExistingResourceService.indexNotFound(parameter)
       dao.dropIndexForName(parameter).result()
       IndexDropResponse(true)
     })

@@ -30,18 +30,18 @@ class OtherDatabaseSuite extends MongoCampBaseServerSuite {
   }
 
   test("a read grant is no write grant") {
-    assertEquals(write(testUserBearerToken, "geodata:locations").code.code, 401)
+    assertEquals(write(testUserBearerToken, "geodata:locations").code.code, 403)
   }
 
   test("another collection of that database and the same name in the default database are denied") {
-    assertEquals(read(testUserBearerToken, "geodata:companies").code.code, 401)
-    assertEquals(read(testUserBearerToken, "locations").code.code, 401)
-    assertEquals(write(testUserBearerToken, "geodata:companies").code.code, 401)
+    assertEquals(read(testUserBearerToken, "geodata:companies").code.code, 403)
+    assertEquals(read(testUserBearerToken, "locations").code.code, 403)
+    assertEquals(write(testUserBearerToken, "geodata:companies").code.code, 403)
   }
 
   test("a grant of the default database does not open a collection of the same name in another database") {
     assertEquals(read(testUserBearerToken, "accounts").code.code, 200)
-    assertEquals(read(testUserBearerToken, "otherdb:accounts").code.code, 401)
+    assertEquals(read(testUserBearerToken, "otherdb:accounts").code.code, 403)
   }
 
   test("the list of the collections of a database shows only what the user may read") {
@@ -77,7 +77,7 @@ class OtherDatabaseSuite extends MongoCampBaseServerSuite {
 
   test("a user without a bucket grant is denied on a bucket of another database") {
     val response = executeRequest(bucketApi.getBucket("", "", testUserBearerToken, "")(bucket))
-    assertEquals(response.code.code, 401)
+    assertEquals(response.code.code, 403)
   }
 
   test("clear and delete the bucket of another database") {
@@ -85,13 +85,11 @@ class OtherDatabaseSuite extends MongoCampBaseServerSuite {
     assertEquals(executeRequestToResponse(bucketApi.deleteBucket("", "", adminBearerToken, "")(bucket)).value, true)
   }
 
-  test("a bucket that does not exist answers with zeros, in the default and in another database") {
+  test("a bucket that does not exist is not found, in the default and in another database") {
     List("missingBucket", "otherdb:missingBucket").foreach(
       name => {
         val response = executeRequest(bucketApi.getBucket("", "", adminBearerToken, "")(name))
-        assertEquals(response.code.code, 200, name)
-        val info = response.body.getOrElse(throw new Exception(name))
-        assertEquals((info.name, info.files, info.size, info.avgObjectSize), (name, 0L, 0.0, 0.0))
+        assertEquals(response.code.code, 404, name)
       }
     )
   }

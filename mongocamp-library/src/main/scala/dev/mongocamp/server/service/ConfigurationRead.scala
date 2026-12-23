@@ -92,6 +92,7 @@ trait ConfigurationRead extends LazyLogging {
     registerConfig(ConfigKeyAuthExpiringDuration, MongoCampConfiguration.confTypeDuration)
     registerConfig(ConfigKeyAuthRefreshGraceDuration, MongoCampConfiguration.confTypeDuration)
     registerConfig(ConfigKeyAuthGrantDeniedStatus, MongoCampConfiguration.confTypeLong)
+    replaceFormerDefault(ConfigKeyAuthGrantDeniedStatus, 401L)
     registerConfig(ConfigKeyRateLimitLogin, MongoCampConfiguration.confTypeString)
     registerConfig(ConfigKeyRateLimitTrustedProxyCount, MongoCampConfiguration.confTypeLong)
     registerConfig(ConfigKeyRateLimitTrustedProxies, MongoCampConfiguration.confTypeStringList)
@@ -178,6 +179,18 @@ trait ConfigurationRead extends LazyLogging {
     }
     else {
       false
+    }
+  }
+
+  /** The defaults are stored in the database, so a new default needs this for existing databases: a stored former default that no update set
+    * (`changedAt` is missing) gets the current default.
+    */
+  private[service] def replaceFormerDefault(configKey: String, formerDefault: Any): Unit = {
+    if (loadEnvValue(configKey).isEmpty) {
+      val currentDefault = conf.getValue(configKey.toLowerCase().replace("_", ".")).unwrapped()
+      val filter         = Map("key" -> configKey, "value" -> formerDefault, ConfigurationRead.ChangedAtField -> Map("$exists" -> false))
+      ConfigDao().updateOne(documentFromScalaMap(filter), documentFromScalaMap(Map("$set" -> Map("value" -> currentDefault)))).result()
+      configCache.invalidate(configKey)
     }
   }
 
@@ -446,6 +459,9 @@ trait ConfigurationRead extends LazyLogging {
 }
 
 object ConfigurationRead {
+
+  /** Set by an update, missing for a stored default. */
+  private[service] val ChangedAtField = "changedAt"
 
   def noPublishReader = new ConfigurationRead {
     override protected def publishConfigUpdateEvent(key: String, newValue: Any, oldValue: Any, callingMethod: String): Unit = {}

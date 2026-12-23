@@ -326,7 +326,7 @@ class DocumentSuite extends MongoCampBaseServerSuite {
   val notAllowedCollectionName = "notAllowedCollection"
   test("list all documents as user not allowed") {
     val response = executeRequest(documentsApi.listDocuments("", "", testUserBearerToken, "")(notAllowedCollectionName, None, Seq.empty, Seq.empty))
-    assertEquals(response.code.code, 401)
+    assertEquals(response.code.code, 403)
     assertEquals(response.header("x-error-message").isDefined, true)
     assertEquals(response.header("x-error-message").get, "user not authorized for collection")
   }
@@ -337,14 +337,14 @@ class DocumentSuite extends MongoCampBaseServerSuite {
     val project: List[String] = List("name")
     val response =
       executeRequest(documentsApi.listDocuments("", "", testUserBearerToken, "")(notAllowedCollectionName, Some(filter), sort, project, Some(2), Some(2)))
-    assertEquals(response.code.code, 401)
+    assertEquals(response.code.code, 403)
     assertEquals(response.header("x-error-message").isDefined, true)
     assertEquals(response.header("x-error-message").get, "user not authorized for collection")
   }
 
   test("find all documents as user not allowed") {
     val response = executeRequest(documentsApi.find("", "", testUserBearerToken, "")(notAllowedCollectionName, MongoFindRequest(Map(), Map(), Map())))
-    assertEquals(response.code.code, 401)
+    assertEquals(response.code.code, 403)
     assertEquals(response.header("x-error-message").isDefined, true)
     assertEquals(response.header("x-error-message").get, "user not authorized for collection")
   }
@@ -355,7 +355,7 @@ class DocumentSuite extends MongoCampBaseServerSuite {
     val project = Map("name" -> 1)
     val response =
       executeRequest(documentsApi.find("", "", testUserBearerToken, "")(notAllowedCollectionName, MongoFindRequest(filter, sort, project), Some(2), Some(2)))
-    assertEquals(response.code.code, 401)
+    assertEquals(response.code.code, 403)
     assertEquals(response.header("x-error-message").isDefined, true)
     assertEquals(response.header("x-error-message").get, "user not authorized for collection")
   }
@@ -364,7 +364,7 @@ class DocumentSuite extends MongoCampBaseServerSuite {
     val mapToInsert =
       Map("index" -> Random.nextInt(), "hello" -> "world", "uuid" -> UUID.randomUUID().toString, "name" -> Random.alphanumeric.take(10).mkString)
     val response = executeRequest(documentsApi.insert("", "", testUserBearerToken, "")(notAllowedCollectionName, mapToInsert))
-    assertEquals(response.code.code, 401)
+    assertEquals(response.code.code, 403)
     assertEquals(response.header("x-error-message").isDefined, true)
     assertEquals(response.header("x-error-message").get, "user not authorized for collection")
   }
@@ -376,14 +376,14 @@ class DocumentSuite extends MongoCampBaseServerSuite {
       )
       .toList
     val response = executeRequest(documentsApi.insertMany("", "", testUserBearerToken, "")(notAllowedCollectionName, mapToInsert))
-    assertEquals(response.code.code, 401)
+    assertEquals(response.code.code, 403)
     assertEquals(response.header("x-error-message").isDefined, true)
     assertEquals(response.header("x-error-message").get, "user not authorized for collection")
   }
 
   test("get document from database as user not allowed") {
     val response = executeRequest(documentsApi.getDocument("", "", testUserBearerToken, "")(notAllowedCollectionName, idForTest))
-    assertEquals(response.code.code, 401)
+    assertEquals(response.code.code, 403)
     assertEquals(response.header("x-error-message").isDefined, true)
     assertEquals(response.header("x-error-message").get, "user not authorized for collection")
   }
@@ -391,7 +391,7 @@ class DocumentSuite extends MongoCampBaseServerSuite {
   test("partial update documents from database as user not allowed") {
     val request: Map[String, Any] = Map("hello" -> "you", "welcome" -> "world")
     val response = executeRequest(documentsApi.updateDocumentPartial("", "", testUserBearerToken, "")(notAllowedCollectionName, idForTest, request))
-    assertEquals(response.code.code, 401)
+    assertEquals(response.code.code, 403)
     assertEquals(response.header("x-error-message").isDefined, true)
     assertEquals(response.header("x-error-message").get, "user not authorized for collection")
   }
@@ -399,7 +399,7 @@ class DocumentSuite extends MongoCampBaseServerSuite {
   test("update document from database as user not allowed") {
     val request: Map[String, Any] = Map("hello" -> "web", "welcome" -> "you")
     val response                  = executeRequest(documentsApi.update("", "", testUserBearerToken, "")(notAllowedCollectionName, idForTest, request))
-    assertEquals(response.code.code, 401)
+    assertEquals(response.code.code, 403)
     assertEquals(response.header("x-error-message").isDefined, true)
     assertEquals(response.header("x-error-message").get, "user not authorized for collection")
   }
@@ -407,14 +407,14 @@ class DocumentSuite extends MongoCampBaseServerSuite {
   test("update many documents from database as user not allowed") {
     val request: UpdateRequest = UpdateRequest(Map("newField" -> "value"), Map())
     val response               = executeRequest(documentsApi.updateMany("", "", testUserBearerToken, "")(notAllowedCollectionName, request))
-    assertEquals(response.code.code, 401)
+    assertEquals(response.code.code, 403)
     assertEquals(response.header("x-error-message").isDefined, true)
     assertEquals(response.header("x-error-message").get, "user not authorized for collection")
   }
 
   test("delete document from database as user not allowed") {
     val response = executeRequest(documentsApi.delete("", "", testUserBearerToken, "")(notAllowedCollectionName, idForTest))
-    assertEquals(response.code.code, 401)
+    assertEquals(response.code.code, 403)
     assertEquals(response.header("x-error-message").isDefined, true)
     assertEquals(response.header("x-error-message").get, "user not authorized for collection")
   }
@@ -429,7 +429,7 @@ class DocumentSuite extends MongoCampBaseServerSuite {
         )
     )
     val response = executeRequest(documentsApi.deleteMany("", "", testUserBearerToken, "")(notAllowedCollectionName, request))
-    assertEquals(response.code.code, 401)
+    assertEquals(response.code.code, 403)
     assertEquals(response.header("x-error-message").isDefined, true)
     assertEquals(response.header("x-error-message").get, "user not authorized for collection")
   }

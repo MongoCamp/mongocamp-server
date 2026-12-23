@@ -69,21 +69,21 @@ class DatabaseSuite extends MongoCampBaseServerSuite {
 
   test("list all databases as user") {
     val responseResult = executeRequest(databaseApi.listDatabases("", "", testUserBearerToken, "")())
-    assertEquals(responseResult.code.code, 401)
+    assertEquals(responseResult.code.code, 403)
     assertEquals(responseResult.header("x-error-message").isDefined, true)
     assertEquals(responseResult.header("x-error-message").get, "user not authorized for request")
   }
 
   test("database infos as user") {
     val responseResult = executeRequest(databaseApi.databaseInfos("", "", testUserBearerToken, "")())
-    assertEquals(responseResult.code.code, 401)
+    assertEquals(responseResult.code.code, 403)
     assertEquals(responseResult.header("x-error-message").isDefined, true)
     assertEquals(responseResult.header("x-error-message").get, "user not authorized for request")
   }
 
   test("delete database infos as user") {
     val responseResult = executeRequest(databaseApi.deleteDatabase("", "", testUserBearerToken, "")("test-db"))
-    assertEquals(responseResult.code.code, 401)
+    assertEquals(responseResult.code.code, 403)
     assertEquals(responseResult.header("x-error-message").isDefined, true)
     assertEquals(responseResult.header("x-error-message").get, "user not authorized for request")
   }

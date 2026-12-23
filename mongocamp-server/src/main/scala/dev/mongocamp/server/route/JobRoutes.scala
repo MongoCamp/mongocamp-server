@@ -1,4 +1,5 @@
 package dev.mongocamp.server.route
+import dev.mongocamp.server.exception.ErrorCodes
 import dev.mongocamp.server.exception.ErrorDescription
 import dev.mongocamp.server.model.auth.UserInformation
 import dev.mongocamp.server.model.JobConfig
@@ -7,6 +8,7 @@ import dev.mongocamp.server.model.JsonValue
 import dev.mongocamp.server.model.ModelConstants
 import dev.mongocamp.server.plugin.JobPlugin
 import dev.mongocamp.server.plugin.RoutesPlugin
+import dev.mongocamp.server.service.ExistingResourceService
 import dev.mongocamp.server.service.ReflectionService
 import io.circe.generic.auto._
 import org.quartz.Job
@@ -109,7 +111,9 @@ object JobRoutes extends BaseRoute with RoutesPlugin {
 
   def deleteJob(auth: UserInformation, parameter: (String, String)): Future[Either[(StatusCode, ErrorDescription, ErrorDescription), JsonValue[Boolean]]] = {
     Future.successful(Right {
-      JsonValue(JobPlugin.deleteJob(auth, parameter._1, parameter._2))
+      val deleted = JobPlugin.deleteJob(auth, parameter._1, parameter._2)
+      if (!deleted) throw ExistingResourceService.notFound(s"${parameter._2} with group ${parameter._1} not found", ErrorCodes.jobCouldNotFound)
+      JsonValue(deleted)
     })
   }
 

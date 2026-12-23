@@ -38,8 +38,7 @@ object CapabilitiesService extends LazyLogging {
   def limits(): CapabilityLimits =
     CapabilityLimits(
       ConfigurationService.getConfigValue[Long](DefaultConfigurations.ConfigKeyImportMaxBytes),
-      // the same decision as GrantDenied: 403 when configured, 401 for everything else
-      if (ConfigurationService.getConfigValue[Long](DefaultConfigurations.ConfigKeyAuthGrantDeniedStatus) == 403L) 403 else 401
+      GrantDenied.status.code
     )
 
   /** Only the major version, the whole version is for administrators (`GET /system/info`). A database that does not answer is no reason to fail. */

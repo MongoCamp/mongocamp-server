@@ -126,7 +126,28 @@ Without a parameter only the collections of the default database with at least o
 
 ## Missing grants
 
-A user who is logged in but has no grant for a collection, a bucket or an admin route is refused with the status of `AUTH_GRANT_DENIED_STATUS`, `401` by default. A client such as the UI clears its session on `401`, so a user who only lacks one grant is logged out; set the value to `403` to avoid that. The error code `4011` and the message (`user not authorized for collection`, `... for bucket`, `... for request`) are the same for both. A missing or invalid token is always `401`. The default changes to `403` in the next major version.
+A user who is logged in but has no grant for a collection, a bucket or an admin route is refused with `403`, the error code `4011` and a message (`user not authorized for collection`, `... for bucket`, `... for request`). A missing or invalid token is always `401`.
+
+Version 1.x answered `401` for a missing grant as well, so a client such as the UI cleared the session of a user who only lacked one grant. `AUTH_GRANT_DENIED_STATUS=401` brings that back, any other value is `403`. The setting is stored in the database: a stored `401` of 1.x is replaced by `403` at the start. If you want to keep `401`, set the environment variable or update the setting once after the upgrade.
+
+## Resources that do not exist
+
+A resource that does not exist is answered with `404`. Version 1.x answered some of these requests with `200`:
+
+| Request | 1.x | now |
+|---|---|---|
+| collection: `GET`, `/fields`, `/fields/detail`, `/schema`, `/schema/analysis`, `/index/stats`, `DELETE`, `DELETE .../clear` | zeros, `[]`, `true` | 404 |
+| one document: `DELETE`, `PATCH`, `PATCH .../partial` | counts 0 | 404 |
+| bucket: `GET`, `DELETE`, `DELETE .../clear` | zeros, `true` | 404 |
+| file: `DELETE .../files/{id}` | `deletedCount: 0` | 404 |
+| index: `GET` and `DELETE .../index/{name}` | `null`, depends on the version of MongoDB | 404, code `27` |
+| database: `DELETE` | `true` | 404 |
+| database: `GET .../databases/{name}/collections` | `[]` | 404 for administrators, `[]` for everyone else |
+| user, role, job: `DELETE` | `false` | 404 |
+| configuration: `GET` | `null` | 404 |
+| configuration: `PATCH` | `false` | 404 for an unknown key, 400 if it is read at the start only or set by the environment |
+
+The grant is checked first: a user without a grant gets the same `403` whether or not the collection exists. The list of the documents of a missing collection is still an empty list.
 
 ## Errors of the database
 
@@ -365,7 +386,7 @@ When the database user of the server is not allowed to read the server status (i
 `GET /system/capabilities` (every logged in user) tells a client what the server can do, so that it adapts to the version it talks to:
 
 ```json
-{ "serverVersion": "1.9.0", "mongoDbMajor": 7, "features": ["permissions", "count", "export", "import"], "limits": { "importMaxBytes": 1073741824, "grantDeniedStatus": 401 }, "aggregationStagesDenied": ["$accumulator", "$function", "$out"] }
+{ "serverVersion": "1.9.0", "mongoDbMajor": 7, "features": ["permissions", "count", "export", "import"], "limits": { "importMaxBytes": 1073741824, "grantDeniedStatus": 403 }, "aggregationStagesDenied": ["$accumulator", "$function", "$out"] }
 ```
 
 `features` names the features of this server (`export`, `import`, `collectionCopy`, `collectionRename`, `fieldsDetail`, `indexDetails`, `extendedJsonRead`, `systemStats`, ...). A server that has no `/system/capabilities` route (a `404`) is an older version, a client takes the feature set of that version.

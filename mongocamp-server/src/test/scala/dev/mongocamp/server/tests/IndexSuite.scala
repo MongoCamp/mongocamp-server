@@ -59,21 +59,21 @@ class IndexSuite extends MongoCampBaseServerSuite {
       Some(IndexOptionsRequest(Some("complexIndex"), background = Some(false), unique = Some(true)))
     )
     val response = executeRequest(adminApi.createIndex("", "", testUserBearerToken, "")(indexCollection, request))
-    assertEquals(response.code.code, 401)
+    assertEquals(response.code.code, 403)
     assertEquals(response.header("x-error-message").isDefined, true)
     assertEquals(response.header("x-error-message").get, "user not authorized for collection")
   }
 
   test("get index as user") {
     val response = executeRequest(adminApi.index("", "", testUserBearerToken, "")(indexCollection, "complexIndex"))
-    assertEquals(response.code.code, 401)
+    assertEquals(response.code.code, 403)
     assertEquals(response.header("x-error-message").isDefined, true)
     assertEquals(response.header("x-error-message").get, "user not authorized for collection")
   }
 
   test("create unique index as user") {
     val response = executeRequest(adminApi.createUniqueIndex("", "", testUserBearerToken, "")(indexCollection, "uniqueField"))
-    assertEquals(response.code.code, 401)
+    assertEquals(response.code.code, 403)
     assertEquals(response.header("x-error-message").isDefined, true)
     assertEquals(response.header("x-error-message").get, "user not authorized for collection")
   }
@@ -83,28 +83,28 @@ class IndexSuite extends MongoCampBaseServerSuite {
       executeRequest(
         adminApi.createTextIndex("", "", testUserBearerToken, "")(indexCollection, "textField", Some(IndexOptionsRequest(defaultLanguage = Some("de"))))
       )
-    assertEquals(response.code.code, 401)
+    assertEquals(response.code.code, 403)
     assertEquals(response.header("x-error-message").isDefined, true)
     assertEquals(response.header("x-error-message").get, "user not authorized for collection")
   }
 
   test("create index for field as user") {
     val response = executeRequest(adminApi.createIndexForField("", "", testUserBearerToken, "")(indexCollection, "fieldName", Some(false)))
-    assertEquals(response.code.code, 401)
+    assertEquals(response.code.code, 403)
     assertEquals(response.header("x-error-message").isDefined, true)
     assertEquals(response.header("x-error-message").get, "user not authorized for collection")
   }
 
   test("create expiration index as user") {
     val response = executeRequest(adminApi.createExpiringIndex("", "", testUserBearerToken, "")(indexCollection, "expiration", "90s", Some(false)))
-    assertEquals(response.code.code, 401)
+    assertEquals(response.code.code, 403)
     assertEquals(response.header("x-error-message").isDefined, true)
     assertEquals(response.header("x-error-message").get, "user not authorized for collection")
   }
 
   test("list indices as user") {
     val response = executeRequest(adminApi.listIndices("", "", testUserBearerToken, "")(indexCollection))
-    assertEquals(response.code.code, 401)
+    assertEquals(response.code.code, 403)
     assertEquals(response.header("x-error-message").isDefined, true)
     assertEquals(response.header("x-error-message").get, "user not authorized for collection")
   }

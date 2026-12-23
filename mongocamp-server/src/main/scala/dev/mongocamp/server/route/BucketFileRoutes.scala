@@ -22,6 +22,7 @@ import dev.mongocamp.server.route.file.FileFunctions.fileResult
 import dev.mongocamp.server.route.file.FileResult
 import dev.mongocamp.server.route.parameter.paging.Paging
 import dev.mongocamp.server.route.parameter.paging.PagingFunctions
+import dev.mongocamp.server.service.ExistingResourceService
 import io.circe.parser.decode
 import java.util.Date
 import org.bson.types.ObjectId
@@ -254,6 +255,7 @@ object BucketFileRoutes extends BucketBaseRoute with RoutesPlugin {
     Future.successful(Right {
       checkFileId(parameter)
       val fileCollectionDelete = FileInformationDao(authorizedCollectionRequest.collection).deleteOne(Map("_id" -> convertIdField(parameter))).result()
+      if (fileCollectionDelete.getDeletedCount == 0) throw ExistingResourceService.documentNotFound
       val fileDeleted          = FileAdapterHolder.handler.deleteFile(authorizedCollectionRequest.collection, parameter)
       val deleteResponse       = DeleteResponse(fileCollectionDelete.wasAcknowledged() && fileDeleted, fileCollectionDelete.getDeletedCount)
       EventSystem.publish(DeleteFileEvent(authorizedCollectionRequest.userInformation, deleteResponse))

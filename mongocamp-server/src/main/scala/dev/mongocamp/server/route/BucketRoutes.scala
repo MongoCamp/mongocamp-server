@@ -15,6 +15,7 @@ import dev.mongocamp.server.model.JsonValue
 import dev.mongocamp.server.model.ModelConstants
 import dev.mongocamp.server.plugin.RoutesPlugin
 import dev.mongocamp.server.service.CollectionStatusService
+import dev.mongocamp.server.service.ExistingResourceService
 import scala.concurrent.Future
 import sttp.capabilities
 import sttp.capabilities.pekko.PekkoStreams
@@ -72,6 +73,7 @@ object BucketRoutes extends BucketBaseRoute with RoutesPlugin {
     authorizedCollectionRequest: AuthorizedCollectionRequest
   ): Future[Either[(StatusCode, ErrorDescription, ErrorDescription), BucketInformation]] = {
     Future.successful(Right {
+      ExistingResourceService.requireBucket(authorizedCollectionRequest.collection)
       val collectionStatus = CollectionStatusService.statusOf(s"${authorizedCollectionRequest.collection}$BucketCollectionSuffix")
       val fileSizes        = FileAdapterHolder.handler.size(authorizedCollectionRequest.collection)
       val completeSize     = fileSizes + collectionStatus.size
@@ -99,6 +101,7 @@ object BucketRoutes extends BucketBaseRoute with RoutesPlugin {
     authorizedCollectionRequest: AuthorizedCollectionRequest
   ): Future[Either[(StatusCode, ErrorDescription, ErrorDescription), JsonValue[Boolean]]] = {
     Future.successful(Right {
+      ExistingResourceService.requireBucket(authorizedCollectionRequest.collection)
       MongoDatabase.databaseProvider.dao(s"${authorizedCollectionRequest.collection}$BucketCollectionSuffix").drop().result()
       FileAdapterHolder.handler.delete(authorizedCollectionRequest.collection)
       EventSystem.publish(DropBucketEvent(authorizedCollectionRequest.userInformation, authorizedCollectionRequest.collection))
@@ -122,6 +125,7 @@ object BucketRoutes extends BucketBaseRoute with RoutesPlugin {
     authorizedCollectionRequest: AuthorizedCollectionRequest
   ): Future[Either[(StatusCode, ErrorDescription, ErrorDescription), JsonValue[Boolean]]] = {
     Future.successful(Right {
+      ExistingResourceService.requireBucket(authorizedCollectionRequest.collection)
       MongoDatabase.databaseProvider.dao(s"${authorizedCollectionRequest.collection}$BucketCollectionSuffix").deleteAll().result()
       val clearResponse = FileAdapterHolder.handler.clear(authorizedCollectionRequest.collection)
       EventSystem.publish(ClearBucketEvent(authorizedCollectionRequest.userInformation, authorizedCollectionRequest.collection))

@@ -16,6 +16,7 @@ import dev.mongocamp.server.model.JsonValue
 import dev.mongocamp.server.plugin.RoutesPlugin
 import dev.mongocamp.server.route.parameter.paging.Paging
 import dev.mongocamp.server.route.parameter.paging.PagingFunctions
+import dev.mongocamp.server.service.ExistingResourceService
 import io.circe.generic.auto._
 import scala.concurrent.Future
 import sttp.capabilities.pekko.PekkoStreams
@@ -156,9 +157,8 @@ object AdminRoutes extends BaseRoute with RoutesPlugin {
   def deleteUser(loggedInUser: UserInformation, loginToUpdate: String): Future[Either[(StatusCode, ErrorDescription, ErrorDescription), JsonValue[Boolean]]] = {
     Future.successful {
       val response = AuthHolder.handler.asInstanceOf[MongoAuthHolder].deleteUser(loginToUpdate)
-      if (response) {
-        EventSystem.publish(DeleteUserEvent(loggedInUser, loginToUpdate))
-      }
+      if (!response) throw ExistingResourceService.notFound(s"user $loginToUpdate does not exist")
+      EventSystem.publish(DeleteUserEvent(loggedInUser, loginToUpdate))
       Right(JsonValue(response))
     }
   }
@@ -266,9 +266,8 @@ object AdminRoutes extends BaseRoute with RoutesPlugin {
   def deleteRole(loggedInUser: UserInformation, role: String): Future[Either[(StatusCode, ErrorDescription, ErrorDescription), JsonValue[Boolean]]] = {
     Future.successful {
       val deleted = AuthHolder.handler.asInstanceOf[MongoAuthHolder].deleteRole(role)
-      if (deleted) {
-        EventSystem.publish(DeleteRoleEvent(loggedInUser, role))
-      }
+      if (!deleted) throw ExistingResourceService.notFound("Could not find UserRole")
+      EventSystem.publish(DeleteRoleEvent(loggedInUser, role))
       Right(JsonValue(deleted))
     }
   }

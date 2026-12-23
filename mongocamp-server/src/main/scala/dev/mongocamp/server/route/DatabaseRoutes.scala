@@ -12,6 +12,7 @@ import dev.mongocamp.server.model.auth.UserInformation
 import dev.mongocamp.server.model.BucketInformation.BucketCollectionSuffix
 import dev.mongocamp.server.model.JsonValue
 import dev.mongocamp.server.plugin.RoutesPlugin
+import dev.mongocamp.server.service.ExistingResourceService
 import scala.concurrent.Future
 import sttp.capabilities
 import sttp.capabilities.pekko.PekkoStreams
@@ -94,6 +95,7 @@ object DatabaseRoutes extends RoutesPlugin {
     databaseName: String
   ): Future[Either[(StatusCode, ErrorDescription, ErrorDescription), JsonValue[Boolean]]] = {
     Future.successful(Right {
+      ExistingResourceService.requireDatabase(databaseName)
       MongoDatabase.databaseProvider.dropDatabase(databaseName).result()
       EventSystem.publish(DropDatabaseEvent(userInformation, databaseName))
       JsonValue(true)
@@ -118,6 +120,8 @@ object DatabaseRoutes extends RoutesPlugin {
 
   def collectionList(userInformation: UserInformation, database: String): Future[Either[(StatusCode, ErrorDescription, ErrorDescription), List[String]]] = {
     Future.successful(Right {
+      // only an administrator can find out which databases exist
+      if (userInformation.isAdmin) ExistingResourceService.requireDatabase(database)
       val result = MongoDatabase.databaseProvider.collectionNames(database)
       result.filter(
         coll => userInformation.canRead(if (database.equalsIgnoreCase(MongoDatabase.databaseProvider.DefaultDatabaseName)) coll else s"$database:$coll")

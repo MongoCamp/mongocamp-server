@@ -126,7 +126,7 @@ class AdminSuite extends MongoCampBaseServerSuite {
 
   test("list users as user") {
     val response = executeRequest(adminApi.listUsers("", "", testUserBearerToken, "")())
-    assertEquals(response.code.code, 401)
+    assertEquals(response.code.code, 403)
     assertEquals(response.header("x-error-message").isDefined, true)
     assertEquals(response.header("x-error-message").get, "user not authorized for request")
   }
@@ -134,14 +134,14 @@ class AdminSuite extends MongoCampBaseServerSuite {
   test("add user as user") {
     val userInformation = UserInformation("myTestUser", "password", roles = Seq("test"))
     val response        = executeRequest(adminApi.addUser("", "", testUserBearerToken, "")(userInformation))
-    assertEquals(response.code.code, 401)
+    assertEquals(response.code.code, 403)
     assertEquals(response.header("x-error-message").isDefined, true)
     assertEquals(response.header("x-error-message").get, "user not authorized for request")
   }
 
   test("update apikey for user as user") {
     val response = executeRequest(adminApi.gnerateNewApiKeyForUser("", "", testUserBearerToken, "")("myTestUser"))
-    assertEquals(response.code.code, 401)
+    assertEquals(response.code.code, 403)
     assertEquals(response.header("x-error-message").isDefined, true)
     assertEquals(response.header("x-error-message").get, "user not authorized for request")
 
@@ -149,42 +149,42 @@ class AdminSuite extends MongoCampBaseServerSuite {
 
   test("update password for user as user") {
     val response = executeRequest(adminApi.updatePasswordForUser("", "", testUserBearerToken, "")("myTestUser", PasswordUpdateRequest("new-password")))
-    assertEquals(response.code.code, 401)
+    assertEquals(response.code.code, 403)
     assertEquals(response.header("x-error-message").isDefined, true)
     assertEquals(response.header("x-error-message").get, "user not authorized for request")
   }
 
   test("update roles for user as user") {
     val response = executeRequest(adminApi.updateRolesForUser("", "", testUserBearerToken, "")("myTestUser", List("adminRole")))
-    assertEquals(response.code.code, 401)
+    assertEquals(response.code.code, 403)
     assertEquals(response.header("x-error-message").isDefined, true)
     assertEquals(response.header("x-error-message").get, "user not authorized for request")
   }
 
   test("delete user as user") {
     val response = executeRequest(adminApi.deleteUser("", "", testUserBearerToken, "")("myTestUser"))
-    assertEquals(response.code.code, 401)
+    assertEquals(response.code.code, 403)
     assertEquals(response.header("x-error-message").isDefined, true)
     assertEquals(response.header("x-error-message").get, "user not authorized for request")
   }
 
   test("list roles as user") {
     val response = executeRequest(adminApi.listRoles("", "", testUserBearerToken, "")())
-    assertEquals(response.code.code, 401)
+    assertEquals(response.code.code, 403)
     assertEquals(response.header("x-error-message").isDefined, true)
     assertEquals(response.header("x-error-message").get, "user not authorized for request")
   }
 
   test("add role as user") {
     val response = executeRequest(adminApi.addRole("", "", testUserBearerToken, "")(Role("unitTestRole", isAdmin = false, List())))
-    assertEquals(response.code.code, 401)
+    assertEquals(response.code.code, 403)
     assertEquals(response.header("x-error-message").isDefined, true)
     assertEquals(response.header("x-error-message").get, "user not authorized for request")
   }
 
   test("get role as user") {
     val response = executeRequest(adminApi.getRole("", "", testUserBearerToken, "")("unitTestRole"))
-    assertEquals(response.code.code, 401)
+    assertEquals(response.code.code, 403)
     assertEquals(response.header("x-error-message").isDefined, true)
     assertEquals(response.header("x-error-message").get, "user not authorized for request")
   }
@@ -196,14 +196,14 @@ class AdminSuite extends MongoCampBaseServerSuite {
         UpdateRoleRequest(isAdmin = true, List(Grant("random", read = true, write = true, administrate = true, ModelConstants.grantTypeCollection)))
       )
     )
-    assertEquals(response.code.code, 401)
+    assertEquals(response.code.code, 403)
     assertEquals(response.header("x-error-message").isDefined, true)
     assertEquals(response.header("x-error-message").get, "user not authorized for request")
   }
 
   test("delete role as user") {
     val response = executeRequest(adminApi.deleteRole("", "", testUserBearerToken, "")("unitTestRole"))
-    assertEquals(response.code.code, 401)
+    assertEquals(response.code.code, 403)
     assertEquals(response.header("x-error-message").isDefined, true)
     assertEquals(response.header("x-error-message").get, "user not authorized for request")
   }

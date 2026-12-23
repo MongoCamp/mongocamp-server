@@ -21,7 +21,7 @@ class SystemInfoSuite extends MongoCampBaseServerSuite {
 
   test("system info as user is not authorized") {
     val response = executeRequest(systemInfoApi.systemInfo("", "", testUserBearerToken, "")())
-    assertEquals(response.code.code, 401)
+    assertEquals(response.code.code, 403)
     assertEquals(response.header("x-error-message"), Some("user not authorized for request"))
   }
 
