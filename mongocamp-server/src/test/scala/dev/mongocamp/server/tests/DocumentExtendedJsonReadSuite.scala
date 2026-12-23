@@ -66,8 +66,36 @@ class DocumentExtendedJsonReadSuite extends MongoCampBaseServerSuite {
     assertEquals(stored.get("when").getBsonType, BsonType.DATE_TIME)
   }
 
-  test("without the parameter the document is as before") {
+  test("without the parameter the document is relaxed") {
     val (code, json) = get(s"/documents/$oid")
+    assertEquals(code, 200)
+    assertEquals(json, get(s"/documents/$oid?extendedJson=relaxed")._2)
+    assertEquals(json.hcursor.downField("_id").get[String]("$oid"), Right(oid))
+  }
+
+  test("a document that is read without the parameter can be sent back, the ids, dates and texts keep their type") {
+    val (_, json) = get(s"/documents/$oid")
+    assertEquals(put("/documents", json.mapObject(_.add("_id", Json.fromString("copyOfDefault"))).noSpaces)._1, 200)
+    val (original, stored) = (raw(oid), raw("copyOfDefault"))
+    List("long", "decimal", "when", "text", "asText", "bin").foreach(
+      key => assertEquals(stored.get(key), original.get(key), s"field $key")
+    )
+  }
+
+  test("a document that is read can be sent to the update as it is") {
+    val (_, json) = get(s"/documents/$oid")
+    val before    = raw(oid)
+    assertEquals(send(basicRequest.patch(url(s"/documents/$oid")).body(json.noSpaces))._1, 200)
+    assertEquals(send(basicRequest.patch(url(s"/documents/$oid/partial")).body(json.noSpaces))._1, 200)
+    List("_id", "long", "decimal", "when", "asText", "bin").foreach(
+      key => assertEquals(raw(oid).get(key), before.get(key), s"field $key")
+    )
+    // the other tests need the 32 bit integers again
+    assertEquals(send(basicRequest.patch(url(s"/documents/$oid")).body(typed))._1, 200)
+  }
+
+  test("plain is the format of 1.x") {
+    val (code, json) = get(s"/documents/$oid?extendedJson=plain")
     assertEquals(code, 200)
     val cursor = json.hcursor
     assertEquals(cursor.get[String]("_id"), Right(oid))
@@ -82,7 +110,8 @@ class DocumentExtendedJsonReadSuite extends MongoCampBaseServerSuite {
     val cursor = json.hcursor
     assertEquals(cursor.downField("_id").get[String]("$oid"), Right(oid))
     assertEquals(cursor.get[Int]("int"), Right(5))
-    assertEquals(cursor.get[Long]("long"), Right(9007199254740993L))
+    // a JavaScript client would round the number
+    assertEquals(cursor.downField("long").get[String]("$numberLong"), Right("9007199254740993"))
     assertEquals(cursor.downField("decimal").get[String]("$numberDecimal"), Right("10.25"))
     assertEquals(cursor.downField("when").get[String]("$date"), Right("2024-06-15T12:00:00Z"))
     // a text that looks like a date is marked, it is not a date and not a plain string that is read as one
@@ -117,11 +146,24 @@ class DocumentExtendedJsonReadSuite extends MongoCampBaseServerSuite {
     val aggregate = post("/aggregate?extendedJson=canonical", """{"pipeline": [{"stage": "project", "value": {"int": 1, "when": 1}}], "allowDiskUse": false}""")
     assertEquals(aggregate._1, 200)
     assertEquals(aggregate._2.hcursor.downArray.downField("int").get[String]("$numberInt"), Right("5"))
-    // without the parameter the aggregation is as before
     assertEquals(
       post("/aggregate", """{"pipeline": [{"stage": "project", "value": {"int": 1}}], "allowDiskUse": false}""")._2.hcursor.downArray.get[Int]("int"),
       Right(5)
     )
+  }
+
+  test("the list, the find, the search and the aggregation are relaxed without the parameter, plain is possible") {
+    val answers = List[String => (Int, Json)](
+      parameter => get(s"/documents$parameter"),
+      parameter => post(s"/documents$parameter", """{"filter": {"int": 5}, "sort": {}, "projection": {}}"""),
+      parameter => post(s"/documents/search$parameter", """{"filter": "text:plain"}"""),
+      parameter => post(s"/aggregate$parameter", """{"pipeline": [{"stage": "match", "value": {"int": 5}}], "allowDiskUse": false}""")
+    )
+    answers.zipWithIndex.foreach {
+      case (request, index) =>
+        assertEquals(request("")._2.hcursor.downArray.downField("when").get[String]("$date"), Right("2024-06-15T12:00:00Z"), s"request $index")
+        assertEquals(request("?extendedJson=plain")._2.hcursor.downArray.get[String]("when"), Right("2024-06-15T12:00:00Z"), s"request $index")
+    }
   }
 
   test("another value is a bad request") {
