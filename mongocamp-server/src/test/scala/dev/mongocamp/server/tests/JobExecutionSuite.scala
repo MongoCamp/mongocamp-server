@@ -38,4 +38,45 @@ class JobExecutionSuite extends MongoCampBaseServerSuite {
     assertEquals(executeRequestToResponse(jobsApi.jobsList("", "", adminBearerToken, "")()).exists(_.group == group), false)
   }
 
+  private def register(config: JobConfig) = executeRequest(jobsApi.registerJob("", "", adminBearerToken, "")(config))
+  private def expressions                 =
+    executeRequestToResponse(jobsApi.jobsList("", "", adminBearerToken, "")()).filter(_.group == group).map(job => job.name -> job.cronExpression).toMap
+
+  test("a cron expression without ? is accepted and answered as it was sent") {
+    val response = register(JobConfig("Weekday", jobClass, "", "30 2 * * 1-5", group, 1))
+    assertEquals(response.code.code, 200)
+    assertEquals(response.body.toOption.map(_.cronExpression), Some("30 2 * * 1-5"))
+    assertEquals(response.body.toOption.exists(_.nextScheduledFireTime.isDefined), true)
+    assertEquals(expressions, Map("Weekday" -> "30 2 * * 1-5"))
+  }
+
+  test("an invalid cron expression is a bad request") {
+    val response = register(JobConfig("Invalid", jobClass, "", "every monday", group, 1))
+    assertEquals(response.code.code, 400)
+    assert(response.header("x-error-message").exists(_.contains("every monday")), response.headers.toString)
+  }
+
+  test("a job that exists is still a failed precondition") {
+    assertEquals(register(JobConfig("Weekday", jobClass, "", "@daily", group, 1)).code.code, 412)
+  }
+
+  test("a refused update keeps the job") {
+    def update(config: JobConfig) = executeRequest(jobsApi.updateJob("", "", adminBearerToken, "")(group, "Weekday", config)).code.code
+    assertEquals(register(JobConfig("Other", jobClass, "", "@daily", group, 1)).code.code, 200)
+    val before = expressions
+    assertEquals(update(JobConfig("Weekday", jobClass, "", "61 * * * *", group, 1)), 400)
+    assertEquals(expressions, before)
+    assertEquals(update(JobConfig("Weekday", "dev.mongocamp.Missing", "", "@daily", group, 1)), 404)
+    assertEquals(expressions, before)
+    assertEquals(update(JobConfig("Other", jobClass, "", "@daily", group, 1)), 412)
+    assertEquals(expressions, before)
+    assertEquals(update(JobConfig("Weekday", jobClass, "", "@hourly", group, 1)), 200)
+    assertEquals(expressions, Map("Weekday" -> "@hourly", "Other" -> "@daily"))
+  }
+
+  test("cleanup") {
+    expressions.keys.foreach(
+      job => executeRequestToResponse(jobsApi.deleteJob("", "", adminBearerToken, "")(group, job))
+    )
+  }
 }
