@@ -23,7 +23,7 @@ If you find this library helpfull, so you can see here how you can help:
 Requirements to build and test the project:
 - **GraalVM for JDK 25** (for example `cs java --jvm graalvm-java25:25.0.2`). A plain JDK can not compile the project: the library contains the GraalVM native image substitutions (`com.oracle.svm`) and `native-image` builds the CLI and the server binary.
 - **sbt 2** (the version is pinned in `project/build.properties`) and **Scala 3** (`scalaVersion` in `build.sbt`).
-- **Docker**, the tests start MongoDB with Testcontainers. The CI runs the tests against MongoDB 6.0, 7.0, 8.0 and 9.0.
+- **Docker**, the tests use a MongoDB on `localhost:4711` or start one with Testcontainers. The CI runs the tests against MongoDB 6.0, 7.0, 8.0 and 9.0.
 - **Node.js LTS** (24 at the moment, the documentation tooling needs at least 20.19 or 22.12) and **pnpm** (version pinned in `package.json`) for the documentation: `pnpm install` and `pnpm docs:dev`.
 
 ```shell
@@ -33,7 +33,7 @@ sbt mongocamp-cli/GraalVMNativeImage/packageBin  # native CLI, the output is bel
 ```
 
 Good to know:
-- The native image metadata in `META-INF/native-image` (reflection and resource configuration) is partly maintained by hand. A dependency update can break the native server without any failing test, so after updates build the native image (`mongocamp-cli prepare native`) and start it once.
+- The native image metadata in `META-INF/native-image` (reflection and resource configuration) is partly maintained by hand. A dependency update can break the native server although the tests in the JVM pass, so the CI builds the docker image and runs the tests against it too (`.github/workflows/native_test.yml`). To do this locally, start the image with a MongoDB on `localhost:4711` and `CONNECTION_DATABASE=test`, then run `MONGOCAMP_TEST_SERVER_URL=http://localhost:8080 sbt mongocamp-server/testFull`. Tests that need the server in the same JVM are ignored.
 - Plugins have to be built with Scala 3, see [Plugin Development](https://server.mongocamp.dev/plugins/development/).
 
 

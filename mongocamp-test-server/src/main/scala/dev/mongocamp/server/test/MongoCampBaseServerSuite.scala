@@ -18,6 +18,19 @@ trait MongoCampBaseServerSuite extends munit.FunSuite {
   System.setProperty("PLUGINS_MODULES", "[\"dev.mongocamp:mongocamp-test-server_2.13:0.5.0\"]")
   System.setProperty("DOCS_SWAGGER", "true")
 
+  /** Tests that change or read the state of the server process, they are ignored if the server is not running in this JVM. */
+  protected val ServerInProcess = new munit.Tag("ServerInProcess")
+
+  /** true if every test of the suite needs the server in this JVM */
+  protected def onlyServerInProcess: Boolean = false
+
+  override def munitTestTransforms: List[TestTransform] = {
+    super.munitTestTransforms :+ new TestTransform(
+      "ServerInProcess",
+      test => if (TestServer.externalServerUrl.isDefined && (onlyServerInProcess || test.tags.contains(ServerInProcess))) test.tag(munit.Ignore) else test
+    )
+  }
+
   private var _adminBearerToken: String = ""
   def clearAdminToken                   = _adminBearerToken = ""
   def adminBearerToken: String = {

@@ -33,7 +33,7 @@ class DatabaseSuite extends MongoCampBaseServerSuite {
     assertEquals(response2Result.code.code, 404)
   }
 
-  test("list all collections for database test as admin") {
+  test("list all collections for database test as admin".tag(ServerInProcess)) {
     val response = executeRequestToResponse(databaseApi.listCollectionsByDatabase("", "", adminBearerToken, "")("test"))
     assertEquals(response.size, 18)
     assertEquals(

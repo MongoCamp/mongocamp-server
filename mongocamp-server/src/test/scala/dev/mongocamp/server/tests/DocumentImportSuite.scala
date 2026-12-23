@@ -160,7 +160,7 @@ class DocumentImportSuite extends MongoCampBaseServerSuite {
     assertEquals(count(), before + 30000)
   }
 
-  test("the size of the body is limited by IMPORT_MAX_BYTES, 413 above, the configuration is read for every request") {
+  test("the size of the body is limited by IMPORT_MAX_BYTES, 413 above, the configuration is read for every request".tag(ServerInProcess)) {
     val key = DefaultConfigurations.ConfigKeyImportMaxBytes
     assertEquals(ConfigurationService.updateConfig(key, 2000L), true)
     try {

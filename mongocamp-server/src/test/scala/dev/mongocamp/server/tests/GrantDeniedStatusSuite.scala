@@ -39,7 +39,7 @@ class GrantDeniedStatusSuite extends MongoCampBaseServerSuite {
     assertDenied(401)
   }
 
-  test("a missing grant answers 403 when configured") {
+  test("a missing grant answers 403 when configured".tag(ServerInProcess)) {
     assertEquals(ConfigurationService.updateConfig(key, 403L), true)
     try {
       assertDenied(403)
@@ -49,13 +49,13 @@ class GrantDeniedStatusSuite extends MongoCampBaseServerSuite {
     finally ConfigurationService.updateConfig(key, 401L)
   }
 
-  test("a missing or invalid token is 401 with either setting") {
+  test("a missing or invalid token is 401 with either setting".tag(ServerInProcess)) {
     assertEquals(ConfigurationService.updateConfig(key, 403L), true)
     try assertEquals(executeRequest(documentsApi.listDocuments("", "", "invalid", "")("accounts", None, Seq(), Seq())).code.code, 401)
     finally ConfigurationService.updateConfig(key, 401L)
   }
 
-  test("any other value is treated as 401") {
+  test("any other value is treated as 401".tag(ServerInProcess)) {
     assertEquals(ConfigurationService.updateConfig(key, 500L), true)
     try assertDenied(401)
     finally ConfigurationService.updateConfig(key, 401L)

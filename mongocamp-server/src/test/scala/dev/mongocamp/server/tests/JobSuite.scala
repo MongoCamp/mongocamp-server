@@ -10,13 +10,13 @@ class JobSuite extends MongoCampBaseServerSuite {
 
   lazy val jobsApi: JobsApi = JobsApi()
 
-  test("check pre triggered job was running") {
+  test("check pre triggered job was running".tag(ServerInProcess)) {
     // test fails sometime if only JobSuite is running
     executeRequestToResponse(jobsApi.possibleJobsList("", "", adminBearerToken, "")())
     assertEquals(CountingTestJob.counter > 0, true)
   }
 
-  test("check possible jobs as admin") {
+  test("check possible jobs as admin".tag(ServerInProcess)) {
     val jobsList = executeRequestToResponse(jobsApi.possibleJobsList("", "", adminBearerToken, "")())
     assertEquals(jobsList.size, 2)
     assertEquals(jobsList.last, "dev.mongocamp.server.test.CountingTestJob")
@@ -30,7 +30,7 @@ class JobSuite extends MongoCampBaseServerSuite {
     assertEquals(response.header("x-error-message").get, "user not authorized for request")
   }
 
-  test("list jobs as admin") {
+  test("list jobs as admin".tag(ServerInProcess)) {
     val jobsList = executeRequestToResponse(jobsApi.jobsList("", "", adminBearerToken, "")())
     assertEquals(jobsList.size, 2)
     val fistJob = jobsList.maxBy(_.name)
@@ -49,7 +49,7 @@ class JobSuite extends MongoCampBaseServerSuite {
     assertEquals(response.header("x-error-message").get, "user not authorized for request")
   }
 
-  test("execute jobs as admin") {
+  test("execute jobs as admin".tag(ServerInProcess)) {
     val countBefore = CountingTestJob.counter
     val executedJob = executeRequestToResponse(jobsApi.executeJob("", "", adminBearerToken, "")("Default", "CountingTestJob"))
     assertEquals(executedJob.value, true)
@@ -65,7 +65,7 @@ class JobSuite extends MongoCampBaseServerSuite {
     assertEquals(response.header("x-error-message").get, "user not authorized for request")
   }
 
-  test("register job as admin") {
+  test("register job as admin".tag(ServerInProcess)) {
     val config      = JobConfig("RandomNewJobName", "dev.mongocamp.server.test.CountingTestJob", "registeredJob", "34 34 0 1 1/7 ? 2022/7", "NewGroup", 1)
     val executedJob = executeRequestToResponse(jobsApi.registerJob("", "", adminBearerToken, "")(config))
     assertEquals(executedJob.name, config.name)
@@ -84,7 +84,7 @@ class JobSuite extends MongoCampBaseServerSuite {
     assertEquals(response.header("x-error-message").get, "user not authorized for request")
   }
 
-  test("update job as admin") {
+  test("update job as admin".tag(ServerInProcess)) {
     val config =
       JobConfig("RandomNewJobNameChanged", "dev.mongocamp.server.test.CountingTestJob", "Changed Description", "34 34 0 1 1/7 ? 2022/7", "NewGroup", 1)
     val executedJob = executeRequestToResponse(jobsApi.updateJob("", "", adminBearerToken, "")("NewGroup", "RandomNewJobName", config))
@@ -112,7 +112,7 @@ class JobSuite extends MongoCampBaseServerSuite {
     assertEquals(response.header("x-error-message").get, "user not authorized for request")
   }
 
-  test("delete job as admin") {
+  test("delete job as admin".tag(ServerInProcess)) {
     val jobsList1 = executeRequestToResponse(jobsApi.jobsList("", "", adminBearerToken, "")())
     assertEquals(jobsList1.size, 3)
     val deleteResponse = executeRequestToResponse(jobsApi.deleteJob("", "", adminBearerToken, "")("NewGroup", "RandomNewJobNameChanged"))

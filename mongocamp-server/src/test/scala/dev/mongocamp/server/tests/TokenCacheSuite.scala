@@ -14,6 +14,8 @@ import scala.concurrent.duration.DurationInt
 
 class TokenCacheSuite extends MongoCampBaseServerSuite {
 
+  override protected def onlyServerInProcess: Boolean = true
+
   private def newToken(): String = executeRequestToResponse(AuthApi().login(Login(TestAdditions.adminUser, TestAdditions.adminPassword))).authToken
 
   test("tokens of the same user in the same second are different") {

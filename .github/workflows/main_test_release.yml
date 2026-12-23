@@ -46,8 +46,12 @@ jobs:
       - name: Run tests
         run: sbt test
 
-  release:
+  native-test:
     needs: test
+    uses: ./.github/workflows/native_test.yml
+
+  release:
+    needs: native-test
     runs-on: ubuntu-latest
     steps:
       - name: Git Checkout

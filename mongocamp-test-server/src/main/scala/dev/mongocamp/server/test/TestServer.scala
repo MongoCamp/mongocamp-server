@@ -12,6 +12,9 @@ import scala.util.Random
 
 object TestServer extends LazyLogging {
 
+  /** Url of a server that is already running (e.g. the native image) on the MongoDB at port 4711. Without it the server is started in this JVM. */
+  lazy val externalServerUrl: Option[String] = Option(System.getenv("MONGOCAMP_TEST_SERVER_URL")).map(_.stripSuffix("/")).filterNot(_.isBlank)
+
   private var _serverRunning     = false
   private var mongoServerStarted = false
 
@@ -35,6 +38,12 @@ object TestServer extends LazyLogging {
   def isServerRunning: Boolean = synchronized {
     while (!_serverRunning) {
       try {
+        if (!mongoServerStarted && externalServerUrl.isDefined) {
+          MongoTestServer.useLocalRunningMongoDb()
+          // the tests prepare and check their data in the database of the server
+          server.registerMongoCampServerDefaultConfigs()
+          mongoServerStarted = true
+        }
         if (!mongoServerStarted) {
           Future.successful {
             MongoTestServer.startMongoDatabase()
@@ -72,7 +81,7 @@ object TestServer extends LazyLogging {
   def ignoreRunningInstanceAndReset(): Unit = _serverRunning = false
 
   def serverBaseUrl: String = {
-    "http://%s:%s".format(server.interface, server.port)
+    externalServerUrl.getOrElse("http://%s:%s".format(server.interface, server.port))
 //    "http://localhost:8080"
   }
 
