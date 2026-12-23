@@ -1,7 +1,7 @@
 package dev.mongocamp.graal;
 
+import dev.mongocamp.server.service.reflection.ClassIndex;
 import io.github.classgraph.ClassGraph;
-import io.github.classgraph.ClassInfo;
 import io.github.classgraph.ScanResult;
 import org.graalvm.nativeimage.hosted.Feature;
 import org.graalvm.nativeimage.hosted.RuntimeReflection;
@@ -36,11 +36,11 @@ public class MongoCampFeature implements Feature {
         return false;
     }
 
-    private void registerModelClassesForReflection(BeforeAnalysisAccess access, ScanResult scanResult) {
+    private void registerModelClassesForReflection(BeforeAnalysisAccess access, ClassIndex classIndex) {
         int registered = 0;
-        for (ClassInfo classInfo : scanResult.getAllClasses()) {
-            if (isReflective(classInfo.getName())) {
-                Class<?> clazz = access.findClassByName(classInfo.getName());
+        for (String className : classIndex.classNames()) {
+            if (isReflective(className)) {
+                Class<?> clazz = access.findClassByName(className);
                 if (clazz != null) {
                     RuntimeReflection.register(clazz);
                     RuntimeReflection.registerAllDeclaredConstructors(clazz);
@@ -72,17 +72,19 @@ public class MongoCampFeature implements Feature {
                 throw new RuntimeException(e);
             }
         }).toArray(URL[]::new));
-        ClassGraph classGraph = new ClassGraph().enableClassInfo().addClassLoader(classLoader);
-        ScanResult scanResult = classGraph.scan();
-        ScanResult.fromJSON(scanResult.toJSON());
-        registerModelClassesForReflection(access, scanResult);
-        Path path = Paths.get(writablePathFromClassPath(access) + "/mongocamp-classes.json");
+        ClassIndex classIndex;
+        try (ScanResult scanResult = new ClassGraph().enableClassInfo().enableExternalClasses().enableClasspath().enableClassLoaders(classLoader).scan()) {
+            classIndex = ClassIndex.fromScanResult(scanResult);
+        }
+        registerModelClassesForReflection(access, classIndex);
+        String content = classIndex.serialize();
+        Path path = Paths.get(writablePathFromClassPath(access) + "/" + ClassIndex.RESOURCE_NAME);
         try {
             Files.deleteIfExists(path);
             Files.createFile(path);
-            Files.writeString(path, scanResult.toJSON());
+            Files.writeString(path, content);
             // GraalVM 25 resolves the resource patterns before this feature writes the file, so the content is registered directly
-            RuntimeResourceAccess.addResource(MongoCampFeature.class.getModule(), "mongocamp-classes.json", scanResult.toJSON().getBytes(StandardCharsets.UTF_8));
+            RuntimeResourceAccess.addResource(MongoCampFeature.class.getModule(), ClassIndex.RESOURCE_NAME, content.getBytes(StandardCharsets.UTF_8));
             out.println("MongoCamp-Classes written to " + path);
         } catch (IOException e) {
             out.println("MongoCamp-Classes error on write to " + path);

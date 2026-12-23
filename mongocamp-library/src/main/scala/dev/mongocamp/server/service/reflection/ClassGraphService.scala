@@ -2,36 +2,29 @@ package dev.mongocamp.server.service.reflection
 
 import com.typesafe.scalalogging.LazyLogging
 import io.github.classgraph.ClassGraph
-import io.github.classgraph.ClassInfo
-import io.github.classgraph.ScanResult
 import scala.jdk.CollectionConverters._
 import scala.util.Try
 
 class ClassGraphService extends LazyLogging {
-  var scanResult: ScanResult = _
+  private var classIndex: ClassIndex                      = _
+  private var registeredClassLoaders: List[ClassLoader] = List.empty
 
-  private lazy val classGraph: ClassGraph = {
-    val cG = new ClassGraph()
-      .enableClassInfo()
-      .disableModuleScanning()
-      .addClassLoader(ClassLoader.getSystemClassLoader)
-    ScanResult.fromJSON(cG.scan().toJSON)
-    cG
+  private def scan(): ClassIndex = {
+    val classLoaders = ClassLoader.getSystemClassLoader +: registeredClassLoaders
+    val scanResult   = new ClassGraph().enableClassInfo().enableExternalClasses().enableClasspath().enableClassLoaders(classLoaders*).scan()
+    try ClassIndex.fromScanResult(scanResult)
+    finally scanResult.close()
   }
 
-  private def scan(): ScanResult = {
-    classGraph.scan()
-  }
-
-  private def getScanResult(): ScanResult = {
-    if (scanResult == null) {
+  private def getClassIndex(): ClassIndex = {
+    if (classIndex == null) {
       scanClassPath()
     }
-    scanResult
+    classIndex
   }
 
   def scanClassPath(): Unit = {
-    scanResult = scan()
+    classIndex = scan()
   }
 
   def instancesForType[T <: Any](className: String): List[T] = {
@@ -71,19 +64,13 @@ class ClassGraphService extends LazyLogging {
   }
 
   def getSubClassesList[T <: Any](className: String): List[Class[_ <: T]] = {
-    logger.trace(s"Count scanned classes ${getScanResult().getAllClasses.size()}")
-    val classInfoList    = getScanResult().getClassesImplementing(className).asScala.toList
-    val subClassInfoList = getScanResult().getSubclasses(className).asScala.toList
-    logger.trace(s"Found ${classInfoList.size} classes implementing and ${subClassInfoList.size} subclasses for ${className}")
-    createInstancesForClassInfos(classInfoList ++ subClassInfoList)
+    val subTypes = getClassIndex().subTypesOf(className).asScala.toList
+    logger.trace(s"Found ${subTypes.size} classes implementing or extending ${className}")
+    loadClasses(subTypes)
   }
 
   def getSubClassesList[T <: Any](clazz: Class[T]): List[Class[_ <: T]] = {
-    logger.trace(s"Count scanned classes ${getScanResult().getAllClasses.size()}")
-    val classInfoList    = getScanResult().getClassesImplementing(clazz).asScala.toList
-    val subClassInfoList = getScanResult().getSubclasses(clazz).asScala.toList
-    logger.trace(s"Found ${classInfoList.size} classes implementing and ${subClassInfoList.size} subclasses for ${clazz.getName}")
-    createInstancesForClassInfos(classInfoList ++ subClassInfoList)
+    getSubClassesList[T](clazz.getName)
   }
 
   def registerClassLoaders[T <: Any](clazz: Class[T]): Unit = {
@@ -91,7 +78,9 @@ class ClassGraphService extends LazyLogging {
   }
 
   def registerClassLoaders(classLoader: ClassLoader): Unit = {
-    classGraph.addClassLoader(classLoader)
+    if (!registeredClassLoaders.contains(classLoader)) {
+      registeredClassLoaders = registeredClassLoaders :+ classLoader
+    }
     if (classLoader.getParent != null) {
       registerClassLoaders(classLoader.getParent)
       scanClassPath()
@@ -99,37 +88,46 @@ class ClassGraphService extends LazyLogging {
   }
 
   def getClassListByInterfaceName(className: String): List[Class[_]] = {
-    getScanResult().getClassesImplementing(className).asScala.toList.map(_.loadClass())
+    getClassIndex().subTypesOf(className).asScala.toList.map(loadClass)
   }
 
   def getClassByName(className: String): Class[_] = {
-    Try(getScanResult().getClassInfo(className).loadClass()).toOption.getOrElse(throw new ClassNotFoundException())
+    if (!getClassIndex().contains(className)) {
+      throw new ClassNotFoundException(className)
+    }
+    loadClass(className)
   }
 
   def getClassesForPackage[T <: Any](packageName: String): List[Class[_ <: T]] = {
-    val subClasses = getScanResult().getAllClasses.asScala.filter(_.getPackageName.startsWith(packageName)).toList
-    subClasses.map(_.loadClass().asInstanceOf[Class[_ <: T]])
+    val classNames = getClassIndex().classNames().asScala.toList.filter(_.split('.').dropRight(1).mkString(".").startsWith(packageName))
+    classNames.map(loadClass(_).asInstanceOf[Class[_ <: T]])
   }
 
-  private def createInstancesForClassInfos[T <: Any](classInfoList: List[ClassInfo]): List[Class[_ <: T]] = {
-    classInfoList.flatMap(
-      c => {
-        val option =
-          try {
-            logger.trace(s"Try to loads class ${c.getName}")
-            val internal = Option(c.loadClass()).map(_.asInstanceOf[Class[_ <: T]])
-            if (internal.isEmpty) {
-              logger.trace(s"Class ${c.getName} could not be loaded")
-            }
-            internal
-          }
-          catch {
-            case t: Throwable =>
-              logger.error(s"Error loading class ${c.getName}", t)
-              None
-          }
-        option
-      }
+  // ClassGraph only reads the class files, the classes are loaded with the first class loader that knows them
+  private def loadClass(className: String): Class[_] = {
+    val classLoaders = List(Thread.currentThread().getContextClassLoader, getClass.getClassLoader) ++ registeredClassLoaders :+ ClassLoader.getSystemClassLoader
+    classLoaders
+      .filter(_ != null)
+      .distinct
+      .iterator
+      .map(
+        classLoader =>
+          try Some(Class.forName(className, false, classLoader))
+          catch { case _: ClassNotFoundException => None }
+      )
+      .collectFirst { case Some(clazz) => clazz }
+      .getOrElse(throw new ClassNotFoundException(className))
+  }
+
+  private def loadClasses[T <: Any](classNames: List[String]): List[Class[_ <: T]] = {
+    classNames.flatMap(
+      className =>
+        try Some(loadClass(className).asInstanceOf[Class[_ <: T]])
+        catch {
+          case t: Throwable =>
+            logger.error(s"Error loading class $className", t)
+            None
+        }
     )
   }
 }

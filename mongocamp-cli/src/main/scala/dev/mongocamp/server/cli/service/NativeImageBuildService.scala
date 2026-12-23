@@ -40,7 +40,7 @@ object NativeImageBuildService {
       "-H:+ReportUnsupportedElementsAtRuntime",
       "-H:+PrintAnalysisCallTree",
       "-H:Log=registerResource:5",
-      "-H:IncludeResources=\".*mongocamp-classes.json$\""
+      "-H:IncludeResources=\".*mongocamp-classes.txt$\""
 //      "--trace-object-instantiation=java.io.File,java.util.jar.JarFile"
     )
     if (waitForDebug) {

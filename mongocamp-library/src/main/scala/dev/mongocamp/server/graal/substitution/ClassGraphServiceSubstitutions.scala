@@ -4,14 +4,14 @@ import better.files.Resource
 import com.oracle.svm.core.annotate.Substitute
 import com.oracle.svm.core.annotate.TargetClass
 import dev.mongocamp.server.service.reflection.ClassGraphService
-import io.github.classgraph.ScanResult
+import dev.mongocamp.server.service.reflection.ClassIndex
 
 @TargetClass(value = classOf[ClassGraphService])
 final class ClassGraphServiceSubstitutions {
 
   @Substitute
-  private def scan(): ScanResult = {
-    ScanResult.fromJSON(Resource.getAsString("mongocamp-classes.json"))
+  private def scan(): ClassIndex = {
+    ClassIndex.deserialize(Resource.getAsString(ClassIndex.RESOURCE_NAME))
   }
 
   @Substitute
