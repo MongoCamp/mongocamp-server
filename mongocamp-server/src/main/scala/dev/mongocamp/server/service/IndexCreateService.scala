@@ -14,13 +14,21 @@ import org.bson.BsonDocument
 import org.bson.BsonInt32
 import org.bson.BsonString
 import org.mongodb.scala.model.IndexOptions
-import scala.concurrent.duration.durationToPair
+import scala.concurrent.duration.Duration
+import scala.concurrent.duration.FiniteDuration
 import scala.util.Try
 
 /** Checks and converts the request to create an index. What the database would only answer with an error (or accept as it is: a direction of 5 creates the
   * index `z_5`) is a bad request here.
   */
 object IndexCreateService {
+
+  def parseExpireAfter(value: String): FiniteDuration =
+    Try(Duration(value)).toOption
+      .collect {
+        case duration: FiniteDuration if duration.length >= 0 => duration
+      }
+      .getOrElse(throw MongoCampException.badRequestException(s"the duration $value is not valid, use for example 15d, 12h or 90s"))
 
   val KeyTypes: List[String] = List("text", "2dsphere", "2d", "hashed")
 
@@ -187,8 +195,8 @@ object IndexCreateService {
         )
         indexOptionsRequest.expireAfter.foreach(
           expireAfter => {
-            val expire = scala.concurrent.duration.Duration(expireAfter)
-            indexOptions = indexOptions.expireAfter(expire._1, expire._2)
+            val expire = parseExpireAfter(expireAfter)
+            indexOptions = indexOptions.expireAfter(expire.length, expire.unit)
           }
         )
         indexOptionsRequest.sparse.foreach(

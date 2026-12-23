@@ -16,7 +16,6 @@ import dev.mongocamp.server.service.IndexCreateService
 import dev.mongocamp.server.service.IndexInfoService
 import org.bson.BsonDocument
 import org.mongodb.scala.model.IndexOptions
-import scala.concurrent.duration.Duration
 import scala.concurrent.Future
 import sttp.capabilities.pekko.PekkoStreams
 import sttp.capabilities.WebSockets
@@ -248,7 +247,7 @@ object IndexRoutes extends CollectionBaseRoute with RoutesPlugin {
   ): Future[Either[(StatusCode, ErrorDescription, ErrorDescription), IndexCreateResponse]] = {
     Future.successful(Right {
       val dao      = MongoDatabase.databaseProvider.dao(authorizedCollectionRequest.collection)
-      val response = dao.createExpiringIndexForField(parameter._1, Duration(parameter._2), parameter._3, parameter._4).result()
+      val response = dao.createExpiringIndexForField(parameter._1, IndexCreateService.parseExpireAfter(parameter._2), parameter._3, parameter._4).result()
       IndexCreateResponse(response)
     })
   }
