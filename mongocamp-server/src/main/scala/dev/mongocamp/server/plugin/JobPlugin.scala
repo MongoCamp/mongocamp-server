@@ -8,6 +8,7 @@ import dev.mongocamp.server.exception.ErrorCodes.jobAlreadyAdded
 import dev.mongocamp.server.exception.ErrorCodes.jobClassNotFound
 import dev.mongocamp.server.exception.ErrorCodes.jobCouldNotFound
 import dev.mongocamp.server.exception.MongoCampException
+import dev.mongocamp.server.jobs.CronExpressions
 import dev.mongocamp.server.model.auth.UserInformation
 import dev.mongocamp.server.model.JobConfig
 import dev.mongocamp.server.model.JobInformation
@@ -73,7 +74,12 @@ object JobPlugin extends ServerPlugin with LazyLogging {
       nextFireTime = Option(schedulerTriggerList.map(_.getNextFireTime).min)
       lastFireTime = Option(schedulerTriggerList.map(_.getPreviousFireTime).max)
       priority = schedulerTriggerList.map(_.getPriority).min
-      triggerCron = schedulerTriggerList.filter(_.isInstanceOf[CronTrigger]).map(_.asInstanceOf[CronTrigger].getCronExpression).headOption.getOrElse("")
+      // the description is the expression as it was sent, triggers written before 2.0 have none
+      triggerCron = schedulerTriggerList
+        .collectFirst {
+          case trigger: CronTrigger => Option(trigger.getDescription).filterNot(_.isBlank).getOrElse(trigger.getCronExpression)
+        }
+        .getOrElse("")
     }
     else {
       scheduleInfo = Some(s"Job `${jobName}` in group `${jobGroup}` is not scheduled.")
@@ -97,6 +103,7 @@ object JobPlugin extends ServerPlugin with LazyLogging {
 
   def addJob(jobConfig: JobConfig, userInformationOption: Option[UserInformation] = None, sendEvent: Boolean = true): Boolean = {
     val jobClass = getJobClass(jobConfig)
+    checkCronExpression(jobConfig)
     val internalJobName = if (jobConfig.name.trim.equalsIgnoreCase("")) {
       jobClass.getSimpleName
     }
@@ -114,7 +121,17 @@ object JobPlugin extends ServerPlugin with LazyLogging {
     }
     catch {
       case _: Throwable =>
-        throw MongoCampException(s"${jobConfig.name} with group ${jobConfig.group} is already added.", StatusCode.PreconditionFailed, jobAlreadyAdded)
+        throw alreadyAdded(jobConfig)
+    }
+  }
+
+  private def alreadyAdded(jobConfig: JobConfig): MongoCampException =
+    MongoCampException(s"${jobConfig.name} with group ${jobConfig.group} is already added.", StatusCode.PreconditionFailed, jobAlreadyAdded)
+
+  private def checkCronExpression(jobConfig: JobConfig): Unit = {
+    try CronExpressions.toQuartz(jobConfig.cronExpression)
+    catch {
+      case e: IllegalArgumentException => throw MongoCampException.badRequestException(e.getMessage)
     }
   }
 
@@ -171,6 +188,11 @@ object JobPlugin extends ServerPlugin with LazyLogging {
       case null =>
         throw MongoCampException(s"$jobName with group $groupName does not exists.", StatusCode.NotFound, jobCouldNotFound)
       case _ =>
+        // everything that could refuse the new job is checked before the old one is deleted
+        getJobClass(jobConfig)
+        checkCronExpression(jobConfig)
+        val newKey = new JobKey(jobConfig.name, jobConfig.group)
+        if (newKey != jobKey && scheduler.checkExists(newKey)) throw alreadyAdded(jobConfig)
         deleteJob(userInformation, groupName, jobName, sendEvent = false)
         addJob(jobConfig, Some(userInformation), sendEvent = false)
     }
@@ -202,7 +224,8 @@ object JobPlugin extends ServerPlugin with LazyLogging {
       val job      = newJob(jobClass).withIdentity(dbJob.name, dbJob.group).build
       val trigger = newTrigger()
         .withIdentity(s"${dbJob.name}Trigger", dbJob.group)
-        .withSchedule(CronScheduleBuilder.cronSchedule(dbJob.cronExpression))
+        .withDescription(dbJob.cronExpression)
+        .withSchedule(CronScheduleBuilder.cronSchedule(CronExpressions.toQuartz(dbJob.cronExpression)))
         .withPriority(dbJob.priority)
         .forJob(job)
         .build()

@@ -31,6 +31,7 @@ object ConfigurationValueService {
     }
     def invalid = throw MongoCampException.badRequestException(s"invalid value for configuration ${configuration.key} of type $configType")
     if (configuration.key == DefaultConfigurations.ConfigKeyRateLimitLogin && !isLoginLimit(value)) invalid
+    if (configuration.key == DefaultConfigurations.ConfigKeyFilterTimeZone && !isTimeZone(value)) invalid
     configType match {
       case s"List[$elementType]" =>
         value match {
@@ -54,6 +55,11 @@ object ConfigurationValueService {
   // an empty text switches the limit off
   private def isLoginLimit(value: Any): Boolean = value match {
     case text: String => text.isBlank || LoginLimit.parse(text).isDefined
+    case _            => false
+  }
+
+  private def isTimeZone(value: Any): Boolean = value match {
+    case text: String => FilterTimeZone.parse(text).isDefined
     case _            => false
   }
 

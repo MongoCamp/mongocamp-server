@@ -8,6 +8,7 @@ import dev.mongocamp.driver.mongodb.database.CollectionStatus
 import dev.mongocamp.driver.mongodb.database.DatabaseProvider.CollectionSeparator
 import dev.mongocamp.server.config.DefaultConfigurations
 import dev.mongocamp.server.converter.ExtendedJsonWriter
+import dev.mongocamp.server.converter.LuceneFilter
 import dev.mongocamp.server.converter.LuceneQueryTools
 import dev.mongocamp.server.database.paging.MongoPaginatedAggregation
 import dev.mongocamp.server.database.paging.PaginationInfo
@@ -51,7 +52,6 @@ import dev.mongocamp.server.service.ExistingResourceService
 import dev.mongocamp.server.service.GrantDenied
 import dev.mongocamp.server.service.SchemaService
 import dev.mongocamp.server.service.SecretFieldService
-import org.apache.lucene.search.Query
 import scala.concurrent.Future
 import sttp.capabilities
 import sttp.capabilities.pekko.PekkoStreams
@@ -226,9 +226,26 @@ object CollectionRoutes extends CollectionBaseRoute with RoutesPlugin {
     })
   }
 
+  // before the endpoints: the vals of an object are initialised in the order of the source
+  private val DefaultSampleSize = 1000
+
+  private val sampleSize: EndpointInput.Query[Int] =
+    query[Int]("sampleSize")
+      .example(DefaultSampleSize)
+      .default(DefaultSampleSize)
+      .description(
+        s"Number of documents that are analysed, $DefaultSampleSize by default, 0 for all documents. A greater sample is more exact and slower on big collections."
+      )
+
+  /** The sample for the database, none for all documents. */
+  private def sampleOf(size: Int): Option[Int] = {
+    if (size < 0) throw MongoCampException.badRequestException("sampleSize has to be 0 (every document) or greater")
+    Option(size).filter(_ > 0)
+  }
+
   val getCollectionFieldsEndpoint = readCollectionEndpoint
     .in("fields")
-    .in(query[Option[Int]]("sample size").example(Some(1000)).description("Use sample size greater 0 (e.g. 1000) for better performance on big collections"))
+    .in(sampleSize)
     .out(jsonBody[List[String]])
     .summary("Collection Fields")
     .description("List the Fields in a given collection")
@@ -241,22 +258,19 @@ object CollectionRoutes extends CollectionBaseRoute with RoutesPlugin {
 
   def collectionFields(
     authorizedCollectionRequest: AuthorizedCollectionRequest,
-    sampleSizeParameter: Option[Int]
+    sampleSizeParameter: Int
   ): Future[Either[(StatusCode, ErrorDescription, ErrorDescription), List[String]]] = {
     Future.successful(Right {
       ExistingResourceService.requireCollection(authorizedCollectionRequest.collection)
       val dao = MongoDatabase.databaseProvider.dao(authorizedCollectionRequest.collection)
-      dao.columnNames(sampleSizeParameter.getOrElse(0))
+      dao.columnNames(sampleOf(sampleSizeParameter).getOrElse(0))
     })
   }
-
-  private val sampleSize: EndpointInput.Query[Option[Int]] =
-    query[Option[Int]]("sampleSize").example(Some(5000)).description("Use sample size greater 0 (e.g. 5000) for better performance on big collections")
 
   val getSchemaEndpoint = readCollectionEndpoint
     .in("schema")
     .in(sampleSize)
-    .in(query[Int]("deepth").default(3).description("How deep should the objects extracted"))
+    .in(query[Int]("depth").default(3).description("How deep should the objects extracted"))
     .out(jsonBody[JsonSchema])
     .summary("Collection Fields")
     .description("List the Fields in a given collection")
@@ -269,30 +283,20 @@ object CollectionRoutes extends CollectionBaseRoute with RoutesPlugin {
 
   def detectSchema(
     authorizedCollectionRequest: AuthorizedCollectionRequest,
-    parameter: (Option[Int], Int)
+    parameter: (Int, Int)
   ): Future[Either[(StatusCode, ErrorDescription, ErrorDescription), JsonSchema]] = {
     Future.successful(Right {
       ExistingResourceService.requireCollection(authorizedCollectionRequest.collection)
-      val deepth = parameter._2
-      val sample = parameter._1
-      SchemaService.detectSchema(authorizedCollectionRequest, deepth, sample)
+      val depth  = parameter._2
+      val sample = sampleOf(parameter._1)
+      SchemaService.detectSchema(authorizedCollectionRequest, depth, sample)
     })
   }
-
-  // before the endpoint: the vals of an object are initialised in the order of the source
-  private val FieldDetailsDefaultSample = 1000
 
   val getFieldDetailsEndpoint = readCollectionEndpoint
     .in("fields")
     .in("detail")
-    .in(
-      query[Option[Int]]("sampleSize")
-        .example(Some(1000))
-        .default(Some(FieldDetailsDefaultSample))
-        .description(
-          s"Number of documents that are analysed, $FieldDetailsDefaultSample by default. A greater sample is more exact and slower on big collections."
-        )
-    )
+    .in(sampleSize)
     .in(query[Int]("depth").default(3).description("How deep should the objects extracted"))
     .out(jsonBody[List[FieldInfo]])
     .summary("Fields of a Collection with types")
@@ -308,11 +312,11 @@ object CollectionRoutes extends CollectionBaseRoute with RoutesPlugin {
 
   def fieldDetails(
     authorizedCollectionRequest: AuthorizedCollectionRequest,
-    parameter: (Option[Int], Int)
+    parameter: (Int, Int)
   ): Future[Either[(StatusCode, ErrorDescription, ErrorDescription), List[FieldInfo]]] = {
     Future.successful(Right {
       ExistingResourceService.requireCollection(authorizedCollectionRequest.collection)
-      SchemaService.fieldInfos(authorizedCollectionRequest, parameter._2, parameter._1)
+      SchemaService.fieldInfos(authorizedCollectionRequest, parameter._2, sampleOf(parameter._1))
     })
   }
 
@@ -320,7 +324,7 @@ object CollectionRoutes extends CollectionBaseRoute with RoutesPlugin {
     .in("schema")
     .in("analysis")
     .in(sampleSize)
-    .in(query[Int]("deepth").default(3).description("How deep should the objects extracted"))
+    .in(query[Int]("depth").default(3).description("How deep should the objects extracted"))
     .out(jsonBody[SchemaAnalysis])
     .summary("Collection Fields")
     .description("List the Fields in a given collection")
@@ -333,13 +337,13 @@ object CollectionRoutes extends CollectionBaseRoute with RoutesPlugin {
 
   def detectSchemaAnalysis(
     authorizedCollectionRequest: AuthorizedCollectionRequest,
-    parameter: (Option[Int], Int)
+    parameter: (Int, Int)
   ): Future[Either[(StatusCode, ErrorDescription, ErrorDescription), SchemaAnalysis]] = {
     Future.successful(Right {
       ExistingResourceService.requireCollection(authorizedCollectionRequest.collection)
-      val deepth = parameter._2
-      val sample = parameter._1
-      SchemaService.analyzeSchema(authorizedCollectionRequest, deepth, sample)
+      val depth  = parameter._2
+      val sample = sampleOf(parameter._1)
+      SchemaService.analyzeSchema(authorizedCollectionRequest, depth, sample)
     })
   }
 
@@ -504,6 +508,7 @@ object CollectionRoutes extends CollectionBaseRoute with RoutesPlugin {
   val copyCollectionEndpoint = readCollectionEndpoint
     .in("copy")
     .in(jsonBody[CopyRequest].example(CopyRequest("copyOfCollection", Some("type:company"), Some(true), Some(false))))
+    .in(LuceneQueryTools.caseInsensitiveInput)
     .out(jsonBody[CopyResponse])
     .summary("Copy Collection")
     .description(
@@ -513,12 +518,13 @@ object CollectionRoutes extends CollectionBaseRoute with RoutesPlugin {
     .method(Method.POST)
     .name("copyCollection")
     .serverLogic(
-      collectionRequest => request => copyCollection(collectionRequest, request)
+      collectionRequest => parameter => copyCollection(collectionRequest, parameter._1, parameter._2)
     )
 
   def copyCollection(
     authorizedCollectionRequest: AuthorizedCollectionRequest,
-    request: CopyRequest
+    request: CopyRequest,
+    caseInsensitive: Boolean
   ): Future[Either[(StatusCode, ErrorDescription, ErrorDescription), CopyResponse]] = {
     Future.successful(Right {
       val user   = authorizedCollectionRequest.userInformation
@@ -532,15 +538,7 @@ object CollectionRoutes extends CollectionBaseRoute with RoutesPlugin {
       if (!provider.collectionNames(source.database.getOrElse(provider.DefaultDatabaseName)).contains(source.name)) {
         throw MongoCampException(s"the collection ${source.full} does not exist", StatusCode.NotFound, ErrorCodes.invalidCollectionName)
       }
-      val filter = request.filter
-        .filter(!_.isBlank)
-        .map(
-          input =>
-            try LuceneQueryTools.parseFilter(input)
-            catch {
-              case LuceneQueryTools.InvalidFilterException(reason) => throw MongoCampException("Invalid value for: filter", StatusCode.BadRequest, 4001, reason)
-            }
-        )
+      val filter = LuceneQueryTools.bodyFilter(request.filter, caseInsensitive)
       if (!user.canWrite(target.full)) {
         throw GrantDenied.exception("user not authorized for collection")
       }
@@ -557,7 +555,7 @@ object CollectionRoutes extends CollectionBaseRoute with RoutesPlugin {
           throw GrantDenied.exception("user not authorized for collection")
         }
       }
-      val result = CollectionCopyService.copy(source, target, LuceneQueryTools.toFilterMap(filter), request.withIndexes.getOrElse(true), targetExists, prefix)
+      val result = CollectionCopyService.copy(source, target, LuceneQueryTools.toFilterMap(filter, authorizedCollectionRequest.collection), request.withIndexes.getOrElse(true), targetExists, prefix)
       EventSystem.publish(CopyCollectionEvent(user, source.full, target.full))
       CopyResponse(target.full, result.count, result.indexes)
     })
@@ -613,11 +611,7 @@ object CollectionRoutes extends CollectionBaseRoute with RoutesPlugin {
     )
     .in(PagingFunctions.pagingParameter)
     .in(
-      query[Option[Query]]("filter")(using Codec.listHeadOption(LuceneQueryTools.filterCodec))
-        .description(
-          "Filter Query like on the list of documents, applied as the first stage of the pipeline. Not possible for a pipeline that starts with $geoNear, $search or $vectorSearch."
-        )
-        .default(None)
+      LuceneQueryTools.filterInput("Filter Query like on the list of documents, applied as the first stage of the pipeline. Not possible for a pipeline that starts with $geoNear, $search or $vectorSearch.")
     )
     .in(ExtendedJsonFunctions.extendedJsonParameter)
     .out(jsonBody[List[Map[String, Any]]])
@@ -635,7 +629,7 @@ object CollectionRoutes extends CollectionBaseRoute with RoutesPlugin {
 
   def aggregateInCollection(
     authorizedCollectionRequest: AuthorizedCollectionRequest,
-    parameter: (MongoAggregateRequest, Paging, Option[Query], Option[String])
+    parameter: (MongoAggregateRequest, Paging, Option[LuceneFilter], Option[String])
   ): Future[Either[(StatusCode, ErrorDescription, ErrorDescription), (List[Map[String, Any]], PaginationInfo)]] = {
     Future.successful(Right {
       val mongoAggregateRequest = parameter._1
@@ -648,7 +642,7 @@ object CollectionRoutes extends CollectionBaseRoute with RoutesPlugin {
         mongoAggregateRequest,
         rowsPerPage,
         page,
-        LuceneQueryTools.toFilterMap(parameter._3),
+        LuceneQueryTools.toFilterMap(parameter._3, authorizedCollectionRequest.collection),
         ExtendedJsonWriter.parseMode(parameter._4)
       )
 
