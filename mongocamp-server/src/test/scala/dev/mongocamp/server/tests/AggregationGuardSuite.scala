@@ -127,7 +127,7 @@ class AggregationGuardSuite extends MongoCampBaseServerSuite {
     assertCollectionRefused(aggregateAs(testUserBearerToken, "geodata:locations", lookup("accounts")))
   }
 
-  test("an admin may read every collection in a stage") {
-    assertEquals(aggregateAs(adminBearerToken, "accounts", lookup("mc_configuration"), PipelineStage("limit", 1)).code.code, 200)
+  test("an admin may read every collection without secret fields in a stage") {
+    assertEquals(aggregateAs(adminBearerToken, "accounts", lookup("mc_roles"), PipelineStage("limit", 1)).code.code, 200)
   }
 }
