@@ -24,6 +24,7 @@ object MongoDatabase extends LazyLogging {
   lazy val CollectionNameUsers         = s"${collectionPrefix}users"
   lazy val CollectionNameRoles         = s"${collectionPrefix}roles"
   lazy val CollectionNameTokenCache    = s"${collectionPrefix}token_cache"
+  lazy val CollectionNameRateLimits    = s"${collectionPrefix}rate_limits"
   lazy val CollectionNameJobs          = s"${collectionPrefix}jobs"
 
   private var _databaseProvider: DatabaseProvider = null

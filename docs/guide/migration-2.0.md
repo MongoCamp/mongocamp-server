@@ -11,7 +11,8 @@ Back up the users collection (`mc_users`) before the update. Passwords and API k
 1. Back up the database, at least `mc_users`.
 2. Behind a reverse proxy, set [`RATE_LIMIT_TRUSTED_PROXY_COUNT`](/config/environment-db). Otherwise all clients share one address and failed logins lock a user for everyone.
 3. If filters contain dates without an offset and the server did not run in UTC, set `FILTER_TIME_ZONE`.
-4. Adapt the clients to the changes below.
+4. With several instances of the server, set `RATE_LIMIT_STORE=mongo`, so that they count failed logins together.
+5. Adapt the clients to the changes below.
 
 ## Documents
 
@@ -48,6 +49,7 @@ See [Lucene filters](/guide/api-behaviour#lucene-filters).
 |---|---|
 | Changing the own password or API key needs `currentPassword` | Ask the user for it |
 | An API key is only returned when it is generated | Store it then |
+| A user holds at most 100 tokens, a new one ends the oldest | Use an API key for scripts that log in often, or change `AUTH_TOKENS_MAX_PER_USER` (`0` is no limit) |
 | Passwords are replaced by scrypt hashes at the next login, API keys by their hash at the first start | Nothing, both stay valid |
 | The routes for documents do not answer secrets of `mc_users` and `mc_configuration` | Use the admin and configuration routes |
 | `AUTH_SECRET` and `CONNECTION_PASSWORD` are masked | |

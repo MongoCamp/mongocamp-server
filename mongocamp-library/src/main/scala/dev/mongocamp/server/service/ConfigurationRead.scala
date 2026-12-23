@@ -93,6 +93,8 @@ trait ConfigurationRead extends LazyLogging {
     registerConfig(ConfigKeyAuthRefreshGraceDuration, MongoCampConfiguration.confTypeDuration)
     registerConfig(ConfigKeyAuthGrantDeniedStatus, MongoCampConfiguration.confTypeLong)
     replaceFormerDefault(ConfigKeyAuthGrantDeniedStatus, 401L)
+    registerConfig(ConfigKeyAuthTokensMaxPerUser, MongoCampConfiguration.confTypeLong)
+    registerConfig(ConfigKeyRateLimitStore, MongoCampConfiguration.confTypeString)
     registerConfig(ConfigKeyRateLimitLogin, MongoCampConfiguration.confTypeString)
     registerConfig(ConfigKeyRateLimitTrustedProxyCount, MongoCampConfiguration.confTypeLong)
     registerConfig(ConfigKeyRateLimitTrustedProxies, MongoCampConfiguration.confTypeStringList)
@@ -183,8 +185,8 @@ trait ConfigurationRead extends LazyLogging {
     }
   }
 
-  /** The defaults are stored in the database, so a new default needs this for existing databases: a stored former default that no update set
-    * (`changedAt` is missing) gets the current default.
+  /** The defaults are stored in the database, so a new default needs this for existing databases: a stored former default that no update set (`changedAt` is
+    * missing) gets the current default.
     */
   private[service] def replaceFormerDefault(configKey: String, formerDefault: Any): Unit = {
     if (loadEnvValue(configKey).isEmpty) {
