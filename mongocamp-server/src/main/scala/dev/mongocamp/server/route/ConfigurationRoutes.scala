@@ -13,6 +13,7 @@ import dev.mongocamp.server.model.MongoCampConfigurationExtensions._
 import dev.mongocamp.server.model.SettingsResponse
 import dev.mongocamp.server.plugin.RoutesPlugin
 import dev.mongocamp.server.service.ConfigurationService
+import dev.mongocamp.server.service.ConfigurationValueService
 import dev.mongocamp.server.Server
 import io.circe.generic.auto._
 import scala.collection.immutable.ListMap
@@ -47,7 +48,7 @@ object ConfigurationRoutes extends BaseRoute with RoutesPlugin with LazyLogging 
           ConfigurationService
             .getAllRegisteredConfigurations()
             .map(
-              config => config.key -> config.typedValue()
+              config => config.key -> ConfigurationValueService.masked(config.key, config.typedValue[Any]())
             )
             .toMap
             .toSeq
@@ -78,7 +79,7 @@ object ConfigurationRoutes extends BaseRoute with RoutesPlugin with LazyLogging 
   def listConfigurations(): Future[Either[(StatusCode, ErrorDescription, ErrorDescription), List[MongoCampConfiguration]]] = {
     Future.successful {
       Right {
-        ConfigurationService.getAllRegisteredConfigurations()
+        ConfigurationService.getAllRegisteredConfigurations().map(ConfigurationValueService.masked)
       }
     }
   }
@@ -98,7 +99,7 @@ object ConfigurationRoutes extends BaseRoute with RoutesPlugin with LazyLogging 
   def getConfig(configKey: String): Future[Either[(StatusCode, ErrorDescription, ErrorDescription), Option[MongoCampConfiguration]]] = {
     Future.successful {
       Right {
-        ConfigurationService.getConfig(configKey)
+        ConfigurationService.getConfig(configKey).map(ConfigurationValueService.masked)
       }
     }
   }
