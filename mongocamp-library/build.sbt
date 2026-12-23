@@ -2,7 +2,7 @@ name := "mongocamp-library"
 
 libraryDependencies += "io.get-coursier" %% "coursier" % "2.1.27"
 
-libraryDependencies += "dev.mongocamp" %% "mongodb-driver" % "4.0.0"
+libraryDependencies += "dev.mongocamp" %% "mongodb-driver" % "4.0.1"
 
 libraryDependencies += "org.slf4j" % "slf4j-api" % "2.0.20"
 
