@@ -1,0 +1,193 @@
+package dev.mongocamp.server.tests
+
+import better.files.Resource
+import dev.mongocamp.driver.mongodb._
+import dev.mongocamp.server.database.MongoDatabase
+import dev.mongocamp.server.jobs.CleanUpTokenJob
+import dev.mongocamp.server.jobs.MongoDbLockHandler
+import dev.mongocamp.server.test.MongoCampBaseServerSuite
+import java.sql.Connection
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.concurrent.ThreadLocalRandom
+import java.util.Date
+import java.util.Properties
+import org.mongodb.scala.bson.collection.immutable.Document
+import org.quartz.impl.jdbcjobstore.StdJDBCDelegate
+import org.quartz.impl.SchedulerRepository
+import org.quartz.impl.StdSchedulerFactory
+import org.quartz.spi.OperableTrigger
+import org.quartz.utils.DBConnectionManager
+import org.quartz.utils.HikariCpPoolingConnectionProvider
+import org.quartz.Job
+import org.quartz.JobBuilder
+import org.quartz.Scheduler
+import org.quartz.SimpleScheduleBuilder
+import org.quartz.TriggerBuilder
+import org.quartz.TriggerKey
+import scala.concurrent.duration.DurationInt
+import scala.jdk.CollectionConverters._
+
+// a slow database: another instance can fire the trigger between reading it and changing its state
+class SlowJdbcDelegate extends StdJDBCDelegate {
+  override def selectTrigger(connection: Connection, triggerKey: TriggerKey): OperableTrigger = {
+    val trigger = super.selectTrigger(connection, triggerKey)
+    Thread.sleep(ThreadLocalRandom.current().nextLong(60))
+    trigger
+  }
+}
+
+// two server instances on the same database are simulated by two schedulers (or lock handlers) that only share the database
+class JobClusterSuite extends MongoCampBaseServerSuite {
+
+  override val munitTimeout = 2.minutes
+
+  private val tablePrefix   = "cluster_test_"
+  private val schedulerName = "ClusterTestScheduler"
+
+  private val executions = new ConcurrentLinkedQueue[(String, Long, String)]()
+
+  // a lambda: a job class of its own would be listed as possible job of the server
+  private val recordingJob: Job = context =>
+    executions.add((context.getTrigger.getKey.getName, context.getScheduledFireTime.getTime, context.getScheduler.getSchedulerInstanceId))
+
+  private def newLockHandler(leaseMillis: Long = MongoDbLockHandler.DefaultLeaseMillis): MongoDbLockHandler = {
+    val lockHandler = new MongoDbLockHandler()
+    lockHandler.setTablePrefix(tablePrefix)
+    lockHandler.setSchedName(schedulerName)
+    lockHandler.setLeaseMillis(leaseMillis)
+    lockHandler
+  }
+
+  private def obtainInThread(lockHandler: MongoDbLockHandler, lockName: String): Thread = {
+    val thread = new Thread(
+      () => {
+        lockHandler.obtainLock(null, lockName)
+        lockHandler.releaseLock(lockName)
+      }
+    )
+    thread.start()
+    thread
+  }
+
+  private def newScheduler(instanceId: String): Scheduler = {
+    val properties = new Properties()
+    properties.load(Resource.getAsStream("quartz.properties"))
+    properties.setProperty("org.quartz.scheduler.instanceName", schedulerName)
+    properties.setProperty("org.quartz.scheduler.instanceId", instanceId)
+    properties.setProperty("org.quartz.jobStore.tablePrefix", tablePrefix)
+    properties.setProperty("org.quartz.jobStore.driverDelegateClass", classOf[SlowJdbcDelegate].getName)
+    // a scheduler closes its data source on shutdown, so it must not be the one of the server
+    val dataSource = s"clusterTest-$instanceId"
+    val jdbcUrl    = s"jdbc:mongodb://${System.getProperty("CONNECTION_HOST")}:${System.getProperty("CONNECTION_PORT")}/${System.getProperty("CONNECTION_DATABASE")}"
+    DBConnectionManager
+      .getInstance()
+      .addConnectionProvider(
+        dataSource,
+        new HikariCpPoolingConnectionProvider("dev.mongocamp.driver.mongodb.jdbc.MongoJdbcDriver", jdbcUrl, "", "", 10, "select * from mc_users")
+      )
+    properties.setProperty("org.quartz.jobStore.dataSource", dataSource)
+    val scheduler = new StdSchedulerFactory(properties).getScheduler
+    scheduler.setJobFactory(
+      (_, _) => recordingJob
+    )
+    // the repository of the JVM holds one scheduler per name, the second instance would get the first one
+    SchedulerRepository.getInstance().remove(schedulerName)
+    scheduler
+  }
+
+  test("only one instance holds a lock at the same time") {
+    val inside   = new AtomicInteger(0)
+    val overlaps = new AtomicInteger(0)
+    val entries  = new AtomicInteger(0)
+    val threads = List
+      .fill(3)(newLockHandler())
+      .flatMap(
+        lockHandler =>
+          List.fill(2)(
+            new Thread(
+              () =>
+                (1 to 5).foreach {
+                  _ =>
+                    lockHandler.obtainLock(null, "TRIGGER_ACCESS")
+                    if (inside.incrementAndGet() > 1) overlaps.incrementAndGet()
+                    entries.incrementAndGet()
+                    Thread.sleep(20)
+                    inside.decrementAndGet()
+                    lockHandler.releaseLock("TRIGGER_ACCESS")
+                }
+            )
+          )
+      )
+    threads.foreach(_.start())
+    threads.foreach(_.join())
+    assertEquals(entries.get(), 30)
+    assertEquals(overlaps.get(), 0)
+  }
+
+  test("a lock can be obtained again by its owner and is free after the release") {
+    val lockHandler = newLockHandler()
+    lockHandler.obtainLock(null, "REENTRANT")
+    lockHandler.obtainLock(null, "REENTRANT")
+    lockHandler.releaseLock("REENTRANT")
+    val other = obtainInThread(newLockHandler(), "REENTRANT")
+    other.join(5000)
+    assertEquals(other.isAlive, false)
+  }
+
+  test("a held lock is extended beyond its lease") {
+    val holder = newLockHandler(leaseMillis = 600)
+    holder.obtainLock(null, "EXTENDED")
+    val waiting = obtainInThread(newLockHandler(), "EXTENDED")
+    waiting.join(2000)
+    assertEquals(waiting.isAlive, true)
+    holder.releaseLock("EXTENDED")
+    waiting.join(5000)
+    assertEquals(waiting.isAlive, false)
+  }
+
+  test("the lock of a crashed instance expires") {
+    // a lock document without an instance that extends it
+    MongoDatabase.databaseProvider
+      .collection(s"${tablePrefix}LOCKS")
+      .insertOne(Document("_id" -> s"$schedulerName:CRASHED", "owner" -> "crashed", "expiresAt" -> new Date(System.currentTimeMillis() + 2000)))
+      .result()
+    val waiting = obtainInThread(newLockHandler(), "CRASHED")
+    waiting.join(1000)
+    assertEquals(waiting.isAlive, true)
+    waiting.join(10000)
+    assertEquals(waiting.isAlive, false)
+  }
+
+  test("every fire time of a trigger is executed once in the cluster") {
+    val schedulers = List("instance-1", "instance-2", "instance-3").map(newScheduler)
+    val fireCount  = 40
+    val start      = new Date(System.currentTimeMillis() + 3000)
+    val triggers   = (1 to 2).map(i => s"trigger-$i")
+    try {
+      triggers.foreach(
+        name =>
+          schedulers.head.scheduleJob(
+            JobBuilder.newJob(classOf[CleanUpTokenJob]).withIdentity(name, "cluster").build(),
+            TriggerBuilder
+              .newTrigger()
+              .withIdentity(name, "cluster")
+              .startAt(start)
+              .withSchedule(SimpleScheduleBuilder.simpleSchedule().withIntervalInMilliseconds(150).withRepeatCount(fireCount - 1))
+              .build()
+          )
+      )
+      schedulers.foreach(_.start())
+      val deadline = System.currentTimeMillis() + 90.seconds.toMillis
+      while (triggers.exists(name => schedulers.head.getTrigger(new TriggerKey(name, "cluster")) != null) && System.currentTimeMillis() < deadline)
+        Thread.sleep(250)
+    }
+    finally schedulers.foreach(_.shutdown(true))
+
+    val executions = this.executions.asScala.toList
+    val duplicates = executions.groupBy(e => (e._1, e._2)).filter(_._2.size > 1)
+    assertEquals(duplicates.toList, Nil)
+    assertEquals(executions.size, triggers.size * fireCount)
+  }
+
+}
