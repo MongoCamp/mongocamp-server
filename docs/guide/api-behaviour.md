@@ -33,14 +33,21 @@ all documents are meant.
 An empty list for `PUT .../documents/many/insert` answers `400`, a duplicate `_id` answers `409`.
 
 ## Lucene filters
-The `filter` parameter of `GET .../documents` is a Lucene query. A filter that cannot be parsed or converted answers `400` with the reason in the `x-error-additional-info` header.
-Open ranges (`n:[5 TO *]`), `>=` / `>`, `_exists_` and `field:*` are converted by the driver since `mongodb-driver` 3.3.7
-([MongoCamp/mongodb-driver#86](https://github.com/MongoCamp/mongodb-driver/issues/86)). Fuzzy (`city:plain~`) and regular expression (`city:/pl.*/`)
-queries are not supported and answer `400`. A boost (`city:plain^2`) is accepted since `mongodb-driver` 4.0.0 and filters like the term without it.
+The `filter` parameter of `GET .../documents` is a Lucene query, also for the count, the export, the search in a body, the aggregation, update and delete many, and the copy of a collection. A blank filter is no filter. A filter that cannot be parsed or converted answers `400` with the reason in the `x-error-additional-info` header. Fuzzy (`city:plain~`) and regular expression (`city:/pl.*/`) queries are not supported and answer `400`. A boost (`city:plain^2`) filters like the term without it.
 
-Known gaps of the driver (number wildcards checked with `mongodb-driver` 4.0.0 and pinned in `LuceneFilterLeftoversSuite`, dates checked with 3.3.7):
-- Wildcards on numbers (`n:1*`, `n:2?`) answer `200` with no documents. Use a range (`n:[10 TO 19]`).
-- A date without a time (`d:>=2024-06-15`, `d:[2024-06-15 TO 2024-06-16]`) is read as midnight in the **time zone of the server JVM**, not UTC (checked: a server in `Europe/Berlin` reads `2024-06-15` as `2024-06-14T22:00:00Z`). A container runs in UTC unless `TZ` is set, a server started on a machine with another zone answers differently. A bare day (`d:2024-06-15`, `d:2024-06-15*`) or a range with the same day on both sides is an exact match with that midnight and finds nothing. Use a half-open range with full instants or the `$date` wrapper in a MongoDB filter for day buckets.
+| Filter | Finds |
+|---|---|
+| `name:Jo*` | names that start with `Jo`, the case counts. The prefix uses an index on the field. With the query parameter `filterCaseInsensitive=true` also `john`, without the bounds of the index. |
+| `n:1*`, `n:2?` | numbers by their decimal text and texts, `10` and `"1a"`. This cannot use an index, a range (`n:[10 TO 19]`) can. |
+| `_id:6ad7*` | an `ObjectId` by its hex text, and texts |
+| `note:"a*c"` | exactly the text `a*c`, a quoted `*` is no wildcard |
+| `zip:"12345"` | the number and the text |
+| `d:2024-06-15` | exactly the start of the day |
+| `d:[2024-06-01 TO 2024-06-15]`, `d:<=2024-06-15` | the whole 15th of June is included |
+
+A date without `Z` or an offset is read in the time zone `FILTER_TIME_ZONE` (`UTC` by default), an IANA name like `Europe/Berlin` or an offset like `+05:30`. Only a full date is a date, `2024-06` stays text.
+
+On the collections of the users and the configurations, wildcards only match texts.
 
 ## Aggregation
 `POST .../aggregate` takes stages as `{"stage": "match", "value": {...}}`, the value is any JSON value.
@@ -99,7 +106,7 @@ With the `mongo` auth handler the server stores passwords as salted scrypt hashe
 - `PATCH /auth/profile/password` and `PATCH /auth/profile/apikey` need the current password in the field `currentPassword`: 400 without it, 401 if it is wrong. The routes for admins do not need it.
 
 - After 10 failed logins of a user from one address in 15 minutes the server answers 429 with the header `Retry-After` (`RATE_LIMIT_LOGIN`). Behind a reverse proxy (Kubernetes, Coolify) set `RATE_LIMIT_TRUSTED_PROXY_COUNT` to the number of proxies.
-- The routes for documents never answer `password`, `apiKey` and `apiKeyHash` of the users collection and `value` of the configuration collection.
+- The routes for documents never answer `password`, `apiKey` and `apiKeyHash` of the users collection and `value` of the configuration collection. A filter, sort or distinct on these fields is a `400`. `$lookup`, `$graphLookup` and `$unionWith` on these collections are a `403`, also for administrators.
 
 ::: warning
 An older server cannot check the new hashes. Back up the users collection before the upgrade if you may have to go back.
@@ -147,6 +154,28 @@ A resource that does not exist is answered with `404`. Version 1.x answered some
 | configuration: `PATCH` | `false` | 404 for an unknown key, 400 if it is read at the start only or set by the environment |
 
 The grant is checked first: a user without a grant gets the same `403` whether or not the collection exists. The list of the documents of a missing collection is still an empty list.
+
+## Values of the configurations
+
+- `AUTH_SECRET` and `CONNECTION_PASSWORD` are answered as `********`. This mask is refused as a new value.
+- `PATCH /system/configurations/{key}` checks the type: a value that does not fit is a `400`. A number and a boolean are also accepted as text (`"32"`, `"true"`).
+
+## Invalid ids and durations
+
+An invalid id of a file and an invalid expiration of an index are a `400`, version 1.x answered `500`.
+
+## Jobs
+
+The cron expression of a job has one of two formats. A `?` decides which one it is:
+
+| Format | Example | Days of the week |
+|---|---|---|
+| without `?`: 5 fields, 6 with the seconds in front, 7 with the year at the end, or `@hourly`, `@daily`, `@weekly`, `@monthly`, `@yearly` | `30 2 * * 1-5` | `0` and `7` are Sunday, `1` is Monday |
+| with `?`: Quartz | `0 30 2 ? * 2-6` | `1` is Sunday, `2` is Monday |
+
+The first format is the one of `nuxt-mongocamp-server`. There a `?` means the same as `*`, so do not use it for jobs of both servers. A day of the month and a day of the week in one expression (`0 0 13 * 5`) are refused, use two jobs.
+
+An invalid expression is a `400`. A `PATCH` that is refused (expression, class or a name that is taken) leaves the job as it was.
 
 ## Errors of the database
 
@@ -229,7 +258,7 @@ With `?database=geodata` the collections of that database are given, with their 
 ]
 ```
 
-The elements of an array are the path with `[]` (`tags[]`), the type names are the ones of the database (`$type`). `sampleSize` is 1000 by default, the analysis of a big collection with a greater sample is more exact and slower. `depth` (default 3) limits how deep objects are followed. `GET .../schema/analysis` returned `percentageOfAnalysed` as 0 for every sample that is smaller than the collection (an integer division), it is the share now (`0.25` for 5 of 20 documents).
+The elements of an array are the path with `[]` (`tags[]`), the type names are the ones of the database (`$type`). `sampleSize` is 1000 by default (`0` for all documents, also on `/fields`, `/schema` and `/schema/analysis`), the analysis of a big collection with a greater sample is more exact and slower. `depth` (default 3) limits how deep objects are followed. `GET .../schema/analysis` returned `percentageOfAnalysed` as 0 for every sample that is smaller than the collection (an integer division), it is the share now (`0.25` for 5 of 20 documents).
 
 ## Indices with details
 

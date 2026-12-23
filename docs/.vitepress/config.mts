@@ -62,6 +62,7 @@ function sidebarGuide() {
                 {text: 'About', link: '/guide/'},
                 {text: 'Getting Started', link: '/guide/getting-started'},
                 {text: 'API behaviour', link: '/guide/api-behaviour'},
+                {text: 'Migration to 2.0', link: '/guide/migration-2.0'},
                 // { text: 'Configuration', link: '/guide/configuration' },
             ]
         },

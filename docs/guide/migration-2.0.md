@@ -1,0 +1,68 @@
+# Migration to 2.0
+
+Version 2.0 behaves like [`nuxt-mongocamp-server`](https://github.com/MongoCamp/nuxt-mongocamp-server). This page lists what changes for clients and operators of 1.x.
+
+::: warning
+Back up the users collection (`mc_users`) before the update. Passwords and API keys are stored in a new format that an older server cannot check, so there is no way back without the backup.
+:::
+
+## Before the update
+
+1. Back up the database, at least `mc_users`.
+2. Behind a reverse proxy, set [`RATE_LIMIT_TRUSTED_PROXY_COUNT`](/config/environment-db). Otherwise all clients share one address and failed logins lock a user for everyone.
+3. If filters contain dates without an offset and the server did not run in UTC, set `FILTER_TIME_ZONE`.
+4. Adapt the clients to the changes below.
+
+## Documents
+
+| Change | What to do |
+|---|---|
+| Documents show their types: `{"$oid": "507f..."}`, `{"$date": "..."}`, `{"$numberLong": "..."}` for integers above 2^53 | Read the wrappers, or send `extendedJson=plain` for the format of 1.x. See [Typed reads](/guide/api-behaviour#typed-reads-extendedjson). |
+
+## Filters
+
+See [Lucene filters](/guide/api-behaviour#lucene-filters).
+
+| Change | What to do |
+|---|---|
+| Wildcards match the case: `name:jo*` no longer finds `John` | Send `filterCaseInsensitive=true`, for example for search boxes |
+| `n:1*` also finds numbers, `_id:6ad7*` also finds an `ObjectId` | |
+| A quoted `*` is no wildcard | Leave the quotes out |
+| Dates without an offset are read in UTC, not in the time zone of the server process | Set `FILTER_TIME_ZONE` |
+| `d:[* TO 2024-06-15]` contains the whole day | Use `d:<2024-06-15` to leave the day out |
+| Partial dates (`2024-06`) are text | Use a range of full dates |
+| A blank filter is no filter, 1.x answered `400` | Update and delete still need `matchAll=true` |
+
+## Status codes
+
+| Change | What to do |
+|---|---|
+| `403` for a missing grant, 1.x answered `401` | Only log out on `401`. `AUTH_GRANT_DENIED_STATUS=401` brings the old status back. |
+| `404` for [resources that do not exist](/guide/api-behaviour#resources-that-do-not-exist) | Do not rely on `200` with an empty answer |
+| `400` for invalid ids of files, durations and values of configurations | |
+| `429` after 10 failed logins in 15 minutes | Wait for the seconds in `Retry-After`, or change `RATE_LIMIT_LOGIN` |
+
+## Passwords and API keys
+
+| Change | What to do |
+|---|---|
+| Changing the own password or API key needs `currentPassword` | Ask the user for it |
+| An API key is only returned when it is generated | Store it then |
+| Passwords are replaced by scrypt hashes at the next login, API keys by their hash at the first start | Nothing, both stay valid |
+| The routes for documents do not answer secrets of `mc_users` and `mc_configuration` | Use the admin and configuration routes |
+| `AUTH_SECRET` and `CONNECTION_PASSWORD` are masked | |
+
+## Schema of a collection
+
+| Change | What to do |
+|---|---|
+| The parameter `deepth` is `depth` on `/schema` and `/schema/analysis` | Rename it, the old name is ignored |
+| The parameter `sample size` is `sampleSize` on `/fields` | Rename it, the old name is ignored |
+| 1000 documents are analysed by default, 1.x read the whole collection | Send `sampleSize=0` for all documents |
+
+## Jobs
+
+| Change | What to do |
+|---|---|
+| Expressions without `?` are accepted (`30 2 * * 1-5`, `@daily`) | Nothing, expressions of Quartz still work. See [Jobs](/guide/api-behaviour#jobs) for the days of the week. |
+| An invalid expression is a `400`, 1.x answered `412` | |
