@@ -5,6 +5,7 @@ import com.mongodb.event.ConnectionPoolListener
 import com.typesafe.scalalogging.LazyLogging
 import dev.mongocamp.driver.mongodb.database.DatabaseProvider
 import dev.mongocamp.driver.mongodb.database.MongoConfig
+import dev.mongocamp.driver.mongodb.database.Secret
 import dev.mongocamp.server.config.DefaultConfigurations
 import dev.mongocamp.server.library.BuildInfo
 import dev.mongocamp.server.service.ConfigurationRead
@@ -49,7 +50,7 @@ object MongoDatabase extends LazyLogging {
       configRead.getConfigValue[Long](DefaultConfigurations.ConfigKeyConnectionPort).toInt,
       s"${BuildInfo.name}/${BuildInfo.version}",
       configRead.getConfigValue[Option[String]](DefaultConfigurations.ConfigKeyConnectionUsername),
-      configRead.getConfigValue[Option[String]](DefaultConfigurations.ConfigKeyConnectionPassword),
+      configRead.getConfigValue[Option[String]](DefaultConfigurations.ConfigKeyConnectionPassword).map(Secret(_)),
       configRead.getConfigValue[String](DefaultConfigurations.ConfigKeyConnectionAuthDb),
       connectionPoolListener = connectionPoolListener.toList,
       commandListener = commandListener.toList

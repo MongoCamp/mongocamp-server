@@ -2,9 +2,9 @@ name := "mongocamp-test-server"
 
 libraryDependencies += "org.testcontainers" % "testcontainers" % "2.0.5"
 
-libraryDependencies += "org.scalameta" %% "munit" % "1.3.6"
+libraryDependencies += "org.scalameta" %% "munit" % "1.3.7"
 
-libraryDependencies += "com.softwaremill.sttp.client3" %% "circe" % "3.11.0"
+libraryDependencies += "com.softwaremill.sttp.client3" %% "circe" % "3.11.1"
 
 libraryDependencies += "org.quartz-scheduler" % "quartz" % "2.5.2" % Provided
 

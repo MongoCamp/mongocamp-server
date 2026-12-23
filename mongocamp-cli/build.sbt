@@ -8,11 +8,11 @@ libraryDependencies += "org.fusesource.jansi" % "jansi" % "2.4.3"
 
 libraryDependencies += "com.github.lukfor" % "magic-progress" % "0.3.2"
 
-libraryDependencies += "com.typesafe.scala-logging" %% "scala-logging"   % "3.9.6"
+libraryDependencies += "com.typesafe.scala-logging" %% "scala-logging"   % "4.0.0"
 
 publish / skip := true
 
-libraryDependencies += "io.get-coursier" %% "coursier-jvm" % "2.1.26"
+libraryDependencies += "io.get-coursier" %% "coursier-jvm" % "2.1.27"
 
 graalVMNativeImageOptions ++= Seq(
   "--no-fallback",

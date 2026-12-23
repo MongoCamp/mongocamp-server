@@ -36,11 +36,8 @@ class LuceneFilterLeftoversSuite extends MongoCampBaseServerSuite {
     assertEquals(ids("n:10 AND NOT city:a"), List("2"))
     assertEquals(ids("(n:10 OR n:20) AND city:a"), List("1", "3"))
     assertEquals(ids("-(n:10 OR city:a)"), List("4"))
-    assertEquals(ids("n:(10 OR 20)"), List("1", "2", "3", "4"))
-  }
-
-  test("negated AND group is evaluated as two negated terms (driver bug, answer should be 2,3,4)".fail) {
     assertEquals(ids("-(n:10 AND city:a)"), List("2", "3", "4"))
+    assertEquals(ids("n:(10 OR 20)"), List("1", "2", "3", "4"))
   }
 
   test("text wildcards and phrases") {
@@ -68,13 +65,17 @@ class LuceneFilterLeftoversSuite extends MongoCampBaseServerSuite {
     assertEquals(ids("-_exists_:zzz"), List("1", "2", "3", "4"))
   }
 
-  test("regex, fuzzy and boost answer 400 with the reason") {
-    List("word:/pl.*/" -> "RegexpQuery", "word:plai~" -> "FuzzyQuery", "word:plain^2" -> "BoostQuery").foreach {
+  test("regex and fuzzy answer 400 with the reason") {
+    List("word:/pl.*/" -> "RegexpQuery", "word:plai~" -> "FuzzyQuery").foreach {
       case (filter, query) =>
         val response = list(filter)
         assertEquals(response.code.code, 400, filter)
         assertEquals(response.header("x-error-additional-info").exists(_.contains(query)), true, s"reason of `$filter`")
     }
+  }
+
+  test("boosted terms filter like the term") {
+    assertEquals(ids("word:plain^2"), List("1"))
   }
 
   test("cleanup") {

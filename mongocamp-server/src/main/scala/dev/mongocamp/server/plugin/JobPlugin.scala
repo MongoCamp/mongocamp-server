@@ -177,9 +177,7 @@ object JobPlugin extends ServerPlugin with LazyLogging {
   }
 
   def deleteJob(userInformation: UserInformation, groupName: String, jobName: String, sendEvent: Boolean = true): Boolean = {
-    getTriggerList(groupName, jobName).foreach(
-      trigger => scheduler.unscheduleJob(trigger.getKey)
-    )
+    // also removes the triggers of the job, without its last trigger Quartz deletes the job itself and deleteJob would answer false
     val response = scheduler.deleteJob(new JobKey(jobName, groupName))
     if (sendEvent && response) {
       EventSystem.publish(DeleteJobEvent(userInformation, jobName, groupName))
