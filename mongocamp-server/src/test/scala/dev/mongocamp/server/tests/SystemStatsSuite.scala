@@ -40,7 +40,7 @@ class SystemStatsSuite extends MongoCampBaseServerSuite {
 
   test("system stats as user is not authorized") {
     val response = executeRequest(systemStatsApi.systemStats("", "", testUserBearerToken, "")())
-    assertEquals(response.code.code, 401)
+    assertEquals(response.code.code, 403)
     assertEquals(response.header("x-error-message"), Some("user not authorized for request"))
   }
 

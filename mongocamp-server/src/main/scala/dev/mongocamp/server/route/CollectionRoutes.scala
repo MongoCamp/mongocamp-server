@@ -47,6 +47,7 @@ import dev.mongocamp.server.service.CollectionNameService
 import dev.mongocamp.server.service.CollectionOptionsService
 import dev.mongocamp.server.service.CollectionStatusService
 import dev.mongocamp.server.service.ConfigurationService
+import dev.mongocamp.server.service.ExistingResourceService
 import dev.mongocamp.server.service.GrantDenied
 import dev.mongocamp.server.service.SchemaService
 import dev.mongocamp.server.service.SecretFieldService
@@ -213,6 +214,7 @@ object CollectionRoutes extends CollectionBaseRoute with RoutesPlugin {
     parameter: Boolean
   ): Future[Either[(StatusCode, ErrorDescription, ErrorDescription), CollectionStatus]] = {
     Future.successful(Right {
+      ExistingResourceService.requireCollection(authorizedCollectionRequest.collection)
       val result = collectionStatusOf(authorizedCollectionRequest.collection)
 
       if (parameter) {
@@ -242,6 +244,7 @@ object CollectionRoutes extends CollectionBaseRoute with RoutesPlugin {
     sampleSizeParameter: Option[Int]
   ): Future[Either[(StatusCode, ErrorDescription, ErrorDescription), List[String]]] = {
     Future.successful(Right {
+      ExistingResourceService.requireCollection(authorizedCollectionRequest.collection)
       val dao = MongoDatabase.databaseProvider.dao(authorizedCollectionRequest.collection)
       dao.columnNames(sampleSizeParameter.getOrElse(0))
     })
@@ -269,6 +272,7 @@ object CollectionRoutes extends CollectionBaseRoute with RoutesPlugin {
     parameter: (Option[Int], Int)
   ): Future[Either[(StatusCode, ErrorDescription, ErrorDescription), JsonSchema]] = {
     Future.successful(Right {
+      ExistingResourceService.requireCollection(authorizedCollectionRequest.collection)
       val deepth = parameter._2
       val sample = parameter._1
       SchemaService.detectSchema(authorizedCollectionRequest, deepth, sample)
@@ -307,6 +311,7 @@ object CollectionRoutes extends CollectionBaseRoute with RoutesPlugin {
     parameter: (Option[Int], Int)
   ): Future[Either[(StatusCode, ErrorDescription, ErrorDescription), List[FieldInfo]]] = {
     Future.successful(Right {
+      ExistingResourceService.requireCollection(authorizedCollectionRequest.collection)
       SchemaService.fieldInfos(authorizedCollectionRequest, parameter._2, parameter._1)
     })
   }
@@ -331,6 +336,7 @@ object CollectionRoutes extends CollectionBaseRoute with RoutesPlugin {
     parameter: (Option[Int], Int)
   ): Future[Either[(StatusCode, ErrorDescription, ErrorDescription), SchemaAnalysis]] = {
     Future.successful(Right {
+      ExistingResourceService.requireCollection(authorizedCollectionRequest.collection)
       val deepth = parameter._2
       val sample = parameter._1
       SchemaService.analyzeSchema(authorizedCollectionRequest, deepth, sample)
@@ -352,6 +358,7 @@ object CollectionRoutes extends CollectionBaseRoute with RoutesPlugin {
     authorizedCollectionRequest: AuthorizedCollectionRequest
   ): Future[Either[(StatusCode, ErrorDescription, ErrorDescription), JsonValue[Boolean]]] = {
     Future.successful(Right {
+      ExistingResourceService.requireCollection(authorizedCollectionRequest.collection)
       val dao = MongoDatabase.databaseProvider.dao(authorizedCollectionRequest.collection)
       dao.drop().result()
       EventSystem.publish(DropCollectionEvent(authorizedCollectionRequest.userInformation, authorizedCollectionRequest.collection))
@@ -572,6 +579,7 @@ object CollectionRoutes extends CollectionBaseRoute with RoutesPlugin {
     authorizedCollectionRequest: AuthorizedCollectionRequest
   ): Future[Either[(StatusCode, ErrorDescription, ErrorDescription), JsonValue[Boolean]]] = {
     Future.successful(Right {
+      ExistingResourceService.requireCollection(authorizedCollectionRequest.collection)
       val dao    = MongoDatabase.databaseProvider.dao(authorizedCollectionRequest.collection)
       val result = dao.deleteAll().result()
       EventSystem.publish(ClearCollectionEvent(authorizedCollectionRequest.userInformation, authorizedCollectionRequest.collection))

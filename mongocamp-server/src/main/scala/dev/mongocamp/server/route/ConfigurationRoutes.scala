@@ -15,6 +15,7 @@ import dev.mongocamp.server.plugin.RoutesPlugin
 import dev.mongocamp.server.service.ConfigurationService
 import dev.mongocamp.server.service.ConfigurationValueService
 import dev.mongocamp.server.Server
+import dev.mongocamp.server.service.ExistingResourceService
 import io.circe.generic.auto._
 import scala.collection.immutable.ListMap
 import scala.concurrent.duration.DurationInt
@@ -87,7 +88,7 @@ object ConfigurationRoutes extends BaseRoute with RoutesPlugin with LazyLogging 
   val getConfigEndpoint = applicationApiBaseEndpoint
     .in("system" / "configurations")
     .in(path[String]("configurationKey").description("configurationKey to get"))
-    .out(jsonBody[Option[MongoCampConfiguration]])
+    .out(jsonBody[MongoCampConfiguration])
     .summary("Configuration for configurationKey")
     .description("Get Configuration for key")
     .method(Method.GET)
@@ -96,10 +97,12 @@ object ConfigurationRoutes extends BaseRoute with RoutesPlugin with LazyLogging 
       _ => loginToUpdate => getConfig(loginToUpdate)
     )
 
-  def getConfig(configKey: String): Future[Either[(StatusCode, ErrorDescription, ErrorDescription), Option[MongoCampConfiguration]]] = {
+  def getConfig(configKey: String): Future[Either[(StatusCode, ErrorDescription, ErrorDescription), MongoCampConfiguration]] = {
     Future.successful {
       Right {
-        ConfigurationService.getConfig(configKey).map(ConfigurationValueService.masked)
+        ConfigurationValueService.masked(
+          ConfigurationService.getConfig(configKey).getOrElse(throw ExistingResourceService.notFound("configuration not found"))
+        )
       }
     }
   }
@@ -123,6 +126,7 @@ object ConfigurationRoutes extends BaseRoute with RoutesPlugin with LazyLogging 
   ): Future[Either[(StatusCode, ErrorDescription, ErrorDescription), JsonValue[Boolean]]] = {
     Future.successful {
       Right {
+        ConfigurationService.requireChangeable(parameter._1)
         val response = ConfigurationService.updateConfig(parameter._1, parameter._2.value)
         JsonValue(response)
       }
