@@ -137,7 +137,7 @@ class CollectionSuite extends MongoCampBaseServerSuite {
 
   test("collection status companies as user") {
     val responseResult = executeRequest(collectionApi.getCollectionInformation("", "", testUserBearerToken, "")("companies"))
-    assertEquals(responseResult.code.code, 401)
+    assertEquals(responseResult.code.code, 403)
     assertEquals(responseResult.header("x-error-message").isDefined, true)
     assertEquals(responseResult.header("x-error-message").get, "user not authorized for collection")
   }
@@ -153,10 +153,9 @@ class CollectionSuite extends MongoCampBaseServerSuite {
     )
   }
 
-  // #75: dropping answers 200 whether or not the collection exists
   test("drop a collection that does not exist") {
-    val response = executeRequestToResponse(collectionApi.deleteCollection("", "", adminBearerToken, "")("collectionThatDoesNotExist"))
-    assertEquals(response.value, true)
+    val response = executeRequest(collectionApi.deleteCollection("", "", adminBearerToken, "")("collectionThatDoesNotExist"))
+    assertEquals(response.code.code, 404)
   }
 
   test("delete collection infos as user") {
@@ -164,7 +163,7 @@ class CollectionSuite extends MongoCampBaseServerSuite {
     val response = executeRequestToResponse(collectionApi.getCollectionInformation("", "", testUserBearerToken, "")("deleteTest"))
     assertEquals(response.ns, "test.deleteTest")
     val deleteResponseResult = executeRequest(collectionApi.deleteCollection("", "", testUserBearerToken, "")("deleteTest"))
-    assertEquals(deleteResponseResult.code.code, 401)
+    assertEquals(deleteResponseResult.code.code, 403)
     assertEquals(deleteResponseResult.header("x-error-message").isDefined, true)
     assertEquals(deleteResponseResult.header("x-error-message").get, "user not authorized for collection")
   }

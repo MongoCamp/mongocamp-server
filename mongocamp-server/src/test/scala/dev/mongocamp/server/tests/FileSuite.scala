@@ -173,7 +173,7 @@ class FileSuite extends MongoCampBaseServerSuite {
 
   test("list all files as user") {
     val response = executeRequest(api.listFiles("", "", testUserBearerToken, "")(BucketNameSample))
-    assertEquals(response.code.code, 401)
+    assertEquals(response.code.code, 403)
     assertEquals(response.header("x-error-message").isDefined, true)
     assertEquals(response.header("x-error-message").get, "user not authorized for bucket")
   }
@@ -187,14 +187,14 @@ class FileSuite extends MongoCampBaseServerSuite {
         page = Some(2)
       )
     )
-    assertEquals(response.code.code, 401)
+    assertEquals(response.code.code, 403)
     assertEquals(response.header("x-error-message").isDefined, true)
     assertEquals(response.header("x-error-message").get, "user not authorized for bucket")
   }
 
   test("list all files (post) as user") {
     val response = executeRequest(api.findFiles("", "", testUserBearerToken, "")(BucketNameSample, MongoFindRequest(Map(), Map(), Map())))
-    assertEquals(response.code.code, 401)
+    assertEquals(response.code.code, 403)
     assertEquals(response.header("x-error-message").isDefined, true)
     assertEquals(response.header("x-error-message").get, "user not authorized for bucket")
   }
@@ -208,7 +208,7 @@ class FileSuite extends MongoCampBaseServerSuite {
         page = Some(2)
       )
     )
-    assertEquals(response.code.code, 401)
+    assertEquals(response.code.code, 403)
     assertEquals(response.header("x-error-message").isDefined, true)
     assertEquals(response.header("x-error-message").get, "user not authorized for bucket")
   }
@@ -224,7 +224,7 @@ class FileSuite extends MongoCampBaseServerSuite {
           Some("myFileName.txt")
         )
       )
-    assertEquals(response.code.code, 401)
+    assertEquals(response.code.code, 403)
     assertEquals(response.header("x-error-message").isDefined, true)
     assertEquals(response.header("x-error-message").get, "user not authorized for bucket")
   }
@@ -234,7 +234,7 @@ class FileSuite extends MongoCampBaseServerSuite {
 
     val response =
       executeRequest(api.getFileInformation("", "", testUserBearerToken, "")(BucketNameSample, fileId))
-    assertEquals(response.code.code, 401)
+    assertEquals(response.code.code, 403)
     assertEquals(response.header("x-error-message").isDefined, true)
     assertEquals(response.header("x-error-message").get, "user not authorized for bucket")
   }
@@ -245,7 +245,7 @@ class FileSuite extends MongoCampBaseServerSuite {
     val request        = api.getFile("", "", testUserBearerToken, "")(BucketNameSample, fileId, File.newTemporaryFile().toJava)
     val responseResult = TestAdditions.backend.send(request)
 
-    assertEquals(responseResult.code.code, 401)
+    assertEquals(responseResult.code.code, 403)
     assertEquals(responseResult.header("x-error-message").isDefined, true)
     assertEquals(responseResult.header("x-error-message").get, "user not authorized for bucket")
 
@@ -254,7 +254,7 @@ class FileSuite extends MongoCampBaseServerSuite {
   test("delete file of fileId as user") {
     val response =
       executeRequest(api.deleteFile("", "", testUserBearerToken, "")(BucketNameSample, fileId))
-    assertEquals(response.code.code, 401)
+    assertEquals(response.code.code, 403)
     assertEquals(response.header("x-error-message").isDefined, true)
     assertEquals(response.header("x-error-message").get, "user not authorized for bucket")
   }

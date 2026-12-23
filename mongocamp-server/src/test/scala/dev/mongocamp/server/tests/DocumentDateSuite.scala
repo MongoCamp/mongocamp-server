@@ -55,7 +55,7 @@ class DocumentDateSuite extends MongoCampBaseServerSuite {
   test("a date is written back in a form that is read as date again") {
     val body = raw(Method.GET, "/documents", query = Map("filter" -> "k:nomillis"))
     // Instant.toString drops the zero milliseconds
-    assertEquals(body.contains("\"d\":\"2024-06-15T12:00:00Z\""), true, body)
+    assertEquals(body.contains("\"d\":{\"$date\":\"2024-06-15T12:00:00Z\"}"), true, body)
   }
 
   test("a 64 bit integer is not rounded") {
@@ -79,7 +79,7 @@ class DocumentDateSuite extends MongoCampBaseServerSuite {
   }
 
   test("$numberLong is stored as a 64 bit integer and the wrapper is not stored") {
-    val body = raw(Method.GET, "/documents", query = Map("filter" -> "k:w4"))
+    val body = raw(Method.GET, "/documents", query = Map("filter" -> "k:w4", "extendedJson" -> "plain"))
     assertEquals(body.contains("\"n\":12345678901234567"), true, body)
     assertEquals(body.contains("$numberLong"), false, body)
     assertEquals(body.contains("$date"), false, body)

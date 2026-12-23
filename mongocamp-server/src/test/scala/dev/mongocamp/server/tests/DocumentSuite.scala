@@ -15,6 +15,11 @@ class DocumentSuite extends MongoCampBaseServerSuite {
   var idForTest: String              = ""
   var idsForTest: List[String]       = List()
 
+  private def createdOf(document: Map[String, Any]): String = {
+    val created = document("metaData").asInstanceOf[Map[String, Any]]("created").asInstanceOf[Map[String, Any]]("$date")
+    org.joda.time.DateTime.parse(created.toString).toInstant.toString
+  }
+
   test("list all documents as admin") {
     val response = executeRequestToResponse(documentsApi.listDocuments("", "", adminBearerToken, "")(collectionNameAccounts, None, Seq.empty, Seq.empty))
     assertEquals(response.size, 100)
@@ -97,7 +102,7 @@ class DocumentSuite extends MongoCampBaseServerSuite {
   test("get document from database as admin") {
     val response = executeRequestToResponse(documentsApi.getDocument("", "", adminBearerToken, "")(collectionNameTest, idForTest))
     assertEquals(response.size, 5)
-    assertEquals(response("_id"), idForTest)
+    assertEquals(response("_id"), Map("$oid" -> idForTest))
     assertEquals(response("hello"), "world")
     assertEquals(response.contains("index"), true)
     assertEquals(response.contains("uuid"), true)
@@ -113,7 +118,7 @@ class DocumentSuite extends MongoCampBaseServerSuite {
     assertEquals(response.modifiedCount, 1L)
     val validation = executeRequestToResponse(documentsApi.getDocument("", "", adminBearerToken, "")(collectionNameTest, idForTest))
     assertEquals(validation.size, 6)
-    assertEquals(validation("_id"), idForTest)
+    assertEquals(validation("_id"), Map("$oid" -> idForTest))
     assertEquals(validation("hello"), "you")
     assertEquals(validation("welcome"), "world")
     assertEquals(validation.contains("index"), true)
@@ -130,7 +135,7 @@ class DocumentSuite extends MongoCampBaseServerSuite {
     assertEquals(response.modifiedCount, 1L)
     val validation = executeRequestToResponse(documentsApi.getDocument("", "", adminBearerToken, "")(collectionNameTest, idForTest))
     assertEquals(validation.size, 3)
-    assertEquals(validation("_id"), idForTest)
+    assertEquals(validation("_id"), Map("$oid" -> idForTest))
     assertEquals(validation("hello"), "web")
     assertEquals(validation("welcome"), "you")
     assertEquals(validation.contains("index"), false)
@@ -251,7 +256,7 @@ class DocumentSuite extends MongoCampBaseServerSuite {
   test("get document from database as user") {
     val response = executeRequestToResponse(documentsApi.getDocument("", "", testUserBearerToken, "")(collectionNameTest, idForTest))
     assertEquals(response.size, 5)
-    assertEquals(response("_id"), idForTest)
+    assertEquals(response("_id"), Map("$oid" -> idForTest))
     assertEquals(response("hello"), "world")
     assertEquals(response.contains("index"), true)
     assertEquals(response.contains("uuid"), true)
@@ -267,7 +272,7 @@ class DocumentSuite extends MongoCampBaseServerSuite {
     assertEquals(response.modifiedCount, 1L)
     val validation = executeRequestToResponse(documentsApi.getDocument("", "", testUserBearerToken, "")(collectionNameTest, idForTest))
     assertEquals(validation.size, 6)
-    assertEquals(validation("_id"), idForTest)
+    assertEquals(validation("_id"), Map("$oid" -> idForTest))
     assertEquals(validation("hello"), "you")
     assertEquals(validation("welcome"), "world")
     assertEquals(validation.contains("index"), true)
@@ -284,7 +289,7 @@ class DocumentSuite extends MongoCampBaseServerSuite {
     assertEquals(response.modifiedCount, 1L)
     val validation = executeRequestToResponse(documentsApi.getDocument("", "", testUserBearerToken, "")(collectionNameTest, idForTest))
     assertEquals(validation.size, 3)
-    assertEquals(validation("_id"), idForTest)
+    assertEquals(validation("_id"), Map("$oid" -> idForTest))
     assertEquals(validation("hello"), "web")
     assertEquals(validation("welcome"), "you")
     assertEquals(validation.contains("index"), false)
@@ -326,7 +331,7 @@ class DocumentSuite extends MongoCampBaseServerSuite {
   val notAllowedCollectionName = "notAllowedCollection"
   test("list all documents as user not allowed") {
     val response = executeRequest(documentsApi.listDocuments("", "", testUserBearerToken, "")(notAllowedCollectionName, None, Seq.empty, Seq.empty))
-    assertEquals(response.code.code, 401)
+    assertEquals(response.code.code, 403)
     assertEquals(response.header("x-error-message").isDefined, true)
     assertEquals(response.header("x-error-message").get, "user not authorized for collection")
   }
@@ -337,14 +342,14 @@ class DocumentSuite extends MongoCampBaseServerSuite {
     val project: List[String] = List("name")
     val response =
       executeRequest(documentsApi.listDocuments("", "", testUserBearerToken, "")(notAllowedCollectionName, Some(filter), sort, project, Some(2), Some(2)))
-    assertEquals(response.code.code, 401)
+    assertEquals(response.code.code, 403)
     assertEquals(response.header("x-error-message").isDefined, true)
     assertEquals(response.header("x-error-message").get, "user not authorized for collection")
   }
 
   test("find all documents as user not allowed") {
     val response = executeRequest(documentsApi.find("", "", testUserBearerToken, "")(notAllowedCollectionName, MongoFindRequest(Map(), Map(), Map())))
-    assertEquals(response.code.code, 401)
+    assertEquals(response.code.code, 403)
     assertEquals(response.header("x-error-message").isDefined, true)
     assertEquals(response.header("x-error-message").get, "user not authorized for collection")
   }
@@ -355,7 +360,7 @@ class DocumentSuite extends MongoCampBaseServerSuite {
     val project = Map("name" -> 1)
     val response =
       executeRequest(documentsApi.find("", "", testUserBearerToken, "")(notAllowedCollectionName, MongoFindRequest(filter, sort, project), Some(2), Some(2)))
-    assertEquals(response.code.code, 401)
+    assertEquals(response.code.code, 403)
     assertEquals(response.header("x-error-message").isDefined, true)
     assertEquals(response.header("x-error-message").get, "user not authorized for collection")
   }
@@ -364,7 +369,7 @@ class DocumentSuite extends MongoCampBaseServerSuite {
     val mapToInsert =
       Map("index" -> Random.nextInt(), "hello" -> "world", "uuid" -> UUID.randomUUID().toString, "name" -> Random.alphanumeric.take(10).mkString)
     val response = executeRequest(documentsApi.insert("", "", testUserBearerToken, "")(notAllowedCollectionName, mapToInsert))
-    assertEquals(response.code.code, 401)
+    assertEquals(response.code.code, 403)
     assertEquals(response.header("x-error-message").isDefined, true)
     assertEquals(response.header("x-error-message").get, "user not authorized for collection")
   }
@@ -376,14 +381,14 @@ class DocumentSuite extends MongoCampBaseServerSuite {
       )
       .toList
     val response = executeRequest(documentsApi.insertMany("", "", testUserBearerToken, "")(notAllowedCollectionName, mapToInsert))
-    assertEquals(response.code.code, 401)
+    assertEquals(response.code.code, 403)
     assertEquals(response.header("x-error-message").isDefined, true)
     assertEquals(response.header("x-error-message").get, "user not authorized for collection")
   }
 
   test("get document from database as user not allowed") {
     val response = executeRequest(documentsApi.getDocument("", "", testUserBearerToken, "")(notAllowedCollectionName, idForTest))
-    assertEquals(response.code.code, 401)
+    assertEquals(response.code.code, 403)
     assertEquals(response.header("x-error-message").isDefined, true)
     assertEquals(response.header("x-error-message").get, "user not authorized for collection")
   }
@@ -391,7 +396,7 @@ class DocumentSuite extends MongoCampBaseServerSuite {
   test("partial update documents from database as user not allowed") {
     val request: Map[String, Any] = Map("hello" -> "you", "welcome" -> "world")
     val response = executeRequest(documentsApi.updateDocumentPartial("", "", testUserBearerToken, "")(notAllowedCollectionName, idForTest, request))
-    assertEquals(response.code.code, 401)
+    assertEquals(response.code.code, 403)
     assertEquals(response.header("x-error-message").isDefined, true)
     assertEquals(response.header("x-error-message").get, "user not authorized for collection")
   }
@@ -399,7 +404,7 @@ class DocumentSuite extends MongoCampBaseServerSuite {
   test("update document from database as user not allowed") {
     val request: Map[String, Any] = Map("hello" -> "web", "welcome" -> "you")
     val response                  = executeRequest(documentsApi.update("", "", testUserBearerToken, "")(notAllowedCollectionName, idForTest, request))
-    assertEquals(response.code.code, 401)
+    assertEquals(response.code.code, 403)
     assertEquals(response.header("x-error-message").isDefined, true)
     assertEquals(response.header("x-error-message").get, "user not authorized for collection")
   }
@@ -407,14 +412,14 @@ class DocumentSuite extends MongoCampBaseServerSuite {
   test("update many documents from database as user not allowed") {
     val request: UpdateRequest = UpdateRequest(Map("newField" -> "value"), Map())
     val response               = executeRequest(documentsApi.updateMany("", "", testUserBearerToken, "")(notAllowedCollectionName, request))
-    assertEquals(response.code.code, 401)
+    assertEquals(response.code.code, 403)
     assertEquals(response.header("x-error-message").isDefined, true)
     assertEquals(response.header("x-error-message").get, "user not authorized for collection")
   }
 
   test("delete document from database as user not allowed") {
     val response = executeRequest(documentsApi.delete("", "", testUserBearerToken, "")(notAllowedCollectionName, idForTest))
-    assertEquals(response.code.code, 401)
+    assertEquals(response.code.code, 403)
     assertEquals(response.header("x-error-message").isDefined, true)
     assertEquals(response.header("x-error-message").get, "user not authorized for collection")
   }
@@ -429,7 +434,7 @@ class DocumentSuite extends MongoCampBaseServerSuite {
         )
     )
     val response = executeRequest(documentsApi.deleteMany("", "", testUserBearerToken, "")(notAllowedCollectionName, request))
-    assertEquals(response.code.code, 401)
+    assertEquals(response.code.code, 403)
     assertEquals(response.header("x-error-message").isDefined, true)
     assertEquals(response.header("x-error-message").get, "user not authorized for collection")
   }
@@ -473,7 +478,7 @@ class DocumentSuite extends MongoCampBaseServerSuite {
     val checkAfterInsert = executeRequestToResponse(documentsApi.getDocument("", "", adminBearerToken, "")(collectionNameTest, id))
     assertEquals(checkAfterInsert("number"), 1234)
     assertEquals(
-      checkAfterInsert("metaData").asInstanceOf[Map[String, Any]]("created").asInstanceOf[org.joda.time.DateTime].toInstant.toString,
+      createdOf(checkAfterInsert),
       "2023-04-12T16:32:01.452Z"
     )
     mapToInsert.put("number", 5678)
@@ -485,7 +490,7 @@ class DocumentSuite extends MongoCampBaseServerSuite {
     val checkAfterUpdate = executeRequestToResponse(documentsApi.getDocument("", "", adminBearerToken, "")(collectionNameTest, id))
     assertEquals(checkAfterUpdate("number"), 5678)
     assertEquals(
-      checkAfterUpdate("metaData").asInstanceOf[Map[String, Any]]("created").asInstanceOf[org.joda.time.DateTime].toInstant.toString,
+      createdOf(checkAfterUpdate),
       "2023-04-12T16:32:01.452Z"
     )
   }
@@ -512,7 +517,7 @@ class DocumentSuite extends MongoCampBaseServerSuite {
     val checkAfterInsert = executeRequestToResponse(documentsApi.getDocument("", "", adminBearerToken, "")(collectionNameTest, id))
     assertEquals(checkAfterInsert("number"), 1234)
     assertEquals(
-      checkAfterInsert("metaData").asInstanceOf[Map[String, Any]]("created").asInstanceOf[org.joda.time.DateTime].toInstant.toString,
+      createdOf(checkAfterInsert),
       "2023-04-12T16:32:01.452Z"
     )
     assertEquals(checkAfterInsert("list"), List("hello", "men"))
@@ -527,7 +532,7 @@ class DocumentSuite extends MongoCampBaseServerSuite {
     val checkAfterUpdate = executeRequestToResponse(documentsApi.getDocument("", "", adminBearerToken, "")(collectionNameTest, id))
     assertEquals(checkAfterUpdate("number"), 5678)
     assertEquals(
-      checkAfterUpdate("metaData").asInstanceOf[Map[String, Any]]("created").asInstanceOf[org.joda.time.DateTime].toInstant.toString,
+      createdOf(checkAfterUpdate),
       "2023-04-12T16:32:01.452Z"
     )
     assertEquals(checkAfterUpdate("list"), List("hello", "world"))
@@ -556,7 +561,7 @@ class DocumentSuite extends MongoCampBaseServerSuite {
     val checkAfterInsert = executeRequestToResponse(documentsApi.getDocument("", "", adminBearerToken, "")(collectionNameTest, id))
     assertEquals(checkAfterInsert("number"), 1234)
     assertEquals(
-      checkAfterInsert("metaData").asInstanceOf[Map[String, Any]]("created").asInstanceOf[org.joda.time.DateTime].toInstant.toString,
+      createdOf(checkAfterInsert),
       "2023-04-12T16:32:01.452Z"
     )
     assertEquals(checkAfterInsert("list"), List(123, 456))
@@ -571,7 +576,7 @@ class DocumentSuite extends MongoCampBaseServerSuite {
     val checkAfterUpdate = executeRequestToResponse(documentsApi.getDocument("", "", adminBearerToken, "")(collectionNameTest, id))
     assertEquals(checkAfterUpdate("number"), 5678)
     assertEquals(
-      checkAfterUpdate("metaData").asInstanceOf[Map[String, Any]]("created").asInstanceOf[org.joda.time.DateTime].toInstant.toString,
+      createdOf(checkAfterUpdate),
       "2023-04-12T16:32:01.452Z"
     )
     assertEquals(checkAfterUpdate("list"), List(789, 987))
@@ -600,7 +605,7 @@ class DocumentSuite extends MongoCampBaseServerSuite {
     val checkAfterInsert = executeRequestToResponse(documentsApi.getDocument("", "", adminBearerToken, "")(collectionNameTest, id))
     assertEquals(checkAfterInsert("number"), 1234)
     assertEquals(
-      checkAfterInsert("metaData").asInstanceOf[Map[String, Any]]("created").asInstanceOf[org.joda.time.DateTime].toInstant.toString,
+      createdOf(checkAfterInsert),
       "2023-04-12T16:32:01.452Z"
     )
     assertEquals(checkAfterInsert("list"), List(Map("a" -> "A"), Map("b" -> "B")))
@@ -615,7 +620,7 @@ class DocumentSuite extends MongoCampBaseServerSuite {
     val checkAfterUpdate = executeRequestToResponse(documentsApi.getDocument("", "", adminBearerToken, "")(collectionNameTest, id))
     assertEquals(checkAfterUpdate("number"), 5678)
     assertEquals(
-      checkAfterUpdate("metaData").asInstanceOf[Map[String, Any]]("created").asInstanceOf[org.joda.time.DateTime].toInstant.toString,
+      createdOf(checkAfterUpdate),
       "2023-04-12T16:32:01.452Z"
     )
     assertEquals(checkAfterUpdate("list"), List(Map("c" -> "C"), Map("d" -> "D")))

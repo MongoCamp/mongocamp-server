@@ -138,12 +138,12 @@ class CollectionOptionsSuite extends MongoCampBaseServerSuite {
   test("the grants: administrate to create and to change, read to look") {
     // the test user has the administrate grant for `test`, the write grant for `accounts` and nothing for `optionsDenied`
     assertEquals(create("test", token = testUserBearerToken).code.code, 409)
-    assertEquals(create("optionsDenied", token = testUserBearerToken).code.code, 401)
+    assertEquals(create("optionsDenied", token = testUserBearerToken).code.code, 403)
     assertEquals(names.contains("optionsDenied"), false)
     assertEquals(executeRequest(optionsApi.getCollectionOptions("", "", testUserBearerToken, "")("accounts")).code.code, 200)
-    assertEquals(executeRequest(optionsApi.getCollectionOptions("", "", testUserBearerToken, "")("pokemon")).code.code, 401)
+    assertEquals(executeRequest(optionsApi.getCollectionOptions("", "", testUserBearerToken, "")("pokemon")).code.code, 403)
     val change = executeRequest(optionsApi.modifyCollectionOptions("", "", testUserBearerToken, "")("accounts", json("""{"validationLevel": "off"}""")))
-    assertEquals(change.code.code, 401)
+    assertEquals(change.code.code, 403)
   }
 
   test("cleanup") {

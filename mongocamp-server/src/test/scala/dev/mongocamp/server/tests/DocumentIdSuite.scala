@@ -16,7 +16,12 @@ class DocumentIdSuite extends MongoCampBaseServerSuite {
   private def find(filter: Map[String, Any]) =
     executeRequestToResponse(documentsApi.find("", "", adminBearerToken, "")(collection, MongoFindRequest(filter, Map(), Map())))
 
-  private def ids(filter: Map[String, Any]): Set[String] = find(filter).map(_("_id").toString).toSet
+  private def ids(filter: Map[String, Any]): Set[String] = find(filter).map(idText).toSet
+
+  private def idText(document: Map[String, Any]): String = document("_id") match {
+    case id: Map[_, _] => id.asInstanceOf[Map[String, Any]]("$oid").toString
+    case id            => id.toString
+  }
 
   private def listByLucene(filter: String) = {
     val response = executeRequest(documentsApi.listDocuments("", "", adminBearerToken, "")(collection, Some(filter), Seq(), Seq(), Some(100), Some(1)))
@@ -68,8 +73,8 @@ class DocumentIdSuite extends MongoCampBaseServerSuite {
   }
 
   test("lucene filter on _id") {
-    assertEquals(listByLucene(s"_id:$hexId").map(_("_id").toString), List(hexId))
-    assertEquals(listByLucene(s"_id:\"$hexId\"").map(_("_id").toString), List(hexId))
+    assertEquals(listByLucene(s"_id:$hexId").map(idText), List(hexId))
+    assertEquals(listByLucene(s"_id:\"$hexId\"").map(idText), List(hexId))
     // the driver converts `field:*` to a $regex, which does not match an ObjectId (MongoCamp/mongodb-driver#86), but it must not fail
     listByLucene("_id:*")
   }

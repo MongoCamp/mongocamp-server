@@ -25,7 +25,7 @@ class JobSuite extends MongoCampBaseServerSuite {
 
   test("check possible jobs as user") {
     val response = executeRequest(jobsApi.possibleJobsList("", "", testUserBearerToken, "")())
-    assertEquals(response.code.code, 401)
+    assertEquals(response.code.code, 403)
     assertEquals(response.header("x-error-message").isDefined, true)
     assertEquals(response.header("x-error-message").get, "user not authorized for request")
   }
@@ -44,7 +44,7 @@ class JobSuite extends MongoCampBaseServerSuite {
 
   test("list jobs as user") {
     val response = executeRequest(jobsApi.jobsList("", "", testUserBearerToken, "")())
-    assertEquals(response.code.code, 401)
+    assertEquals(response.code.code, 403)
     assertEquals(response.header("x-error-message").isDefined, true)
     assertEquals(response.header("x-error-message").get, "user not authorized for request")
   }
@@ -60,7 +60,7 @@ class JobSuite extends MongoCampBaseServerSuite {
 
   test("execute jobs as user") {
     val response = executeRequest(jobsApi.executeJob("", "", testUserBearerToken, "")("Default", "CountingTestJob"))
-    assertEquals(response.code.code, 401)
+    assertEquals(response.code.code, 403)
     assertEquals(response.header("x-error-message").isDefined, true)
     assertEquals(response.header("x-error-message").get, "user not authorized for request")
   }
@@ -79,7 +79,7 @@ class JobSuite extends MongoCampBaseServerSuite {
   test("register job as user") {
     val config   = JobConfig("RandomNewJobName", "dev.mongocamp.server.test.CountingTestJob", "registeredJob", "34 34 0 1 1/7 ? 2022/7", "NewGroup", 1)
     val response = executeRequest(jobsApi.registerJob("", "", testUserBearerToken, "")(config))
-    assertEquals(response.code.code, 401)
+    assertEquals(response.code.code, 403)
     assertEquals(response.header("x-error-message").isDefined, true)
     assertEquals(response.header("x-error-message").get, "user not authorized for request")
   }
@@ -107,7 +107,7 @@ class JobSuite extends MongoCampBaseServerSuite {
   test("update job as user") {
     val config   = JobConfig("RandomNewJobName", "dev.mongocamp.server.server.CountingTestJob", "registeredJob", "34 34 0 1 1/7 ? 2022/7", "NewGroup", 1)
     val response = executeRequest(jobsApi.updateJob("", "", testUserBearerToken, "")("NewGroup", "RandomNewJobName", config))
-    assertEquals(response.code.code, 401)
+    assertEquals(response.code.code, 403)
     assertEquals(response.header("x-error-message").isDefined, true)
     assertEquals(response.header("x-error-message").get, "user not authorized for request")
   }
@@ -123,7 +123,7 @@ class JobSuite extends MongoCampBaseServerSuite {
 
   test("delete job as user") {
     val response = executeRequest(jobsApi.deleteJob("", "", testUserBearerToken, "")("NewGroup", "RandomNewJobNameChanged"))
-    assertEquals(response.code.code, 401)
+    assertEquals(response.code.code, 403)
     assertEquals(response.header("x-error-message").isDefined, true)
     assertEquals(response.header("x-error-message").get, "user not authorized for request")
   }

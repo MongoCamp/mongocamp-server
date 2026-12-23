@@ -38,7 +38,7 @@ object MongoCampBsonConverter {
     )
   }
 
-  /** The document for a response: as before, or as Extended JSON for the query parameter `extendedJson`. */
+  /** The document for a response: as Extended JSON, or in the plain format of 1.x without a mode. */
   def documentToMap(document: Document, extendedJson: Option[ExtendedJsonWriter.Mode]): Map[String, Any] =
     extendedJson
       .map(

@@ -18,11 +18,10 @@ A string in the body of an insert, update or filter is stored as **date** if it 
 | `{"$numberLong": "12345678901234567"}` | 64 bit integer |
 | `12345678901234567` (JSON number that fits into 64 bit) | 64 bit integer |
 
-The Extended JSON wrappers `$date` and `$numberLong` are read in writes and in filters (`{"d": {"$gt": {"$date": "2024-06-16T00:00:00Z"}}}`), also nested in objects and lists. Responses never contain them: dates are
-written as ISO-8601 strings (`2024-06-15T12:00:00Z`, zero milliseconds are omitted) and integers as JSON numbers.
+The Extended JSON wrappers `$date` and `$numberLong` are read in writes and in filters (`{"d": {"$gt": {"$date": "2024-06-16T00:00:00Z"}}}`), also nested in objects and lists. Documents in a response contain them as well, see [Typed reads](#typed-reads-extendedjson).
 
 ::: warning
-JSON numbers above 2^53 lose precision in JavaScript (`JSON.parse`). The server returns the exact value, a JavaScript client has to read such numbers as strings or `BigInt`.
+JSON numbers above 2^53 lose precision in JavaScript (`JSON.parse`). The server writes such integers as `{"$numberLong": "..."}`, with `extendedJson=plain` as numbers.
 :::
 
 An invalid wrapper (`{"$date": "yesterday"}`, `{"$numberLong": "abc"}`) answers `400`.
@@ -126,7 +125,28 @@ Without a parameter only the collections of the default database with at least o
 
 ## Missing grants
 
-A user who is logged in but has no grant for a collection, a bucket or an admin route is refused with the status of `AUTH_GRANT_DENIED_STATUS`, `401` by default. A client such as the UI clears its session on `401`, so a user who only lacks one grant is logged out; set the value to `403` to avoid that. The error code `4011` and the message (`user not authorized for collection`, `... for bucket`, `... for request`) are the same for both. A missing or invalid token is always `401`. The default changes to `403` in the next major version.
+A user who is logged in but has no grant for a collection, a bucket or an admin route is refused with `403`, the error code `4011` and a message (`user not authorized for collection`, `... for bucket`, `... for request`). A missing or invalid token is always `401`.
+
+Version 1.x answered `401` for a missing grant as well, so a client such as the UI cleared the session of a user who only lacked one grant. `AUTH_GRANT_DENIED_STATUS=401` brings that back, any other value is `403`. The setting is stored in the database: a stored `401` of 1.x is replaced by `403` at the start. If you want to keep `401`, set the environment variable or update the setting once after the upgrade.
+
+## Resources that do not exist
+
+A resource that does not exist is answered with `404`. Version 1.x answered some of these requests with `200`:
+
+| Request | 1.x | now |
+|---|---|---|
+| collection: `GET`, `/fields`, `/fields/detail`, `/schema`, `/schema/analysis`, `/index/stats`, `DELETE`, `DELETE .../clear` | zeros, `[]`, `true` | 404 |
+| one document: `DELETE`, `PATCH`, `PATCH .../partial` | counts 0 | 404 |
+| bucket: `GET`, `DELETE`, `DELETE .../clear` | zeros, `true` | 404 |
+| file: `DELETE .../files/{id}` | `deletedCount: 0` | 404 |
+| index: `GET` and `DELETE .../index/{name}` | `null`, depends on the version of MongoDB | 404, code `27` |
+| database: `DELETE` | `true` | 404 |
+| database: `GET .../databases/{name}/collections` | `[]` | 404 for administrators, `[]` for everyone else |
+| user, role, job: `DELETE` | `false` | 404 |
+| configuration: `GET` | `null` | 404 |
+| configuration: `PATCH` | `false` | 404 for an unknown key, 400 if it is read at the start only or set by the environment |
+
+The grant is checked first: a user without a grant gets the same `403` whether or not the collection exists. The list of the documents of a missing collection is still an empty list.
 
 ## Errors of the database
 
@@ -281,21 +301,27 @@ A JSON body only knows strings, numbers, booleans, lists and objects. A value ge
 | `{"$regularExpression": {"pattern": "^a", "options": "i"}}` | regular expression |
 | `{"$minKey": 1}`, `{"$maxKey": 1}` | the smallest and the greatest value of the sort order |
 
-Only an object with exactly one of these keys is a wrapper, any other object is a document (before, all of them except `$date` and `$numberLong` were stored as objects with the wrapper as key). A wrapper with a content that is not valid (`{"$numberInt": "12.5"}`, `{"$oid": "xyz"}`, a timestamp without `i`) is a `400` that names the key, nothing is stored. The wrappers are read in documents and filters, not in the pipeline of an aggregation, and responses do not contain them (reading with types is `extendedJson`, a later change).
+Only an object with exactly one of these keys is a wrapper, any other object is a document (before, all of them except `$date` and `$numberLong` were stored as objects with the wrapper as key). A wrapper with a content that is not valid (`{"$numberInt": "12.5"}`, `{"$oid": "xyz"}`, a timestamp without `i`) is a `400` that names the key, nothing is stored. The wrappers are read in documents and filters, not in the pipeline of an aggregation.
 
 ## Typed reads: extendedJson
 
-The routes that return documents (`GET .../documents`, `POST .../documents`, `POST .../documents/search`, `GET .../documents/{id}` and `POST .../aggregate`) take the query parameter `extendedJson` with `relaxed` or `canonical`. Without it the documents are returned as before (an ObjectId as text, a date as ISO text, a number as number). With it the types of the values are explicit, as MongoDB Extended JSON:
+The routes that return documents (`GET .../documents`, `POST .../documents`, `POST .../documents/search`, `GET .../documents/{id}` and `POST .../aggregate`) return them as MongoDB Extended JSON, the types of the values are explicit. The query parameter `extendedJson` is `relaxed` (the default), `canonical` or `plain`:
+
+::: warning
+Version 1.x returned the format `plain` without the parameter: an ObjectId and a date as text, every number as number. Clients that need it send `extendedJson=plain`.
+:::
 
 | | `relaxed` | `canonical` |
 |---|---|---|
 | 32 bit integer | `5` | `{"$numberInt": "5"}` |
-| 64 bit integer | `9007199254740993` | `{"$numberLong": "9007199254740993"}` |
+| 64 bit integer | `5`, beyond 2^53 `{"$numberLong": "9007199254740993"}` | `{"$numberLong": "9007199254740993"}` |
 | double | `1.5` (a whole number like `2.0` is `2`) | `{"$numberDouble": "2.0"}` |
 | decimal | `{"$numberDecimal": "10.25"}` | the same |
 | date | `{"$date": "2024-06-15T12:00:00Z"}` | `{"$date": {"$numberLong": "1718452800000"}}` |
 | ObjectId (also `_id`) | `{"$oid": "..."}` | the same |
 | binary, timestamp, regular expression, min and max key | wrappers | the same |
+
+Distinct values, file information, index and status answers and the ids of insert and update responses are not changed, their ids are texts.
 
 A text that looks like an ISO-8601 instant is `{"$string": "2024-06-15T12:00:00Z"}` in both modes: a plain ISO string in a request body is read as a date, so what is read can be sent back unchanged. **What canonical returns can be written as it is** (insert or update), the document in the database has the same types. Another value of `extendedJson` is a `400`.
 
@@ -317,7 +343,7 @@ In the request body of `POST .../documents/search` every field is optional (`{"f
 | `filter` | a Lucene filter like in the list |
 | `sort`, `limit` | sorting like in the list (`-field` descending), the greatest number of documents |
 | `projection` | the fields to export, for `csv` the columns in this order |
-| `extendedJson` | `relaxed` or `canonical`, the types of the values are explicit (see above) |
+| `extendedJson` | `relaxed`, `canonical` or `plain` (see above), by default `relaxed` for `ndjson` and `json` and `plain` for `csv` |
 
 The header `Content-Disposition: attachment; filename="name.ndjson"` names the file. In `csv` the first line is the header, the next lines end with `\r\n`; a cell with a comma, a quote or a line break is in quotes (quotes doubled), `null` is an empty cell, nested objects and lists are JSON text. Without `projection` the columns are the fields of the first 1000 documents (`_id` first), a field that only later documents have is not a column: name the columns with `projection` for such a collection.
 
@@ -365,7 +391,7 @@ When the database user of the server is not allowed to read the server status (i
 `GET /system/capabilities` (every logged in user) tells a client what the server can do, so that it adapts to the version it talks to:
 
 ```json
-{ "serverVersion": "1.9.0", "mongoDbMajor": 7, "features": ["permissions", "count", "export", "import"], "limits": { "importMaxBytes": 1073741824, "grantDeniedStatus": 401 }, "aggregationStagesDenied": ["$accumulator", "$function", "$out"] }
+{ "serverVersion": "1.9.0", "mongoDbMajor": 7, "features": ["permissions", "count", "export", "import"], "limits": { "importMaxBytes": 1073741824, "grantDeniedStatus": 403 }, "aggregationStagesDenied": ["$accumulator", "$function", "$out"] }
 ```
 
 `features` names the features of this server (`export`, `import`, `collectionCopy`, `collectionRename`, `fieldsDetail`, `indexDetails`, `extendedJsonRead`, `systemStats`, ...). A server that has no `/system/capabilities` route (a `404`) is an older version, a client takes the feature set of that version.
