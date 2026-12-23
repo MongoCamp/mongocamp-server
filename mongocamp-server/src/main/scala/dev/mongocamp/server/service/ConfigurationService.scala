@@ -26,10 +26,11 @@ object ConfigurationService extends ConfigurationRead {
     if (loadEnvValue(key).isEmpty) {
       val dbOption = getConfigFromDatabase(key)
       if (dbOption.isDefined) {
-        val mongoCampConfiguration = dbOption.get.copy(value = value, comment = commentOption.getOrElse(dbOption.get.comment))
+        val newValue               = ConfigurationValueService.valueForUpdate(dbOption.get, value)
+        val mongoCampConfiguration = dbOption.get.copy(value = newValue, comment = commentOption.getOrElse(dbOption.get.comment))
         val replaceResult          = ConfigDao().replaceOne(Map("key" -> key), Converter.toDocument(mongoCampConfiguration)).result()
         configCache.invalidate(key)
-        EventSystem.publish(ConfigUpdateEvent(key, value, dbOption.get.value, "updateConfig"))
+        EventSystem.publish(ConfigUpdateEvent(key, newValue, dbOption.get.value, "updateConfig"))
         replaceResult.wasAcknowledged()
       }
       else {
