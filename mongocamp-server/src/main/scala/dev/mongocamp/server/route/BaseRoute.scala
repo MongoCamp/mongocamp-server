@@ -11,6 +11,8 @@ import dev.mongocamp.server.exception.MongoCampException
 import dev.mongocamp.server.model.auth._
 import dev.mongocamp.server.service.ConfigurationService
 import dev.mongocamp.server.service.GrantDenied
+import io.circe.generic.semiauto.deriveEncoder
+import io.circe.Encoder
 import scala.concurrent.Future
 import sttp.model.headers.WWWAuthenticateChallenge
 import sttp.model.StatusCode
@@ -22,6 +24,14 @@ abstract class BaseRoute extends TapirSchema with SchemaDerivation {
 
   implicit def convertErrorResponseToResult(error: (StatusCode, ErrorDescription)): (StatusCode, ErrorDescription, ErrorDescription) =
     (error._1, error._2, error._2)
+
+  /** `disabled` is only answered for a disabled user. */
+  implicit protected val userProfileEncoder: Encoder[UserProfile] = {
+    implicit val grantEncoder: Encoder[Grant] = deriveEncoder[Grant]
+    deriveEncoder[UserProfile].mapJsonObject(
+      profile => if (profile("disabled").exists(_.isNull)) profile.remove("disabled") else profile
+    )
+  }
 
   protected val baseEndpoint = endpoint.errorOut(errorEndpointDefinition)
 
