@@ -43,7 +43,11 @@ object ConfigurationValueService {
           case Some(inner) => convert(elementType, inner).getOrElse(invalid)
           case inner       => convert(elementType, inner).getOrElse(invalid)
         }
-      case _ => convert(configType, value).getOrElse(invalid)
+      case _ =>
+        convert(configType, value).getOrElse(invalid) match {
+          case count: Long if configuration.key == DefaultConfigurations.ConfigKeyRateLimitTrustedProxyCount && (count < 0 || count > 100) => invalid
+          case converted                                                                                                                   => converted
+        }
     }
   }
 
