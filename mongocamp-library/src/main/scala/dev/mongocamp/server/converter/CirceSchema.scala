@@ -10,6 +10,7 @@ import java.util.Date
 import org.bson.types.ObjectId
 import org.joda.time.DateTime
 import org.mongodb.scala.Document
+import scala.concurrent.duration.Duration
 
 // Encoder[Any] matches every type, so it has to rank below the more specific instances of CirceSchema (Scala 3 reports them as ambiguous otherwise)
 trait LowPriorityCirceSchema { self: CirceSchema =>
@@ -133,6 +134,7 @@ trait CirceSchema extends LowPriorityCirceSchema {
       case f: Float          => Json.fromFloatOrNull(f)
       case d: Date           => Encoder.encodeString.apply(d.toInstant.toString)
       case d: DateTime       => Encoder.encodeString.apply(d.toInstant.toString)
+      case d: Duration       => Json.fromString(d.toString)
       case o: ObjectId       => Encoder.encodeString.apply(o.toHexString)
       case m: Map[String, _] => encodeMapStringAny(m)
       case seq: Seq[_] =>

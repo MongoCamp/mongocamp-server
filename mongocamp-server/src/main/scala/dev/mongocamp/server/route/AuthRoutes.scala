@@ -39,7 +39,9 @@ object AuthRoutes extends BaseRoute {
     .in(clientAddress)
     .out(jsonBody[LoginResult])
     .summary("Login User")
-    .description("Login for one user and return Login Information. Too many failed logins of a user from one address are answered with 429 and the header Retry-After.")
+    .description(
+      "Login for one user and return Login Information. Too many failed logins of a user from one address are answered with 429 and the header Retry-After."
+    )
     .tag("Auth")
     .method(Method.POST)
     .name("login")
@@ -49,7 +51,7 @@ object AuthRoutes extends BaseRoute {
 
   def generateAuthToken(loginInformation: Login, address: String): Future[Either[(StatusCode, ErrorDescription, ErrorDescription), LoginResult]] = {
     Future.successful {
-      val user                     = LoginLimiter.findUser(loginInformation.userId, loginInformation.password, address)
+      val user                     = AuthHolder.requireEnabled(LoginLimiter.findUser(loginInformation.userId, loginInformation.password, address))
       val loginResult: LoginResult = AuthHolder.handler.generateLoginResult(user)
       EventSystem.publish(LoginEvent(user))
       Right(loginResult)
@@ -197,7 +199,9 @@ object AuthRoutes extends BaseRoute {
     .in(clientAddress)
     .out(jsonBody[JsonValue[Boolean]])
     .summary("Update Password")
-    .description("Change Password of logged in User, which needs the current password. The other tokens of the user are revoked, the bearer token that was used for the call stays valid.")
+    .description(
+      "Change Password of logged in User, which needs the current password. The other tokens of the user are revoked, the bearer token that was used for the call stays valid."
+    )
     .method(Method.PATCH)
     .name("updatePassword")
     .serverLogic(

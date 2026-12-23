@@ -372,9 +372,9 @@ object SchemaService extends TapirSchema {
     val numberTypes     = List("double", "float")
     val fullNumberTypes = List("int", "long")
     if (fieldType.equalsIgnoreCase("objectId")) {
-      JsonSchemaFieldType("string", Some("^([a-fA-F0-9]{2})+$"))
+      JsonSchemaFieldType("string", Some("^[0-9a-fA-F]{24}$"))
     }
-    if (fieldType.equalsIgnoreCase("date")) {
+    else if (fieldType.equalsIgnoreCase("date")) {
       JsonSchemaFieldType("string", None, Some("date-time"))
     }
     else if (fullNumberTypes.exists(_.equalsIgnoreCase(fieldType))) {
