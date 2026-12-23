@@ -11,6 +11,7 @@ import dev.mongocamp.server.exception.MongoCampException
 import dev.mongocamp.server.model.auth.AuthorizedCollectionRequest
 import dev.mongocamp.server.route.parameter.ExtendedJsonFunctions
 import dev.mongocamp.server.service.DocumentExportService
+import dev.mongocamp.server.service.SecretFieldService
 import java.nio.charset.StandardCharsets
 import org.apache.lucene.search.Query
 import org.apache.pekko.stream.scaladsl.Source
@@ -78,19 +79,22 @@ object DocumentExportRoutes extends CollectionBaseRoute {
           field => (field -> 1)
         )
         .toMap[String, Any]
-      val dao = MongoDatabase.databaseProvider.dao(authorizedCollectionRequest.collection)
+      val collection = authorizedCollectionRequest.collection
+      SecretFieldService.checkFilter(collection, filter)
+      SecretFieldService.checkSort(collection, sort)
+      val dao = MongoDatabase.databaseProvider.dao(collection)
       val columns =
         if (format != DocumentExportService.Csv) List()
         else if (projectionFields.nonEmpty) projectionFields
         else {
-          val names = dao.columnNames(ColumnSample)
+          val names = dao.columnNames(ColumnSample).filterNot(SecretFieldService.fieldsOf(collection).contains)
           if (names.contains("_id")) "_id" :: names.filterNot(_ == "_id") else names
         }
       // the observable of the driver is a reactive streams publisher: the documents are requested as fast as the client reads them, the cursor is closed when the stream ends or the client is gone
       val documents = Source
         .fromPublisher(dao.find(filter, sort, projection, limit.getOrElse(0), 0))
         .map(
-          document => MongoCampBsonConverter.documentToMap(document, mode)
+          document => SecretFieldService.without(collection, MongoCampBsonConverter.documentToMap(document, mode))
         )
       val fileName = authorizedCollectionRequest.collection.replaceAll("[^A-Za-z0-9._-]", "_") + "." + format.extension
       (

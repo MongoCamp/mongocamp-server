@@ -39,6 +39,12 @@ object AggregationPipelineGuard {
               ErrorCodes.forbiddenCollectionInStage
             )
           }
+          if (SecretFieldService.fieldsOf(prefix + name).nonEmpty) {
+            throw MongoCampException.forbiddenException(
+              s"the collection $name cannot be read by a stage of an aggregation",
+              ErrorCodes.forbiddenCollectionInStage
+            )
+          }
         case Left(description) =>
           throw MongoCampException.forbiddenException(s"$description is not supported in an aggregation", ErrorCodes.forbiddenCollectionInStage)
       }

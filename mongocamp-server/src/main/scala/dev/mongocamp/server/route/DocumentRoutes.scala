@@ -29,6 +29,7 @@ import dev.mongocamp.server.plugin.RoutesPlugin
 import dev.mongocamp.server.route.parameter.paging.Paging
 import dev.mongocamp.server.route.parameter.paging.PagingFunctions
 import dev.mongocamp.server.route.parameter.ExtendedJsonFunctions
+import dev.mongocamp.server.service.SecretFieldService
 import java.util.Date
 import org.apache.lucene.search.Query
 import scala.concurrent.Future
@@ -157,6 +158,7 @@ object DocumentRoutes extends CollectionBaseRoute with RoutesPlugin {
   ): Future[Either[(StatusCode, ErrorDescription, ErrorDescription), CountResponse]] =
     Future.successful(Right {
       val mongoFilter = convertFields(LuceneQueryTools.toFilterMap(filter))
+      SecretFieldService.checkFilter(authorizedCollectionRequest.collection, mongoFilter)
       CountResponse(MongoDatabase.databaseProvider.dao(authorizedCollectionRequest.collection).count(mongoFilter).result())
     })
 
@@ -192,19 +194,27 @@ object DocumentRoutes extends CollectionBaseRoute with RoutesPlugin {
     Future.successful(Right {
       val mode          = ExtendedJsonWriter.parseMode(extendedJson)
       val searchRequest = parameter._1
+      val collection    = authorizedCollectionRequest.collection
       val pagingInfo    = parameter._2
       val rowsPerPage   = pagingInfo.rowsPerPage.getOrElse(PagingFunctions.DefaultRowsPerPage)
       val page          = pagingInfo.page.getOrElse(1L)
 
+      SecretFieldService.checkFilter(collection, searchRequest.filter)
+      SecretFieldService.checkSort(collection, searchRequest.sort)
+      SecretFieldService.checkProjection(collection, searchRequest.projection)
+
       val mongoPaginatedFilter = MongoPaginatedFilter(
-        MongoDatabase.databaseProvider.dao(authorizedCollectionRequest.collection),
+        MongoDatabase.databaseProvider.dao(collection),
         convertFields(searchRequest.filter),
         searchRequest.sort,
         searchRequest.projection
       )
 
       val findResult = mongoPaginatedFilter.paginate(rowsPerPage, page)
-      (findResult.databaseObjects.map(MongoCampBsonConverter.documentToMap(_, mode)), findResult.paginationInfo)
+      val documents = findResult.databaseObjects.map(
+        document => SecretFieldService.without(collection, MongoCampBsonConverter.documentToMap(document, mode))
+      )
+      (documents, findResult.paginationInfo)
     })
   }
 
@@ -262,11 +272,12 @@ object DocumentRoutes extends CollectionBaseRoute with RoutesPlugin {
       // not dao.findById: it only accepts the hex string of an ObjectId, but a document can have any value as id
       val result   = MongoDatabase.databaseProvider.dao(authorizedCollectionRequest.collection).find(pathIdFilter(parameter)).resultOption()
       val document = result.getOrElse(throw MongoCampException("could not find document", StatusCode.NotFound))
-      mode
+      val documentMap: Map[String, Any] = mode
         .map(
           m => ExtendedJsonWriter.toMap(document.toBsonDocument, m)
         )
         .getOrElse(document)
+      SecretFieldService.without(authorizedCollectionRequest.collection, documentMap)
     })
   }
 
