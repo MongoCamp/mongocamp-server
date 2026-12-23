@@ -4025,6 +4025,17 @@
     "name": "org.quartz.impl.jdbcjobstore.JobStoreSupportCustomizer"
   },
   {
+    "name": "dev.mongocamp.server.jobs.MongoDbLockHandler",
+    "allDeclaredConstructors": true,
+    "allPublicMethods": true
+  },
+  {
+    "name": "dev.mongocamp.server.jobs.MongoDbLockHandlerBeanInfo"
+  },
+  {
+    "name": "dev.mongocamp.server.jobs.MongoDbLockHandlerCustomizer"
+  },
+  {
     "name": "org.quartz.impl.jdbcjobstore.JobStoreTX",
     "queryAllPublicMethods": true,
     "methods": [
