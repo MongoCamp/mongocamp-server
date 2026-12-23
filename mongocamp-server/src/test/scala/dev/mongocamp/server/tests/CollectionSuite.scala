@@ -13,7 +13,7 @@ class CollectionSuite extends MongoCampBaseServerSuite {
   lazy val collectionApi: CollectionApi = CollectionApi()
   lazy val databaseApi: DatabaseApi     = DatabaseApi()
 
-  test("list all collections as admin") {
+  test("list all collections as admin".tag(ServerInProcess)) {
     // Quartz creates this collection when the first one-shot trigger is stored, which depends on the order of the suites
     val response = executeRequestToResponse(collectionApi.listCollections("", "", adminBearerToken, "")()).filterNot(_ == "mc_jobs_SIMPLE_TRIGGERS")
     assertEquals(response.size, 17)
@@ -56,13 +56,13 @@ class CollectionSuite extends MongoCampBaseServerSuite {
   }
 
   test("clear collection infos as admin") {
-    val collection = MongoDatabase.databaseProvider.dao("otherDB:collectionName")
+    val collection = MongoDatabase.databaseProvider.dao("clearTestDB:collectionName")
     collection.insertOne(Map("key" -> "value")).result()
     assertEquals(collection.count().result(), 1L)
-    val deleteResponseResult = executeRequestToResponse(collectionApi.clearCollection("", "", adminBearerToken, "")("otherDB:collectionName"))
+    val deleteResponseResult = executeRequestToResponse(collectionApi.clearCollection("", "", adminBearerToken, "")("clearTestDB:collectionName"))
     assertEquals(deleteResponseResult.value, true)
     assertEquals(collection.count().result(), 0L)
-    val databaseDelete = executeRequestToResponse(databaseApi.deleteDatabase("", "", adminBearerToken, "")("otherDB"))
+    val databaseDelete = executeRequestToResponse(databaseApi.deleteDatabase("", "", adminBearerToken, "")("clearTestDB"))
     assertEquals(databaseDelete.value, true)
   }
 

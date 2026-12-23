@@ -72,7 +72,7 @@ class AuthSuite extends MongoCampBaseServerSuite {
   }
 
   // #65: the token that was used for the refresh stops working after the grace period
-  test("a refreshed token is invalid after the grace period") {
+  test("a refreshed token is invalid after the grace period".tag(ServerInProcess)) {
     val graceKey = DefaultConfigurations.ConfigKeyAuthRefreshGraceDuration
     assertEquals(ConfigurationService.updateConfig(graceKey, "1s"), true)
     try {

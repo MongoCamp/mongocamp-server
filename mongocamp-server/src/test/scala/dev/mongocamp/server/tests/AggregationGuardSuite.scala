@@ -62,7 +62,7 @@ class AggregationGuardSuite extends MongoCampBaseServerSuite {
     assertRefused(aggregate(PipelineStage("indexStats", Map())), "$indexStats")
   }
 
-  test("the denied operators can be configured") {
+  test("the denied operators can be configured".tag(ServerInProcess)) {
     val key = DefaultConfigurations.ConfigKeyAggregationStagesDenied
     assertEquals(ConfigurationService.updateConfig(key, List("$limit")), true)
     try

@@ -40,6 +40,8 @@ class SlowJdbcDelegate extends StdJDBCDelegate {
 // two server instances on the same database are simulated by two schedulers (or lock handlers) that only share the database
 class JobClusterSuite extends MongoCampBaseServerSuite {
 
+  override protected def onlyServerInProcess: Boolean = true
+
   override val munitTimeout = 2.minutes
 
   private val tablePrefix   = "cluster_test_"

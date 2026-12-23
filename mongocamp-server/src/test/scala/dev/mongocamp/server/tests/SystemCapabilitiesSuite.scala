@@ -39,7 +39,7 @@ class SystemCapabilitiesSuite extends MongoCampBaseServerSuite {
     assertEquals(response.code.code, 401)
   }
 
-  test("the configuration is in the answer") {
+  test("the configuration is in the answer".tag(ServerInProcess)) {
     val statusKey = DefaultConfigurations.ConfigKeyAuthGrantDeniedStatus
     val importKey = DefaultConfigurations.ConfigKeyImportMaxBytes
     val stageKey  = DefaultConfigurations.ConfigKeyAggregationStagesDenied

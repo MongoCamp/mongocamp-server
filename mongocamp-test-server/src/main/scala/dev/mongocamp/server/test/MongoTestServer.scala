@@ -2,14 +2,14 @@ package dev.mongocamp.server.test
 
 import better.files.File
 import com.typesafe.scalalogging.LazyLogging
-import dev.mongocamp.server.database.TestAdditions
+import java.io.IOException
+import java.net.InetSocketAddress
+import java.net.Socket
 import org.testcontainers.containers.wait.strategy.Wait
 import org.testcontainers.containers.GenericContainer
 import scala.concurrent.duration.DurationInt
 import scala.jdk.DurationConverters.ScalaDurationOps
 import scala.util.Random
-import sttp.client3._
-import sttp.model.Method
 
 object MongoTestServer extends LazyLogging {
   private var running: Boolean = false
@@ -25,21 +25,27 @@ object MongoTestServer extends LazyLogging {
 
   def checkForLocalRunningMongoDb(): Unit = {
     if (!running) {
+      // no HTTP request: current versions of MongoDB do not answer HTTP on their port anymore
+      val socket = new Socket()
       try {
-        val checkRequest   = basicRequest.method(Method.GET, uri"http://localhost:4711").response(asString)
-        val responseResult = TestAdditions.backend.send(checkRequest).body.getOrElse("not found")
-        if (responseResult.contains("HTTP on the native driver port.")) {
-          println("Use local running MongoDb")
-          System.setProperty("CONNECTION_PORT", "4711")
-          running = true
-        }
+        socket.connect(new InetSocketAddress("localhost", 4711), 1000)
+        println("Use local running MongoDb")
+        System.setProperty("CONNECTION_PORT", "4711")
+        running = true
       }
       catch {
-        case e: Exception =>
-          e.getMessage
+        case _: IOException => // no local MongoDB
       }
+      finally socket.close()
     }
 
+  }
+
+  def useLocalRunningMongoDb(): Unit = {
+    checkForLocalRunningMongoDb()
+    if (!running) {
+      throw new Exception("an external server needs its MongoDB at localhost:4711")
+    }
   }
 
   def startMongoDatabase(): Unit = {

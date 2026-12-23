@@ -6,6 +6,8 @@ import dev.mongocamp.server.test.MongoCampBaseServerSuite
 
 class CollectionGrantSuite extends MongoCampBaseServerSuite {
 
+  override protected def onlyServerInProcess: Boolean = true
+
   private def user  = AuthHolder.handler.findUser(TestAdditions.testUser)
   private def admin = AuthHolder.handler.findUser(TestAdditions.adminUser)
 
