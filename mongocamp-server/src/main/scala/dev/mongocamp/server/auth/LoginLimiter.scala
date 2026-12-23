@@ -28,16 +28,29 @@ object LoginLimit {
 }
 
 /** Counts per key in a sliding window: the count of the current window and the share of the previous one that is still in the last `windowMillis`. */
-class LoginCounter(clock: () => Long = () => System.currentTimeMillis(), maxKeys: Int = 100000) {
+trait LoginCounterStore {
+  protected def clock: () => Long
+
+  def count(key: String, windowMillis: Long): Double
+  def add(key: String, windowMillis: Long): Unit
+  def reset(key: String): Unit
+
+  def secondsToNextWindow(windowMillis: Long): Long = math.max(1, math.ceil((windowMillis - clock() % windowMillis) / 1000.0).toLong)
+
+  protected def weighted(current: Long, previous: Long, windowMillis: Long, now: Long): Double =
+    current + previous * (1 - (now % windowMillis).toDouble / windowMillis)
+}
+
+/** The counts in the memory of the instance. */
+class LoginCounter(protected val clock: () => Long = () => System.currentTimeMillis(), maxKeys: Int = 100000) extends LoginCounterStore {
 
   private case class Window(index: Long, windowMillis: Long, current: Int, previous: Int)
 
   private val windows = mutable.HashMap[String, Window]()
 
   def count(key: String, windowMillis: Long): Double = synchronized {
-    val window  = rotated(key, windowMillis)
-    val elapsed = (clock() % windowMillis).toDouble / windowMillis
-    window.current + window.previous * (1 - elapsed)
+    val window = rotated(key, windowMillis)
+    weighted(window.current, window.previous, windowMillis, clock())
   }
 
   def add(key: String, windowMillis: Long): Unit = synchronized {
@@ -47,8 +60,6 @@ class LoginCounter(clock: () => Long = () => System.currentTimeMillis(), maxKeys
   }
 
   def reset(key: String): Unit = synchronized(windows.remove(key))
-
-  def secondsToNextWindow(windowMillis: Long): Long = math.max(1, math.ceil((windowMillis - clock() % windowMillis) / 1000.0).toLong)
 
   def size: Int = synchronized(windows.size)
 
@@ -64,22 +75,39 @@ class LoginCounter(clock: () => Long = () => System.currentTimeMillis(), maxKeys
   // the expired keys first, then the ones with the fewest failures: many logins with made up users must not push out a counter near its limit
   private def evict(): Unit = {
     val now = clock()
-    windows.filterInPlace((_, window) => now / window.windowMillis - window.index <= 1)
+    windows.filterInPlace(
+      (_, window) => now / window.windowMillis - window.index <= 1
+    )
     val tooMany = windows.size - (maxKeys * 0.9).toInt
     if (tooMany > 0) {
-      windows.toList.sortBy(entry => entry._2.current + entry._2.previous).take(tooMany).foreach(entry => windows.remove(entry._1))
+      windows.toList
+        .sortBy(
+          entry => entry._2.current + entry._2.previous
+        )
+        .take(tooMany)
+        .foreach(
+          entry => windows.remove(entry._1)
+        )
     }
   }
 }
 
-/** Limits the failed logins (`/auth/login`, Basic auth and the check of the current password) per user and client address with `RATE_LIMIT_LOGIN`. At the
-  * limit every attempt answers 429, a successful one before it resets the count. The counts are in the memory of the instance.
+/** Limits the failed logins (`/auth/login`, Basic auth and the check of the current password) per user and client address with `RATE_LIMIT_LOGIN`. At the limit
+  * every attempt answers 429, a successful one before it resets the count. The counts are in the memory of the instance or, with `RATE_LIMIT_STORE=mongo`,
+  * shared by the instances in the database.
   *
   * Only failed attempts are counted: a client that sends many requests with Basic auth at the same time is never refused with the right password.
   */
 object LoginLimiter extends LazyLogging {
 
-  private val counter = new LoginCounter()
+  val StoreMemory = "memory"
+  val StoreMongo  = "mongo"
+
+  private val memoryCounter     = new LoginCounter()
+  private lazy val mongoCounter = new MongoLoginCounter()
+
+  private def counter: LoginCounterStore =
+    if (ConfigurationService.getConfigValue[String](DefaultConfigurations.ConfigKeyRateLimitStore) == StoreMongo) mongoCounter else memoryCounter
 
   private val DefaultLimit = LoginLimit(10, 15 * 60 * 1000L)
 
@@ -97,10 +125,11 @@ object LoginLimiter extends LazyLogging {
   }
 
   def findUser(userId: String, password: String, address: String): UserInformation = limit match {
-    case None => AuthHolder.handler.findUser(userId, password)
+    case None                                  => AuthHolder.handler.findUser(userId, password)
     case Some(LoginLimit(count, windowMillis)) =>
-      // hashed: a client chooses the length of the name
-      val key = s"${SecretHash.sha256(userId.toLowerCase)}:$address"
+      // hashed: a client chooses the length of the name; the same key as in nuxt-mongocamp-server
+      val key     = s"login:${SecretHash.sha256(userId.toLowerCase).take(24)}:$address"
+      val counter = this.counter
       if (counter.count(key, windowMillis) >= count) {
         throw MongoCampException(
           "too many failed logins, try again later",

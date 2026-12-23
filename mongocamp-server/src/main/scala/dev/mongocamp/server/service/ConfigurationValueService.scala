@@ -1,6 +1,7 @@
 package dev.mongocamp.server.service
 
 import dev.mongocamp.server.auth.LoginLimit
+import dev.mongocamp.server.auth.LoginLimiter
 import dev.mongocamp.server.config.DefaultConfigurations
 import dev.mongocamp.server.exception.MongoCampException
 import dev.mongocamp.server.model.MongoCampConfiguration
@@ -31,6 +32,9 @@ object ConfigurationValueService {
     }
     def invalid = throw MongoCampException.badRequestException(s"invalid value for configuration ${configuration.key} of type $configType")
     if (configuration.key == DefaultConfigurations.ConfigKeyRateLimitLogin && !isLoginLimit(value)) invalid
+    if (configuration.key == DefaultConfigurations.ConfigKeyRateLimitStore && !Set[Any](LoginLimiter.StoreMemory, LoginLimiter.StoreMongo).contains(value)) {
+      invalid
+    }
     if (configuration.key == DefaultConfigurations.ConfigKeyFilterTimeZone && !isTimeZone(value)) invalid
     configType match {
       case s"List[$elementType]" =>
@@ -46,8 +50,9 @@ object ConfigurationValueService {
         }
       case _ =>
         convert(configType, value).getOrElse(invalid) match {
-          case count: Long if configuration.key == DefaultConfigurations.ConfigKeyRateLimitTrustedProxyCount && (count < 0 || count > 100) => invalid
-          case converted                                                                                                                   => converted
+          case count: Long if configuration.key == DefaultConfigurations.ConfigKeyRateLimitTrustedProxyCount && (count < 0 || count > 100)    => invalid
+          case count: Long if configuration.key == DefaultConfigurations.ConfigKeyAuthTokensMaxPerUser && (count < 0 || count > Int.MaxValue) => invalid
+          case converted                                                                                                                      => converted
         }
     }
   }

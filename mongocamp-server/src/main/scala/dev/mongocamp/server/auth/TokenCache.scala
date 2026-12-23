@@ -12,6 +12,7 @@ import dev.mongocamp.server.plugin.JobPlugin
 import dev.mongocamp.server.service.ConfigurationService
 import java.nio.charset.StandardCharsets
 import java.security.MessageDigest
+import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 import org.joda.time.DateTime
@@ -37,7 +38,14 @@ object TokenCache {
 
   private def tokenFilter(token: String): Map[String, Any] = Map(keyToken -> Map("$in" -> storedTokenValues(token)))
 
-  private lazy val internalTokenCache = Scaffeine().recordStats().expireAfterWrite(cacheDuration).build[String, UserInformation]()
+  /** @param sequence
+    *   the order in which the tokens were made
+    */
+  private case class CachedToken(user: UserInformation, sequence: Long)
+
+  private val sequence = new AtomicLong()
+
+  private lazy val internalTokenCache = Scaffeine().recordStats().expireAfterWrite(cacheDuration).build[String, CachedToken]()
 
   try {
     val cleanUpJobClass = classOf[CleanUpTokenJob]
@@ -54,6 +62,7 @@ object TokenCache {
 
   if (authTokenCacheDB) {
     tokenCacheDao.createUniqueIndexForField(keyToken).result()
+    tokenCacheDao.createIndexForField(keyUserId).result()
     tokenCacheDao.createExpiringIndexForField(keyValidTo, 1.seconds).result()
   }
 
@@ -101,12 +110,12 @@ object TokenCache {
           tokenCache => handler.findUser(tokenCache.userId)
         )
       if (userOption.isDefined) {
-        internalTokenCache.put(token, userOption.get)
+        internalTokenCache.put(token, CachedToken(userOption.get, sequence.incrementAndGet()))
       }
       userOption
     }
     else {
-      cachedToken
+      cachedToken.map(_.user)
     }
   }
 
@@ -137,8 +146,7 @@ object TokenCache {
   }
 
   def invalidateToken(token: String): Unit = {
-    supersededTokens.remove(token)
-    internalTokenCache.invalidate(token)
+    forget(token)
     tokenCacheDao.deleteMany(tokenFilter(token)).resultOption()
   }
 
@@ -159,20 +167,18 @@ object TokenCache {
 
   /** A token holds a copy of its user (roles, api key) from the login, it is replaced when the user is changed. */
   def refreshUserTokens(userInformation: UserInformation): Unit = {
-    tokensOfUser(userInformation.userId).foreach(internalTokenCache.put(_, userInformation))
+    cachedTokensOfUser(userInformation.userId).foreach {
+      case (token, cached) => internalTokenCache.put(token, cached.copy(user = userInformation))
+    }
   }
 
-  private def tokensOfUser(userId: String): List[String] = {
-    internalTokenCache
-      .asMap()
-      .collect {
-        case (token, user) if user.userId == userId => token
-      }
-      .toList
-  }
+  private def tokensOfUser(userId: String): List[String] = cachedTokensOfUser(userId).map(_._1)
+
+  private def cachedTokensOfUser(userId: String): List[(String, CachedToken)] =
+    internalTokenCache.asMap().filter(_._2.user.userId == userId).toList
 
   def saveToken(token: String, userInformation: UserInformation): Unit = {
-    internalTokenCache.put(token, userInformation)
+    internalTokenCache.put(token, CachedToken(userInformation, sequence.incrementAndGet()))
     val element = dev.mongocamp.server.model.auth.TokenCacheElement(
       hashToken(token),
       userInformation.userId,
@@ -180,7 +186,39 @@ object TokenCache {
       new DateTime(System.currentTimeMillis() + ConfigurationService.getConfigValue[Duration](DefaultConfigurations.ConfigKeyAuthExpiringDuration).toMillis)
     )
     if (authTokenCacheDB) {
-      tokenCacheDao.insertOne(element).asFuture()
+      // stored before the tokens are counted
+      tokenCacheDao.insertOne(element).result()
     }
+    val max = ConfigurationService.getConfigValue[Long](DefaultConfigurations.ConfigKeyAuthTokensMaxPerUser)
+    if (max > 0) endOldestTokens(userInformation.userId, token, max.toInt)
+  }
+
+  /** Every login and refresh makes a token, without a limit a stolen token could fill the collection. The new token is never ended, also if it expires before
+    * the older ones.
+    */
+  private def endOldestTokens(userId: String, newToken: String, max: Int): Unit = {
+    if (authTokenCacheDB) {
+      val others: Map[String, Any] = Map(keyUserId -> userId, keyToken -> Map("$ne" -> hashToken(newToken)))
+      val tooMany                  = tokenCacheDao.count(others).result().toInt - (max - 1)
+      if (tooMany > 0) {
+        val oldest = tokenCacheDao.find(others, sort = Map(keyValidTo -> 1), limit = tooMany).resultList().map(_.token).toSet
+        tokensOfUser(userId).filter(storedTokenValues(_).exists(oldest.contains)).foreach(forget)
+        tokenCacheDao.deleteMany(Map(keyToken -> Map("$in" -> oldest.toList))).result()
+      }
+    }
+    else {
+      cachedTokensOfUser(userId)
+        .filter(_._1 != newToken)
+        .sortBy(-_._2.sequence)
+        .drop(max - 1)
+        .foreach(
+          entry => forget(entry._1)
+        )
+    }
+  }
+
+  private def forget(token: String): Unit = {
+    supersededTokens.remove(token)
+    internalTokenCache.invalidate(token)
   }
 }

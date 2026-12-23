@@ -1,5 +1,7 @@
 package dev.mongocamp.server.tests
 
+import dev.mongocamp.driver.mongodb._
+import dev.mongocamp.server.database.MongoDatabase
 import dev.mongocamp.server.database.TestAdditions
 import dev.mongocamp.server.test.client.api.AdminApi
 import dev.mongocamp.server.test.client.model.UserInformation
@@ -148,5 +150,33 @@ class LoginLimitSuite extends MongoCampBaseServerSuite {
     List("-1", "\"one\"").foreach(
       value => assertEquals(updateConfiguration(proxyCountKey, value).code.code, 400, value)
     )
+  }
+
+  test("RATE_LIMIT_STORE=mongo counts in the database") {
+    val rateLimits = MongoDatabase.databaseProvider.collection("mc_rate_limits")
+    def forget()   = rateLimits.deleteMany(Map("key" -> Map("$regex" -> "^login:"))).result()
+    forget()
+    assertEquals(updateConfiguration("RATE_LIMIT_STORE", "\"mongo\"").code.code, 200)
+    try {
+      withUser("limitStoreUser") {
+        fail("limitStoreUser", 10)
+        assertEquals(login("limitStoreUser", "password-1").code.code, 429)
+        // the count is not in the memory of the instance
+        assertEquals(forget().getDeletedCount, 1L)
+        assertEquals(login("limitStoreUser", "wrong").code.code, 401)
+        // a login resets the count
+        assertEquals(login("limitStoreUser", "password-1").code.code, 200)
+        assertEquals(forget().getDeletedCount, 0L)
+      }
+    }
+    finally {
+      assertEquals(updateConfiguration("RATE_LIMIT_STORE", "\"memory\"").code.code, 200)
+      // other suites count the collections of the database
+      rateLimits.drop().result()
+    }
+  }
+
+  test("an unknown store is refused") {
+    assertEquals(updateConfiguration("RATE_LIMIT_STORE", "\"redis\"").code.code, 400)
   }
 }

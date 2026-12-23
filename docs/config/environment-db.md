@@ -13,9 +13,11 @@ The configurations can also change by using the configuration routes.
 | AUTH_APIKEYLENGTH      | Length of the generated API Key                                               |     32     |
 | AUTH_SECRET            | Private Key for JWT                                                           | secret_key |
 | AUTH_CACHE_DB          | Should the JWT cached to the DB to keep it after application restart.         |    true    |
+| AUTH_TOKENS_MAX_PER_USER | How many tokens a user holds at most. A login or `/auth/token/refresh` over the limit ends the oldest token of the user. `0` is no limit. | 100 |
 | AUTH_EXPIRING_DURATION | Lifetime of generated JWT                                                     |     6h     |
 | AUTH_REFRESH_GRACE_DURATION | How long a JWT stays valid after it was replaced by `/auth/token/refresh`      |    60s     |
-| RATE_LIMIT_LOGIN | Failed logins (`/auth/login`, Basic auth, `currentPassword`) per user and client address, like `10/15m`. Then the server answers `429` with `Retry-After`. Empty switches it off. The counts are in the memory of each instance. | 10/15m |
+| RATE_LIMIT_LOGIN | Failed logins (`/auth/login`, Basic auth, `currentPassword`) per user and client address, like `10/15m`. Then the server answers `429` with `Retry-After`. Empty switches it off. | 10/15m |
+| RATE_LIMIT_STORE | Where the failed logins are counted: `memory` for each instance, `mongo` for all instances together in the collection `mc_rate_limits`. Use `mongo` with several instances. | memory |
 | RATE_LIMIT_TRUSTED_PROXY_COUNT | Number of reverse proxies in front of the server that add an address to `X-Forwarded-For`, e.g. `1` for the ingress of Kubernetes or the Traefik of Coolify, `2` with a further proxy or CDN in front of it. The client address is the entry at this position from the right. `0` ignores the header. A number that is too high lets clients choose their address. Without a proxy setting all clients behind a proxy share its address, and the failed logins of a user lock the user for everyone. | 0 |
 | RATE_LIMIT_TRUSTED_PROXIES | Alternative to the count if the addresses of the proxies are known and fixed: `X-Forwarded-For` is read for connections from them. Not used with a count. | Empty List |
 | FILTER_TIME_ZONE | Time zone of dates without `Z` or an offset in Lucene filters: an IANA name (`Europe/Berlin`) or an offset (`+05:30`) | UTC |
