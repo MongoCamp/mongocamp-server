@@ -48,7 +48,7 @@ object DocumentExportRoutes extends CollectionBaseRoute {
     .out(streamTextBody(PekkoStreams)(CodecFormat.TextPlain(), Some(StandardCharsets.UTF_8)))
     .summary("Export Documents of a Collection")
     .description(
-      s"Download the documents of a Collection as a stream: ndjson (one JSON document per line), json (one array) or csv (a header line, nested values as JSON, a text with a comma, a quote or a line break in quotes). The documents are written while the database delivers them, the memory of the server does not depend on the size of the Collection. The columns of a csv export are the fields of `projection`, by default the fields of the first $ColumnSample documents. With extendedJson the types of the values are explicit. A failure while the stream is running ends the stream, the status is 200 by then."
+      s"Download the documents of a Collection as a stream: ndjson (one JSON document per line), json (one array) or csv (a header line, nested values as JSON, a text with a comma, a quote or a line break in quotes). The documents are written while the database delivers them, the memory of the server does not depend on the size of the Collection. The columns of a csv export are the fields of `projection`, by default the fields of the first $ColumnSample documents. The types of the values are explicit (`extendedJson`), except in a csv export. A failure while the stream is running ends the stream, the status is 200 by then."
     )
     .tag(DocumentRoutes.apiName)
     .method(Method.GET)
@@ -64,7 +64,9 @@ object DocumentExportRoutes extends CollectionBaseRoute {
     Future.successful(Right {
       val (formatName, luceneFilter, sortFields, projectionFields, limit, extendedJson) = parameter
       val format                                                                        = DocumentExportService.parseFormat(formatName)
-      val mode                                                                          = ExtendedJsonWriter.parseMode(extendedJson)
+      // a csv export is for spreadsheets
+      val defaultMode = if (format == DocumentExportService.Csv) None else Some(ExtendedJsonWriter.Relaxed)
+      val mode                                                                          = ExtendedJsonWriter.parseMode(extendedJson, defaultMode)
       limit.foreach(
         value => if (value <= 0) throw MongoCampException.badRequestException("limit has to be greater than 0")
       )

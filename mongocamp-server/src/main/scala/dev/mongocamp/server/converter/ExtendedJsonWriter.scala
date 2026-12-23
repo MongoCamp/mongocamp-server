@@ -3,20 +3,33 @@ package dev.mongocamp.server.converter
 import dev.mongocamp.server.exception.MongoCampException
 import io.circe.parser.parse
 import io.circe.Json
+import org.bson.json.Converter
 import org.bson.json.JsonMode
 import org.bson.json.JsonWriterSettings
+import org.bson.json.StrictJsonWriter
 import org.bson.BsonDocument
 
 /** The documents of a response with the types of the values, as MongoDB Extended JSON: the query parameter `extendedJson`.
-  *   - `relaxed`: numbers are numbers, the other types are wrappers (`{"$oid": ...}`, `{"$date": "2024-06-15T12:00:00Z"}`, `{"$numberDecimal": "10.25"}`)
+  *   - `relaxed`, the default: numbers are numbers except integers beyond 2^53 (`{"$numberLong": ...}`, a JavaScript client would round them), the other types are wrappers (`{"$oid": ...}`, `{"$date": "2024-06-15T12:00:00Z"}`, `{"$numberDecimal": "10.25"}`)
   *   - `canonical`: every number has a wrapper too (`{"$numberInt": "5"}`, `{"$numberLong": "5"}`, `{"$numberDouble": "1.5"}`), so nothing is lost for a 64 bit
   *     integer or a double that is a whole number
   *
   * A text that looks like an ISO-8601 instant is `{"$string": "..."}` in both modes (a plain one is read as a date in a request body). The wrappers are the
-  * ones that are read in a request body ([[ExtendedJsonConverter]], `$date`, `$numberLong`), what is read in canonical mode can be sent as it is. Without the
-  * parameter the documents are written as before.
+  * ones that are read in a request body ([[ExtendedJsonConverter]], `$date`, `$numberLong`), what is read in canonical mode can be sent as it is. `plain` is the
+  * format of 1.x without types: an ObjectId and a date as text.
   */
 object ExtendedJsonWriter {
+
+  // the greatest integer that a JavaScript number holds exactly
+  private val MaxSafeInteger = 9007199254740991L
+
+  private val relaxedInt64: Converter[java.lang.Long] = (value: java.lang.Long, writer: StrictJsonWriter) =>
+    if (value > MaxSafeInteger || value < -MaxSafeInteger) {
+      writer.writeStartObject()
+      writer.writeString("$numberLong", value.toString)
+      writer.writeEndObject()
+    }
+    else writer.writeNumber(value.toString)
 
   sealed trait Mode {
     def name: String
@@ -25,7 +38,7 @@ object ExtendedJsonWriter {
 
   case object Relaxed extends Mode {
     val name     = "relaxed"
-    val settings = JsonWriterSettings.builder().outputMode(JsonMode.RELAXED).build()
+    val settings = JsonWriterSettings.builder().outputMode(JsonMode.RELAXED).int64Converter(relaxedInt64).build()
   }
 
   case object Canonical extends Mode {
@@ -35,17 +48,26 @@ object ExtendedJsonWriter {
 
   val Modes: List[Mode] = List(Relaxed, Canonical)
 
-  /** The mode of the query parameter, None without the parameter. Another value is a bad request. */
-  def parseMode(value: Option[String]): Option[Mode] =
+  val PlainName = "plain"
+
+  /** The mode of the query parameter, None for `plain`. Without the parameter it is the default of the route. Another value is a bad request. */
+  def parseMode(value: Option[String], default: Option[Mode] = Some(Relaxed)): Option[Mode] =
     value
       .map(_.trim)
       .filter(_.nonEmpty)
       .map(
         text =>
-          Modes
-            .find(_.name.equalsIgnoreCase(text))
-            .getOrElse(throw MongoCampException.badRequestException(s"extendedJson has to be ${Modes.map(_.name).mkString(" or ")}, not `$text`"))
+          if (text.equalsIgnoreCase(PlainName)) None
+          else
+            Some(
+              Modes
+                .find(_.name.equalsIgnoreCase(text))
+                .getOrElse(
+                  throw MongoCampException.badRequestException(s"extendedJson has to be ${(Modes.map(_.name) :+ PlainName).mkString(" or ")}, not `$text`")
+                )
+            )
       )
+      .getOrElse(default)
 
   def toMap(document: BsonDocument, mode: Mode): Map[String, Any] =
     parse(document.toJson(mode.settings)).fold(

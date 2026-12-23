@@ -106,6 +106,18 @@ class DocumentExportSuite extends MongoCampBaseServerSuite {
     assertEquals(document.hcursor.downField("when").downField("$date").get[String]("$numberLong"), Right("1718452800000"))
   }
 
+  test("without extendedJson ndjson and json are relaxed, csv is plain") {
+    List("ndjson", "json").foreach(
+      format => {
+        val body = download(s"format=$format&filter=name:doc7&limit=1")._2
+        assert(body.contains("""{"$date":"2024-06-15T12:00:00Z"}"""), body)
+        assert(body.contains("""{"$oid":"""), body)
+      }
+    )
+    val csv = download("format=csv&projection=i&projection=when&filter=name:doc7&limit=1")._2
+    assertEquals(csv, "i,when\r\n7,2024-06-15T12:00:00Z\r\n")
+  }
+
   test("a bad format, filter, limit or value of extendedJson is a bad request") {
     assertEquals(download("format=xml")._1, 400)
     assertEquals(download("filter=name:(")._1, 400)

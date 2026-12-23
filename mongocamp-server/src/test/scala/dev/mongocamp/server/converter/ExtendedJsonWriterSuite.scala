@@ -52,7 +52,7 @@ class ExtendedJsonWriterSuite extends munit.FunSuite {
   test("relaxed: numbers are numbers, the other types have a wrapper") {
     val map = ExtendedJsonWriter.toMap(original, ExtendedJsonWriter.Relaxed)
     assertEquals(map("int"), 5L)
-    assertEquals(map("long"), 9007199254740993L)
+    assertEquals(map("long"), Map("$numberLong" -> "9007199254740993"))
     assertEquals(map("fraction"), 1.5)
     assertEquals(map("decimal"), Map("$numberDecimal" -> "10.25"))
     assertEquals(map("date"), Map("$date" -> "2024-06-15T12:00:00Z"))
@@ -67,14 +67,26 @@ class ExtendedJsonWriterSuite extends munit.FunSuite {
     assertEquals(converted, original)
   }
 
+  test("relaxed: only integers that a JavaScript number cannot hold have a wrapper") {
+    val document = BsonDocument.parse(
+      """{"safe": {"$numberLong": "9007199254740991"}, "big": {"$numberLong": "9007199254740992"}, "negative": {"$numberLong": "-9007199254740992"}}"""
+    )
+    assertEquals(
+      ExtendedJsonWriter.toMap(document, ExtendedJsonWriter.Relaxed),
+      Map[String, Any]("safe" -> 9007199254740991L, "big" -> Map("$numberLong" -> "9007199254740992"), "negative" -> Map("$numberLong" -> "-9007199254740992"))
+    )
+  }
+
   test("the mode of the query parameter") {
-    assertEquals(ExtendedJsonWriter.parseMode(None), None)
-    assertEquals(ExtendedJsonWriter.parseMode(Some("")), None)
+    assertEquals(ExtendedJsonWriter.parseMode(None), Some(ExtendedJsonWriter.Relaxed))
+    assertEquals(ExtendedJsonWriter.parseMode(Some("")), Some(ExtendedJsonWriter.Relaxed))
+    assertEquals(ExtendedJsonWriter.parseMode(None, None), None)
+    assertEquals(ExtendedJsonWriter.parseMode(Some("Plain")), None)
     assertEquals(ExtendedJsonWriter.parseMode(Some("relaxed")), Some(ExtendedJsonWriter.Relaxed))
     assertEquals(ExtendedJsonWriter.parseMode(Some(" Canonical ")), Some(ExtendedJsonWriter.Canonical))
     val exception = intercept[MongoCampException](ExtendedJsonWriter.parseMode(Some("legacy")))
     assertEquals(exception.statusCode.code, 400)
-    assert(exception.getMessage.contains("relaxed or canonical"), exception.getMessage)
+    assert(exception.getMessage.contains("relaxed or canonical or plain"), exception.getMessage)
   }
 
   test("a text with the wrapper $string stays a text, in the decoder of the requests and in the converter") {

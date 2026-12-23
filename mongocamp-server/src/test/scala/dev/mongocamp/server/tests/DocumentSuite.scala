@@ -15,6 +15,11 @@ class DocumentSuite extends MongoCampBaseServerSuite {
   var idForTest: String              = ""
   var idsForTest: List[String]       = List()
 
+  private def createdOf(document: Map[String, Any]): String = {
+    val created = document("metaData").asInstanceOf[Map[String, Any]]("created").asInstanceOf[Map[String, Any]]("$date")
+    org.joda.time.DateTime.parse(created.toString).toInstant.toString
+  }
+
   test("list all documents as admin") {
     val response = executeRequestToResponse(documentsApi.listDocuments("", "", adminBearerToken, "")(collectionNameAccounts, None, Seq.empty, Seq.empty))
     assertEquals(response.size, 100)
@@ -97,7 +102,7 @@ class DocumentSuite extends MongoCampBaseServerSuite {
   test("get document from database as admin") {
     val response = executeRequestToResponse(documentsApi.getDocument("", "", adminBearerToken, "")(collectionNameTest, idForTest))
     assertEquals(response.size, 5)
-    assertEquals(response("_id"), idForTest)
+    assertEquals(response("_id"), Map("$oid" -> idForTest))
     assertEquals(response("hello"), "world")
     assertEquals(response.contains("index"), true)
     assertEquals(response.contains("uuid"), true)
@@ -113,7 +118,7 @@ class DocumentSuite extends MongoCampBaseServerSuite {
     assertEquals(response.modifiedCount, 1L)
     val validation = executeRequestToResponse(documentsApi.getDocument("", "", adminBearerToken, "")(collectionNameTest, idForTest))
     assertEquals(validation.size, 6)
-    assertEquals(validation("_id"), idForTest)
+    assertEquals(validation("_id"), Map("$oid" -> idForTest))
     assertEquals(validation("hello"), "you")
     assertEquals(validation("welcome"), "world")
     assertEquals(validation.contains("index"), true)
@@ -130,7 +135,7 @@ class DocumentSuite extends MongoCampBaseServerSuite {
     assertEquals(response.modifiedCount, 1L)
     val validation = executeRequestToResponse(documentsApi.getDocument("", "", adminBearerToken, "")(collectionNameTest, idForTest))
     assertEquals(validation.size, 3)
-    assertEquals(validation("_id"), idForTest)
+    assertEquals(validation("_id"), Map("$oid" -> idForTest))
     assertEquals(validation("hello"), "web")
     assertEquals(validation("welcome"), "you")
     assertEquals(validation.contains("index"), false)
@@ -251,7 +256,7 @@ class DocumentSuite extends MongoCampBaseServerSuite {
   test("get document from database as user") {
     val response = executeRequestToResponse(documentsApi.getDocument("", "", testUserBearerToken, "")(collectionNameTest, idForTest))
     assertEquals(response.size, 5)
-    assertEquals(response("_id"), idForTest)
+    assertEquals(response("_id"), Map("$oid" -> idForTest))
     assertEquals(response("hello"), "world")
     assertEquals(response.contains("index"), true)
     assertEquals(response.contains("uuid"), true)
@@ -267,7 +272,7 @@ class DocumentSuite extends MongoCampBaseServerSuite {
     assertEquals(response.modifiedCount, 1L)
     val validation = executeRequestToResponse(documentsApi.getDocument("", "", testUserBearerToken, "")(collectionNameTest, idForTest))
     assertEquals(validation.size, 6)
-    assertEquals(validation("_id"), idForTest)
+    assertEquals(validation("_id"), Map("$oid" -> idForTest))
     assertEquals(validation("hello"), "you")
     assertEquals(validation("welcome"), "world")
     assertEquals(validation.contains("index"), true)
@@ -284,7 +289,7 @@ class DocumentSuite extends MongoCampBaseServerSuite {
     assertEquals(response.modifiedCount, 1L)
     val validation = executeRequestToResponse(documentsApi.getDocument("", "", testUserBearerToken, "")(collectionNameTest, idForTest))
     assertEquals(validation.size, 3)
-    assertEquals(validation("_id"), idForTest)
+    assertEquals(validation("_id"), Map("$oid" -> idForTest))
     assertEquals(validation("hello"), "web")
     assertEquals(validation("welcome"), "you")
     assertEquals(validation.contains("index"), false)
@@ -473,7 +478,7 @@ class DocumentSuite extends MongoCampBaseServerSuite {
     val checkAfterInsert = executeRequestToResponse(documentsApi.getDocument("", "", adminBearerToken, "")(collectionNameTest, id))
     assertEquals(checkAfterInsert("number"), 1234)
     assertEquals(
-      checkAfterInsert("metaData").asInstanceOf[Map[String, Any]]("created").asInstanceOf[org.joda.time.DateTime].toInstant.toString,
+      createdOf(checkAfterInsert),
       "2023-04-12T16:32:01.452Z"
     )
     mapToInsert.put("number", 5678)
@@ -485,7 +490,7 @@ class DocumentSuite extends MongoCampBaseServerSuite {
     val checkAfterUpdate = executeRequestToResponse(documentsApi.getDocument("", "", adminBearerToken, "")(collectionNameTest, id))
     assertEquals(checkAfterUpdate("number"), 5678)
     assertEquals(
-      checkAfterUpdate("metaData").asInstanceOf[Map[String, Any]]("created").asInstanceOf[org.joda.time.DateTime].toInstant.toString,
+      createdOf(checkAfterUpdate),
       "2023-04-12T16:32:01.452Z"
     )
   }
@@ -512,7 +517,7 @@ class DocumentSuite extends MongoCampBaseServerSuite {
     val checkAfterInsert = executeRequestToResponse(documentsApi.getDocument("", "", adminBearerToken, "")(collectionNameTest, id))
     assertEquals(checkAfterInsert("number"), 1234)
     assertEquals(
-      checkAfterInsert("metaData").asInstanceOf[Map[String, Any]]("created").asInstanceOf[org.joda.time.DateTime].toInstant.toString,
+      createdOf(checkAfterInsert),
       "2023-04-12T16:32:01.452Z"
     )
     assertEquals(checkAfterInsert("list"), List("hello", "men"))
@@ -527,7 +532,7 @@ class DocumentSuite extends MongoCampBaseServerSuite {
     val checkAfterUpdate = executeRequestToResponse(documentsApi.getDocument("", "", adminBearerToken, "")(collectionNameTest, id))
     assertEquals(checkAfterUpdate("number"), 5678)
     assertEquals(
-      checkAfterUpdate("metaData").asInstanceOf[Map[String, Any]]("created").asInstanceOf[org.joda.time.DateTime].toInstant.toString,
+      createdOf(checkAfterUpdate),
       "2023-04-12T16:32:01.452Z"
     )
     assertEquals(checkAfterUpdate("list"), List("hello", "world"))
@@ -556,7 +561,7 @@ class DocumentSuite extends MongoCampBaseServerSuite {
     val checkAfterInsert = executeRequestToResponse(documentsApi.getDocument("", "", adminBearerToken, "")(collectionNameTest, id))
     assertEquals(checkAfterInsert("number"), 1234)
     assertEquals(
-      checkAfterInsert("metaData").asInstanceOf[Map[String, Any]]("created").asInstanceOf[org.joda.time.DateTime].toInstant.toString,
+      createdOf(checkAfterInsert),
       "2023-04-12T16:32:01.452Z"
     )
     assertEquals(checkAfterInsert("list"), List(123, 456))
@@ -571,7 +576,7 @@ class DocumentSuite extends MongoCampBaseServerSuite {
     val checkAfterUpdate = executeRequestToResponse(documentsApi.getDocument("", "", adminBearerToken, "")(collectionNameTest, id))
     assertEquals(checkAfterUpdate("number"), 5678)
     assertEquals(
-      checkAfterUpdate("metaData").asInstanceOf[Map[String, Any]]("created").asInstanceOf[org.joda.time.DateTime].toInstant.toString,
+      createdOf(checkAfterUpdate),
       "2023-04-12T16:32:01.452Z"
     )
     assertEquals(checkAfterUpdate("list"), List(789, 987))
@@ -600,7 +605,7 @@ class DocumentSuite extends MongoCampBaseServerSuite {
     val checkAfterInsert = executeRequestToResponse(documentsApi.getDocument("", "", adminBearerToken, "")(collectionNameTest, id))
     assertEquals(checkAfterInsert("number"), 1234)
     assertEquals(
-      checkAfterInsert("metaData").asInstanceOf[Map[String, Any]]("created").asInstanceOf[org.joda.time.DateTime].toInstant.toString,
+      createdOf(checkAfterInsert),
       "2023-04-12T16:32:01.452Z"
     )
     assertEquals(checkAfterInsert("list"), List(Map("a" -> "A"), Map("b" -> "B")))
@@ -615,7 +620,7 @@ class DocumentSuite extends MongoCampBaseServerSuite {
     val checkAfterUpdate = executeRequestToResponse(documentsApi.getDocument("", "", adminBearerToken, "")(collectionNameTest, id))
     assertEquals(checkAfterUpdate("number"), 5678)
     assertEquals(
-      checkAfterUpdate("metaData").asInstanceOf[Map[String, Any]]("created").asInstanceOf[org.joda.time.DateTime].toInstant.toString,
+      createdOf(checkAfterUpdate),
       "2023-04-12T16:32:01.452Z"
     )
     assertEquals(checkAfterUpdate("list"), List(Map("c" -> "C"), Map("d" -> "D")))

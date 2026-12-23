@@ -18,11 +18,10 @@ A string in the body of an insert, update or filter is stored as **date** if it 
 | `{"$numberLong": "12345678901234567"}` | 64 bit integer |
 | `12345678901234567` (JSON number that fits into 64 bit) | 64 bit integer |
 
-The Extended JSON wrappers `$date` and `$numberLong` are read in writes and in filters (`{"d": {"$gt": {"$date": "2024-06-16T00:00:00Z"}}}`), also nested in objects and lists. Responses never contain them: dates are
-written as ISO-8601 strings (`2024-06-15T12:00:00Z`, zero milliseconds are omitted) and integers as JSON numbers.
+The Extended JSON wrappers `$date` and `$numberLong` are read in writes and in filters (`{"d": {"$gt": {"$date": "2024-06-16T00:00:00Z"}}}`), also nested in objects and lists. Documents in a response contain them as well, see [Typed reads](#typed-reads-extendedjson).
 
 ::: warning
-JSON numbers above 2^53 lose precision in JavaScript (`JSON.parse`). The server returns the exact value, a JavaScript client has to read such numbers as strings or `BigInt`.
+JSON numbers above 2^53 lose precision in JavaScript (`JSON.parse`). The server writes such integers as `{"$numberLong": "..."}`, with `extendedJson=plain` as numbers.
 :::
 
 An invalid wrapper (`{"$date": "yesterday"}`, `{"$numberLong": "abc"}`) answers `400`.
@@ -302,21 +301,27 @@ A JSON body only knows strings, numbers, booleans, lists and objects. A value ge
 | `{"$regularExpression": {"pattern": "^a", "options": "i"}}` | regular expression |
 | `{"$minKey": 1}`, `{"$maxKey": 1}` | the smallest and the greatest value of the sort order |
 
-Only an object with exactly one of these keys is a wrapper, any other object is a document (before, all of them except `$date` and `$numberLong` were stored as objects with the wrapper as key). A wrapper with a content that is not valid (`{"$numberInt": "12.5"}`, `{"$oid": "xyz"}`, a timestamp without `i`) is a `400` that names the key, nothing is stored. The wrappers are read in documents and filters, not in the pipeline of an aggregation, and responses do not contain them (reading with types is `extendedJson`, a later change).
+Only an object with exactly one of these keys is a wrapper, any other object is a document (before, all of them except `$date` and `$numberLong` were stored as objects with the wrapper as key). A wrapper with a content that is not valid (`{"$numberInt": "12.5"}`, `{"$oid": "xyz"}`, a timestamp without `i`) is a `400` that names the key, nothing is stored. The wrappers are read in documents and filters, not in the pipeline of an aggregation.
 
 ## Typed reads: extendedJson
 
-The routes that return documents (`GET .../documents`, `POST .../documents`, `POST .../documents/search`, `GET .../documents/{id}` and `POST .../aggregate`) take the query parameter `extendedJson` with `relaxed` or `canonical`. Without it the documents are returned as before (an ObjectId as text, a date as ISO text, a number as number). With it the types of the values are explicit, as MongoDB Extended JSON:
+The routes that return documents (`GET .../documents`, `POST .../documents`, `POST .../documents/search`, `GET .../documents/{id}` and `POST .../aggregate`) return them as MongoDB Extended JSON, the types of the values are explicit. The query parameter `extendedJson` is `relaxed` (the default), `canonical` or `plain`:
+
+::: warning
+Version 1.x returned the format `plain` without the parameter: an ObjectId and a date as text, every number as number. Clients that need it send `extendedJson=plain`.
+:::
 
 | | `relaxed` | `canonical` |
 |---|---|---|
 | 32 bit integer | `5` | `{"$numberInt": "5"}` |
-| 64 bit integer | `9007199254740993` | `{"$numberLong": "9007199254740993"}` |
+| 64 bit integer | `5`, beyond 2^53 `{"$numberLong": "9007199254740993"}` | `{"$numberLong": "9007199254740993"}` |
 | double | `1.5` (a whole number like `2.0` is `2`) | `{"$numberDouble": "2.0"}` |
 | decimal | `{"$numberDecimal": "10.25"}` | the same |
 | date | `{"$date": "2024-06-15T12:00:00Z"}` | `{"$date": {"$numberLong": "1718452800000"}}` |
 | ObjectId (also `_id`) | `{"$oid": "..."}` | the same |
 | binary, timestamp, regular expression, min and max key | wrappers | the same |
+
+Distinct values, file information, index and status answers and the ids of insert and update responses are not changed, their ids are texts.
 
 A text that looks like an ISO-8601 instant is `{"$string": "2024-06-15T12:00:00Z"}` in both modes: a plain ISO string in a request body is read as a date, so what is read can be sent back unchanged. **What canonical returns can be written as it is** (insert or update), the document in the database has the same types. Another value of `extendedJson` is a `400`.
 
@@ -338,7 +343,7 @@ In the request body of `POST .../documents/search` every field is optional (`{"f
 | `filter` | a Lucene filter like in the list |
 | `sort`, `limit` | sorting like in the list (`-field` descending), the greatest number of documents |
 | `projection` | the fields to export, for `csv` the columns in this order |
-| `extendedJson` | `relaxed` or `canonical`, the types of the values are explicit (see above) |
+| `extendedJson` | `relaxed`, `canonical` or `plain` (see above), by default `relaxed` for `ndjson` and `json` and `plain` for `csv` |
 
 The header `Content-Disposition: attachment; filename="name.ndjson"` names the file. In `csv` the first line is the header, the next lines end with `\r\n`; a cell with a comma, a quote or a line break is in quotes (quotes doubled), `null` is an empty cell, nested objects and lists are JSON text. Without `projection` the columns are the fields of the first 1000 documents (`_id` first), a field that only later documents have is not a column: name the columns with `projection` for such a collection.
 
