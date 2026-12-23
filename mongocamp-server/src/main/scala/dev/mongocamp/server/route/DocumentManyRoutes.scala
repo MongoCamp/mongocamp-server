@@ -3,6 +3,7 @@ package dev.mongocamp.server.route
 import com.mongodb.MongoBulkWriteException
 import dev.mongocamp.driver.mongodb._
 import dev.mongocamp.driver.mongodb.MongoDAO
+import dev.mongocamp.server.converter.LuceneFilter
 import dev.mongocamp.server.converter.LuceneQueryTools
 import dev.mongocamp.server.converter.MongoCampBsonConverter.convertFields
 import dev.mongocamp.server.converter.MongoCampBsonConverter.convertToOperationMap
@@ -22,7 +23,6 @@ import dev.mongocamp.server.model.InsertError
 import dev.mongocamp.server.model.InsertResponse
 import dev.mongocamp.server.model.UpdateRequest
 import dev.mongocamp.server.model.UpdateResponse
-import org.apache.lucene.search.Query
 import org.bson.types.ObjectId
 import org.mongodb.scala.bson.Document
 import org.mongodb.scala.model.InsertManyOptions
@@ -130,16 +130,14 @@ object DocumentManyRoutes extends CollectionBaseRoute {
   }
 
   private val luceneFilterInput =
-    query[Option[Query]]("filter")(using Codec.listHeadOption(LuceneQueryTools.filterCodec))
-      .description("Filter Query like on the list of documents, as an alternative to the filter of the request body. Use only one of both.")
-      .default(None)
+    LuceneQueryTools.filterInput("Filter Query like on the list of documents, as an alternative to the filter of the request body. Use only one of both.")
 
   // the filter of the request body or the Lucene filter of the query, not both: a filter that is silently ignored would touch more documents than intended
-  private def effectiveFilter(bodyFilter: Map[String, Any], luceneFilter: Option[Query]): Map[String, Any] = {
+  private def effectiveFilter(collection: String, bodyFilter: Map[String, Any], luceneFilter: Option[LuceneFilter]): Map[String, Any] = {
     if (luceneFilter.isDefined && bodyFilter.nonEmpty) {
       throw MongoCampException.badRequestException("send the filter in the request body or as query parameter filter, not both", ErrorCodes.ambiguousFilter)
     }
-    if (luceneFilter.isDefined) LuceneQueryTools.toFilterMap(luceneFilter) else bodyFilter
+    if (luceneFilter.isDefined) LuceneQueryTools.toFilterMap(luceneFilter, collection) else bodyFilter
   }
 
   val updateManyEndpoint = writeCollectionEndpoint
@@ -163,12 +161,12 @@ object DocumentManyRoutes extends CollectionBaseRoute {
     authorizedCollectionRequest: AuthorizedCollectionRequest,
     parameter: UpdateRequest,
     matchAll: Boolean = false,
-    luceneFilter: Option[Query] = None
+    luceneFilter: Option[LuceneFilter] = None
   ): Future[Either[(StatusCode, ErrorDescription, ErrorDescription), UpdateResponse]] = {
     Future.successful(Right {
       val dao         = MongoDatabase.databaseProvider.dao(authorizedCollectionRequest.collection)
       val documentMap = parameter.document
-      val filter      = convertFields(effectiveFilter(parameter.filter, luceneFilter))
+      val filter      = convertFields(effectiveFilter(authorizedCollectionRequest.collection, parameter.filter, luceneFilter))
       rejectEmptyFilter(filter, matchAll)
       // on a match all operation this loads every document for the event
       val oldValues = dao.find(filter).resultList()
@@ -209,11 +207,11 @@ object DocumentManyRoutes extends CollectionBaseRoute {
     authorizedCollectionRequest: AuthorizedCollectionRequest,
     parameter: Map[String, Any],
     matchAll: Boolean = false,
-    luceneFilter: Option[Query] = None
+    luceneFilter: Option[LuceneFilter] = None
   ): Future[Either[(StatusCode, ErrorDescription, ErrorDescription), DeleteResponse]] = {
     Future.successful(Right {
       val dao          = MongoDatabase.databaseProvider.dao(authorizedCollectionRequest.collection)
-      val deleteFilter = convertFields(effectiveFilter(parameter, luceneFilter))
+      val deleteFilter = convertFields(effectiveFilter(authorizedCollectionRequest.collection, parameter, luceneFilter))
       rejectEmptyFilter(deleteFilter, matchAll)
       // on a match all operation this loads every document for the event
       val oldValues      = dao.find(deleteFilter).resultList()

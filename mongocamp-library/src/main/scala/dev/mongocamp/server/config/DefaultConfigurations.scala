@@ -20,6 +20,7 @@ object DefaultConfigurations {
   lazy val ConfigKeyRateLimitLogin           = "RATE_LIMIT_LOGIN"
   lazy val ConfigKeyRateLimitTrustedProxyCount = "RATE_LIMIT_TRUSTED_PROXY_COUNT"
   lazy val ConfigKeyRateLimitTrustedProxies  = "RATE_LIMIT_TRUSTED_PROXIES"
+  lazy val ConfigKeyFilterTimeZone           = "FILTER_TIME_ZONE"
   lazy val ConfigKeyImportMaxBytes           = "IMPORT_MAX_BYTES"
   lazy val ConfigKeyAuthPrefix               = "AUTH_PREFIX"
   lazy val ConfigKeyAuthBearer               = "AUTH_BEARER"

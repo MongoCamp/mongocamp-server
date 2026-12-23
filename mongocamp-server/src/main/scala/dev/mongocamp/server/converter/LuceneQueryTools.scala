@@ -1,8 +1,14 @@
 package dev.mongocamp.server.converter
 
 import dev.mongocamp.driver.mongodb.lucene.LuceneQueryConverter
+import dev.mongocamp.driver.mongodb.lucene.LuceneQueryOptions
+import dev.mongocamp.server.service.FilterTimeZone
+import dev.mongocamp.server.service.SecretFieldService
+import java.util.TimeZone
+import dev.mongocamp.server.exception.MongoCampException
 import org.apache.lucene.search.Query
 import org.joda.time.IllegalFieldValueException
+import sttp.model.StatusCode
 import sttp.tapir._
 import sttp.tapir.CodecFormat.TextPlain
 
@@ -45,12 +51,27 @@ object LuceneQueryTools {
   /** The filter of a parsed query as a map for the database, an empty map without a query. The `_id` and date conversion of the document routes is applied
     * afterwards by `MongoCampBsonConverter.convertFields`, as for every other filter.
     */
-  def toFilterMap(query: Option[Query]): Map[String, Any] =
-    query
+  def toFilterMap(filter: Option[LuceneFilter], collection: String): Map[String, Any] =
+    filter
       .map(
-        q => MongoCampBsonConverter.documentToMap(LuceneQueryConverter.toDocument(q).toBsonDocument)
+        f => {
+          val converted = LuceneQueryConverter.toDocument(f.query, options(f.caseInsensitive, SecretFieldService.hasSecrets(collection), FilterTimeZone.current))
+          MongoCampBsonConverter.documentToMap(converted.toBsonDocument)
+        }
       )
       .getOrElse(Map())
+
+  // Patterns on numbers and ids are expressions, which are refused for a collection with secret fields. Its patterns only match texts.
+  private[converter] def options(caseInsensitive: Boolean, hasSecrets: Boolean, timeZone: TimeZone): LuceneQueryOptions =
+    LuceneQueryOptions(
+      caseSensitive = !caseInsensitive,
+      numberWildcards = !hasSecrets,
+      objectIdWildcards = !hasSecrets,
+      exactQuotedValues = true,
+      fullDatesOnly = true,
+      wholeDayUpperBound = true,
+      timeZone = timeZone
+    )
 
   /** Decodes the raw filter string. The result of the parse is not validated again: a tapir validator would run on the decoded query, which renders without the
     * quotes of the original (`city:"x:y"` becomes `city:x:y`) and does not parse again.
@@ -63,6 +84,48 @@ object LuceneQueryTools {
           case e: InvalidFilterException => DecodeResult.Error(input, e)
         }
     )(_.toString)
+
+  /** The filter as query parameter, a blank one is no filter. */
+  private val optionalFilterCodec: Codec[List[String], Option[Query], TextPlain] =
+    Codec
+      .listHeadOption(Codec.string)
+      .mapDecode(
+        (input: Option[String]) =>
+          input.filterNot(_.isBlank) match {
+            case Some(text) => filterCodec.decode(text).map(Option(_))
+            case None       => DecodeResult.Value(None)
+          }
+      )(_.map(_.toString))
+
+  val caseInsensitiveInput: EndpointInput.Query[Boolean] =
+    query[Boolean]("filterCaseInsensitive")
+      .description("Wildcards and prefixes of the filter (`name:Jo*`) ignore the case. They cannot use the bounds of an index then.")
+      .default(false)
+
+  /** The query parameters `filter` and `filterCaseInsensitive`. */
+  def filterInput(description: String): EndpointInput[Option[LuceneFilter]] =
+    query[Option[Query]]("filter")(using optionalFilterCodec)
+      .description(description)
+      .default(None)
+      .and(caseInsensitiveInput)
+      .map[Option[LuceneFilter]](
+        (input: (Option[Query], Boolean)) => input._1.map(LuceneFilter(_, input._2))
+      )(
+        filter => (filter.map(_.query), filter.exists(_.caseInsensitive))
+      )
+
+  /** The filter in a request body, a blank one is no filter. */
+  def bodyFilter(input: Option[String], caseInsensitive: Boolean): Option[LuceneFilter] =
+    input
+      .filterNot(_.isBlank)
+      .map(
+        text =>
+          try LuceneFilter(parseFilter(text), caseInsensitive)
+          catch {
+            // the same answer as for an invalid query parameter
+            case InvalidFilterException(reason) => throw MongoCampException("Invalid value for: filter", StatusCode.BadRequest, 4001, reason)
+          }
+      )
 
   def luceneQueryValidator(defaultField: String): Validator[String] = Validator.custom {
     (x: String) =>

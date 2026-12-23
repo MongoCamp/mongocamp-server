@@ -38,6 +38,8 @@ object SecretFieldService {
     if (secrets.nonEmpty) scanFilter(filter, secrets)
   }
 
+  def hasSecrets(collection: String): Boolean = fieldsOf(collection).nonEmpty
+
   def checkSort(collection: String, sort: Map[String, Any]): Unit = sort.keys.foreach(checkField(collection, _))
 
   /** Only fields that are switched on or off: the value of a computed field could be a copy of a secret one. */

@@ -23,7 +23,7 @@ object SchemaService extends TapirSchema {
   private val ArrayName             = "xa"
   private val ArrayElementText      = "[array element]"
 
-  private def schemaAggregation(deepth: Int, sampleSize: Option[Int]): List[PipelineStage] = {
+  private def schemaAggregation(depth: Int, sampleSize: Option[Int]): List[PipelineStage] = {
     val buffer = ArrayBuffer[PipelineStage]()
     buffer.addAll(
       sampleSize.map(
@@ -31,9 +31,9 @@ object SchemaService extends TapirSchema {
       )
     )
 
-    buffer.addOne(PipelineStage("project", Map("_" -> processObject(deepth, 0, "$$ROOT", List()), "_id" -> 0)))
+    buffer.addOne(PipelineStage("project", Map("_" -> processObject(depth, 0, "$$ROOT", List()), "_id" -> 0)))
 
-    (0 to deepth).foreach(
+    (0 to depth).foreach(
       _ => {
         buffer.addOne(PipelineStage("unwind", Map("path" -> "$_", "preserveNullAndEmptyArrays" -> true)))
         buffer.addOne(PipelineStage("replaceRoot", Map("newRoot" -> Map("$cond" -> List(Map("$eq" -> List("$_", null)), "$$ROOT", "$_")))))
@@ -195,9 +195,9 @@ object SchemaService extends TapirSchema {
   // and the fields of all earlier requests (and of all other collections) would be returned
   def emptyField = model.SchemaAnalysisField("ROOT", "", List(), -1, -1, ArrayBuffer())
 
-  def analyzeSchema(authorizedCollectionRequest: AuthorizedCollectionRequest, deepth: Int, sample: Option[Int]): SchemaAnalysis = {
+  def analyzeSchema(authorizedCollectionRequest: AuthorizedCollectionRequest, depth: Int, sample: Option[Int]): SchemaAnalysis = {
     val dao           = MongoDatabase.databaseProvider.dao(authorizedCollectionRequest.collection)
-    val dbResponse    = dao.findAggregated(convertToBsonPipeline(schemaAggregation(deepth, sample)), allowDiskUse = true).resultList(3.minutes.toSeconds.toInt)
+    val dbResponse    = dao.findAggregated(convertToBsonPipeline(schemaAggregation(depth, sample)), allowDiskUse = true).resultList(3.minutes.toSeconds.toInt)
     val countResponse = dao.count().result()
     val sampledDataCountOption: Option[Long] = dbResponse
       .find(
@@ -277,9 +277,9 @@ object SchemaService extends TapirSchema {
   def fieldInfos(authorizedCollectionRequest: AuthorizedCollectionRequest, depth: Int, sample: Option[Int]): List[FieldInfo] =
     flattenFields(analyzeSchema(authorizedCollectionRequest, depth, sample).fields)
 
-  def detectSchema(authorizedCollectionRequest: AuthorizedCollectionRequest, deepth: Int, sample: Option[Int]): JsonSchema = {
+  def detectSchema(authorizedCollectionRequest: AuthorizedCollectionRequest, depth: Int, sample: Option[Int]): JsonSchema = {
     val objectName = camelCaseObjectName(authorizedCollectionRequest.collection)
-    val analysis   = analyzeSchema(authorizedCollectionRequest, deepth, sample)
+    val analysis   = analyzeSchema(authorizedCollectionRequest, depth, sample)
     val map        = mutable.Map[String, JsonSchemaDefinition]()
     fieldsToJsonSchemaDefinition(map, objectName, analysis.fields.toList)
     JsonSchema(objectName, map.toMap)

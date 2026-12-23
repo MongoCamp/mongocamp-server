@@ -134,7 +134,7 @@ class CollectionApi(baseUrl: String) extends ClientCirceSchema {
 
   /** List the Fields in a given collection
     *
-    * Expected answers: code 200 : Seq[String] () code 400 : String (Invalid value for: query parameter sample size) code 0 : ErrorDescription () Headers :
+    * Expected answers: code 200 : Seq[String] () code 400 : String (Invalid value for: query parameter sampleSize) code 0 : ErrorDescription () Headers :
     * x-error-code - Error Code x-error-message - Message of the MongoCampException x-error-additional-info - Additional information for the MongoCampException
     *
     * Available security schemes: httpAuth1 (http) httpAuth (http) apiKeyAuth (apiKey)
@@ -146,7 +146,7 @@ class CollectionApi(baseUrl: String) extends ClientCirceSchema {
     */
   def getCollectionFields(username: String, password: String, bearerToken: String, apiKey: String)(collectionName: String, sampleSize: Option[Int] = None) =
     basicRequest
-      .method(Method.GET, uri"$baseUrl/mongodb/collections/${collectionName}/fields?sample size=${sampleSize}")
+      .method(Method.GET, uri"$baseUrl/mongodb/collections/${collectionName}/fields?sampleSize=${sampleSize}")
       .contentType("application/json")
       .auth
       .basic(username, password)
@@ -184,7 +184,7 @@ class CollectionApi(baseUrl: String) extends ClientCirceSchema {
 
   /** List the Fields in a given collection
     *
-    * Expected answers: code 200 : JsonSchema () code 400 : String (Invalid value for: query parameter sampleSize, Invalid value for: query parameter deepth)
+    * Expected answers: code 200 : JsonSchema () code 400 : String (Invalid value for: query parameter sampleSize, Invalid value for: query parameter depth)
     * code 0 : ErrorDescription () Headers : x-error-code - Error Code x-error-message - Message of the MongoCampException x-error-additional-info - Additional
     * information for the MongoCampException
     *
@@ -194,16 +194,16 @@ class CollectionApi(baseUrl: String) extends ClientCirceSchema {
     *   The name of your MongoDb Collection
     * @param sampleSize
     *   Use sample size greater 0 (e.g. 5000) for better performance on big collections
-    * @param deepth
+    * @param depth
     *   How deep should the objects extracted
     */
   def getJsonSchema(username: String, password: String, bearerToken: String, apiKey: String)(
     collectionName: String,
     sampleSize: Option[Int] = None,
-    deepth: Option[Int] = None
+    depth: Option[Int] = None
   ) =
     basicRequest
-      .method(Method.GET, uri"$baseUrl/mongodb/collections/${collectionName}/schema?sampleSize=${sampleSize}&deepth=${deepth}")
+      .method(Method.GET, uri"$baseUrl/mongodb/collections/${collectionName}/schema?sampleSize=${sampleSize}&depth=${depth}")
       .contentType("application/json")
       .auth
       .basic(username, password)
@@ -215,7 +215,7 @@ class CollectionApi(baseUrl: String) extends ClientCirceSchema {
   /** List the Fields in a given collection
     *
     * Expected answers: code 200 : SchemaAnalysis () code 400 : String (Invalid value for: query parameter sampleSize, Invalid value for: query parameter
-    * deepth) code 0 : ErrorDescription () Headers : x-error-code - Error Code x-error-message - Message of the MongoCampException x-error-additional-info -
+    * depth) code 0 : ErrorDescription () Headers : x-error-code - Error Code x-error-message - Message of the MongoCampException x-error-additional-info -
     * Additional information for the MongoCampException
     *
     * Available security schemes: httpAuth1 (http) httpAuth (http) apiKeyAuth (apiKey)
@@ -224,16 +224,16 @@ class CollectionApi(baseUrl: String) extends ClientCirceSchema {
     *   The name of your MongoDb Collection
     * @param sampleSize
     *   Use sample size greater 0 (e.g. 5000) for better performance on big collections
-    * @param deepth
+    * @param depth
     *   How deep should the objects extracted
     */
   def getSchemaAnalysis(username: String, password: String, bearerToken: String, apiKey: String)(
     collectionName: String,
     sampleSize: Option[Int] = None,
-    deepth: Option[Int] = None
+    depth: Option[Int] = None
   ) =
     basicRequest
-      .method(Method.GET, uri"$baseUrl/mongodb/collections/${collectionName}/schema/analysis?sampleSize=${sampleSize}&deepth=${deepth}")
+      .method(Method.GET, uri"$baseUrl/mongodb/collections/${collectionName}/schema/analysis?sampleSize=${sampleSize}&depth=${depth}")
       .contentType("application/json")
       .auth
       .basic(username, password)
