@@ -24,7 +24,8 @@ object TestServer extends LazyLogging {
 
   var retries = 0
 
-  def server: RestServer = {
+  // only once: the scan of the class path takes about a second, and every request of a test asks for the url of the server
+  lazy val server: RestServer = {
     ReflectionService.scanClassPath()
     val servers = ReflectionService.instancesForType(classOf[RestServer])
     if (servers.size == 1) {

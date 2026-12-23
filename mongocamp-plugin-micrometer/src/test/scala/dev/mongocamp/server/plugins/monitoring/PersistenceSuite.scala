@@ -16,11 +16,17 @@ class PersistenceSuite extends MicrometerBaseServerSuite {
     val mongoDbMetrics = executeRequestToResponse(metricsApi.mongoDbMetrics("", "", adminBearerToken, "")())
     val eventMetrics   = executeRequestToResponse(metricsApi.eventMetrics("", "", adminBearerToken, "")())
     val version        = executeRequestToResponse(informationApi.version())
-    val startTime      = new DateTime()
-    while (startTime.plusSeconds(15).isBeforeNow) {
-      // wait for collect metrics
+    // the metrics are stored in steps (500ms at the tests): the second document from now on contains the requests above
+    val before   = collections.map(storedMetrics)
+    val waitTill = new DateTime().plusSeconds(15)
+    while (waitTill.isAfterNow && collections.map(storedMetrics).zip(before).exists((now, old) => now < old + 2)) {
+      Thread.sleep(100)
     }
   }
+
+  private lazy val collections = List("monitoring_jvm", "monitoring_system", "monitoring_mongo_db", "monitoring_event")
+
+  private def storedMetrics(collection: String): Long = MongoDatabase.databaseProvider.dao(collection).count().result()
 
   test("Check JVM Metrics at Database") {
     val dbResponse = MongoDatabase.databaseProvider.dao("monitoring_jvm").find(sort = Map("date" -> -1)).results()
