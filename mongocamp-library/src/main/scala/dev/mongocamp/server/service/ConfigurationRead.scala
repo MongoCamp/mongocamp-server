@@ -11,6 +11,7 @@ import dev.mongocamp.server.exception.MongoCampException
 import dev.mongocamp.server.model.MongoCampConfiguration
 import dev.mongocamp.server.model.MongoCampConfigurationExtensions._
 import dev.mongocamp.server.service.ConfigurationRead.configCache
+import dev.mongocamp.server.service.ConfigurationRead.CachedConfiguration
 import dev.mongocamp.server.service.ConfigurationRead.isDefaultConfigsRegistered
 import dev.mongocamp.server.service.ConfigurationRead.nonPersistentConfigs
 import io.circe.parser.decode
@@ -38,13 +39,17 @@ trait ConfigurationRead extends LazyLogging {
       nonPersistentConfigs.get(key)
     }
     else {
-      val cachedOption = configCache.getIfPresent(key)
+      // the environment can change at runtime (system properties)
+      val envValue     = loadEnvValue(key)
+      val cachedOption = configCache.getIfPresent(key).filter(_.envValue == envValue).map(_.configuration)
       if (cachedOption.isDefined) {
         cachedOption
       }
       else {
         checkAndUpdateWithEnv(key)
-        getConfigFromDatabase(key)
+        val stored = getConfigFromDatabase(key)
+        stored.foreach(configuration => configCache.put(key, CachedConfiguration(envValue, configuration)))
+        stored
       }
     }
   }
@@ -482,7 +487,12 @@ object ConfigurationRead {
 
   private[service] val nonPersistentConfigs: mutable.Map[String, MongoCampConfiguration] = mutable.Map[String, MongoCampConfiguration]()
 
-  private[service] val configCache = Scaffeine().recordStats().expireAfterWrite(15.minutes).build[String, MongoCampConfiguration]()
+  private[service] case class CachedConfiguration(envValue: Option[String], configuration: MongoCampConfiguration)
+
+  /** So long another instance can use the former value of a changed configuration. */
+  private[service] val CacheDuration = 15.seconds
+
+  private[service] val configCache = Scaffeine().recordStats().expireAfterWrite(CacheDuration).build[String, CachedConfiguration]()
 
   private var isDefaultConfigsRegistered: Boolean = false
 
