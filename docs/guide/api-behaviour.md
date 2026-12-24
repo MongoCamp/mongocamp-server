@@ -26,6 +26,16 @@ JSON numbers above 2^53 lose precision in JavaScript (`JSON.parse`). The server 
 
 An invalid wrapper (`{"$date": "yesterday"}`, `{"$numberLong": "abc"}`) answers `400`.
 
+## Limits
+These limits protect the memory of the server, a request above them answers `400`:
+
+- `rowsPerPage` is at most `PAGING_MAX_ROWS` (5000 by default). Use the [export](#export) for all documents of a collection.
+- `depth` of `/schema`, `/schema/analysis` and `/fields/detail` is at most 8.
+- A JSON body has at most 200 nested levels.
+- A Lucene filter has at most 1000 opening parentheses.
+
+The events of an update or delete of many documents carry the first 100 former documents in `oldValues`, `oldValuesTruncated` is `true` if there were more.
+
 ## Empty filters
 `DELETE .../documents/many/delete` and `PATCH .../documents/many/update` refuse an empty filter (`{}`) with `400` (error code 4003), because it matches every document. Send the query parameter `matchAll=true` if
 all documents are meant.

@@ -23,6 +23,7 @@ The configurations can also change by using the configuration routes.
 | RATE_LIMIT_TRUSTED_PROXIES | Alternative to the count if the addresses of the proxies are known and fixed: `X-Forwarded-For` is read for connections from them. Not used with a count. | Empty List |
 | FILTER_TIME_ZONE | Time zone of dates without `Z` or an offset in Lucene filters: an IANA name (`Europe/Berlin`) or an offset (`+05:30`) | UTC |
 | IMPORT_MAX_BYTES | The greatest size of the request body of an import (`POST .../documents/import`) in bytes, read for every request. The import is a stream, so the size does not matter for the memory of the server. |    1073741824 (1 GiB)     |
+| PAGING_MAX_ROWS | The most documents of a page (`rowsPerPage`), read for every request. A page is in the memory of the server as a whole, a greater `rowsPerPage` answers `400`. |    5000     |
 | AUTH_GRANT_DENIED_STATUS | HTTP status of a request that is refused because the user has no grant for the collection, bucket or admin route: `403`, or `401` as in 1.x. A client such as the UI clears its session on `401`. A missing or invalid token is always `401`. A stored `401` that was not set by an update is replaced by `403` at the start. |    403     |
 | AUTH_BEARER            | Enable Bearer Header Token for secured routes.                                |    true    |
 | AUTH_BASIC             | Enable HttpBasicAuth for secured routes.                                      |    true    |

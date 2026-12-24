@@ -27,6 +27,7 @@ import scala.jdk.CollectionConverters._
 object DocumentImportService extends CirceSchema {
 
   val BatchSize         = 1000
+  val BatchWeight: Long = 16L * 1000 * 1000
   val MaxReportedErrors = 1000
 
   case class State(read: Long = 0, inserted: Long = 0, failed: Long = 0, errors: Vector[InsertError] = Vector(), errorsTruncated: Boolean = false) {
@@ -38,10 +39,17 @@ object DocumentImportService extends CirceSchema {
     def response: ImportResponse = ImportResponse(read, inserted, failed, errors.toList, errorsTruncated)
   }
 
+  /** The weight of a line in a batch: a batch ends with [[BatchSize]] lines or, with big documents, with about 16 MB. */
+  def lineWeight(text: String): Long = math.max(text.length.toLong, BatchWeight / BatchSize)
+
   private def lineError(number: Long, message: String) = InsertError(number.toInt, ErrorCodes.invalidImportLine, message)
 
   /** The document of a line. A document without an `_id` gets an ObjectId here, so that the events can name the ids of what was stored. */
   def parseLine(number: Long, text: String): Either[InsertError, Document] =
+    if (CirceSchema.isTooDeep(text)) Left(lineError(number, s"the line has more than ${CirceSchema.MaxJsonDepth} nested levels"))
+    else parseDocument(number, text)
+
+  private def parseDocument(number: Long, text: String): Either[InsertError, Document] =
     parse(text) match {
       case Left(failure)                 => Left(lineError(number, "the line is not valid JSON: " + failure.message.linesIterator.next().take(160)))
       case Right(json) if !json.isObject => Left(lineError(number, "the line has to be a JSON object"))

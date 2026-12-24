@@ -14,6 +14,7 @@ import dev.mongocamp.server.model.BucketInformation.BucketCollectionSuffix
 import dev.mongocamp.server.model.JsonValue
 import dev.mongocamp.server.model.ModelConstants
 import dev.mongocamp.server.plugin.RoutesPlugin
+import dev.mongocamp.server.route.JsonBody.jsonBody
 import dev.mongocamp.server.service.CollectionStatusService
 import dev.mongocamp.server.service.ExistingResourceService
 import scala.concurrent.Future
@@ -21,7 +22,6 @@ import sttp.capabilities
 import sttp.capabilities.pekko.PekkoStreams
 import sttp.model.Method
 import sttp.model.StatusCode
-import sttp.tapir.json.circe.jsonBody
 import sttp.tapir.server.ServerEndpoint
 import sttp.tapir.stringToPath
 

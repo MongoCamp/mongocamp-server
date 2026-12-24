@@ -3,6 +3,7 @@ package dev.mongocamp.server.converter
 import dev.mongocamp.server.model.MongoCampConfiguration
 import io.circe.Decoder
 import io.circe.Decoder.Result
+import io.circe.DecodingFailure
 import io.circe.Encoder
 import io.circe.HCursor
 import io.circe.Json
@@ -11,6 +12,7 @@ import org.bson.types.ObjectId
 import org.joda.time.DateTime
 import org.mongodb.scala.Document
 import scala.concurrent.duration.Duration
+import scala.util.Try
 
 // Encoder[Any] matches every type, so it has to rank below the more specific instances of CirceSchema (Scala 3 reports them as ambiguous otherwise)
 trait LowPriorityCirceSchema { self: CirceSchema =>
@@ -20,8 +22,8 @@ trait LowPriorityCirceSchema { self: CirceSchema =>
 
     override def apply(c: HCursor): Result[Any] = {
       Decoder.decodeJson
-        .map(
-          a => decodeFromJson(a)
+        .emapTry(
+          a => Try(decodeFromJson(a))
         )
         .apply(c)
     }
@@ -33,6 +35,29 @@ object CirceSchema {
 
   /** The key of the wrapper `{"$string": "..."}`: a text that looks like a date stays a text. */
   val TextMarker = "$string"
+
+  /** More nested levels are refused: the conversion is recursive and the stack overflow of a deeper value ends the JVM. MongoDB stores less levels anyway. */
+  val MaxJsonDepth = 200
+
+  /** True if the text has more than [[MaxJsonDepth]] nested levels. To be asked before the text is parsed: also the error message of circe for a value of the
+    * wrong type is written recursively.
+    */
+  def isTooDeep(json: String): Boolean = {
+    var depth    = 0
+    var inString = false
+    var index    = 0
+    while (index < json.length && depth <= MaxJsonDepth) {
+      json.charAt(index) match {
+        case '\\' if inString        => index += 1
+        case '"'                     => inString = !inString
+        case '[' | '{' if !inString  => depth += 1
+        case ']' | '}' if !inString  => depth -= 1
+        case _                       =>
+      }
+      index += 1
+    }
+    depth > MaxJsonDepth
+  }
 }
 
 trait CirceSchema extends LowPriorityCirceSchema {
@@ -87,7 +112,11 @@ trait CirceSchema extends LowPriorityCirceSchema {
     )
   }
 
-  def decodeFromJson(json: Json): Any = {
+  /** Throws a DecodingFailure if the value has more than [[CirceSchema.MaxJsonDepth]] nested levels. */
+  def decodeFromJson(json: Json, depth: Int = 0): Any = {
+    if (depth > CirceSchema.MaxJsonDepth) {
+      throw DecodingFailure(s"the JSON has more than ${CirceSchema.MaxJsonDepth} nested levels", List())
+    }
     json match {
       case a if a.isNumber =>
         val value = a.asNumber.get
@@ -104,7 +133,7 @@ trait CirceSchema extends LowPriorityCirceSchema {
       case a if a.isBoolean => a.asBoolean.getOrElse(false)
       case a if a.isArray =>
         a.asArray.get.toList.map(
-          e => decodeFromJson(e)
+          e => decodeFromJson(e, depth + 1)
         )
       case a if a.isObject =>
         val fields = a.asObject.get.toMap
@@ -114,7 +143,7 @@ trait CirceSchema extends LowPriorityCirceSchema {
         }
         else {
           fields.map(
-            e => (e._1, decodeFromJson(e._2))
+            e => (e._1, decodeFromJson(e._2, depth + 1))
           )
         }
       case a if a.isNull => null

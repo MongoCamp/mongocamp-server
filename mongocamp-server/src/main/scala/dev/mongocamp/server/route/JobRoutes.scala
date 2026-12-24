@@ -8,6 +8,7 @@ import dev.mongocamp.server.model.JsonValue
 import dev.mongocamp.server.model.ModelConstants
 import dev.mongocamp.server.plugin.JobPlugin
 import dev.mongocamp.server.plugin.RoutesPlugin
+import dev.mongocamp.server.route.JsonBody.jsonBody
 import dev.mongocamp.server.service.ExistingResourceService
 import dev.mongocamp.server.service.ReflectionService
 import io.circe.generic.auto._
@@ -18,7 +19,6 @@ import sttp.capabilities.pekko.PekkoStreams
 import sttp.model.Method
 import sttp.model.StatusCode
 import sttp.tapir._
-import sttp.tapir.json.circe.jsonBody
 import sttp.tapir.server.ServerEndpoint
 
 object JobRoutes extends BaseRoute with RoutesPlugin {
