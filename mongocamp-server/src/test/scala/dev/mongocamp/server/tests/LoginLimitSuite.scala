@@ -7,7 +7,12 @@ import dev.mongocamp.server.test.client.api.AdminApi
 import dev.mongocamp.server.test.client.model.UserInformation
 import dev.mongocamp.server.test.MongoCampBaseServerSuite
 import dev.mongocamp.server.test.TestServer
+import java.util.concurrent.Executors
 import java.util.Base64
+import scala.concurrent.duration.DurationInt
+import scala.concurrent.Await
+import scala.concurrent.ExecutionContext
+import scala.concurrent.Future
 import sttp.client3._
 import sttp.model.Method
 
@@ -67,6 +72,24 @@ class LoginLimitSuite extends MongoCampBaseServerSuite {
       assert(retryAfter > 0 && retryAfter <= 15 * 60, retryAfter)
       // another user of the same address is not affected
       assertEquals(login(TestAdditions.adminUser, TestAdditions.adminPassword).code.code, 200)
+    }
+  }
+
+  private def parallel(times: Int)(call: => Int): Map[Int, Int] = {
+    implicit val ec: ExecutionContext = ExecutionContext.fromExecutor(Executors.newVirtualThreadPerTaskExecutor())
+    Await.result(Future.sequence(List.fill(times)(Future(call))), 60.seconds).groupMapReduce(identity)(_ => 1)(_ + _)
+  }
+
+  test("failed logins at the same time do not get past the limit") {
+    withUser("limitParallelUser") {
+      assertEquals(parallel(60)(login("limitParallelUser", "wrong" + math.random()).code.code), Map(401 -> 10, 429 -> 50))
+    }
+  }
+
+  test("many requests at the same time with the right password are not refused") {
+    withUser("limitManyUser") {
+      assertEquals(parallel(60)(basic("limitManyUser", "password-1").code.code), Map(200 -> 60))
+      assertEquals(parallel(30)(login("limitManyUser", "password-1").code.code), Map(200 -> 30))
     }
   }
 
