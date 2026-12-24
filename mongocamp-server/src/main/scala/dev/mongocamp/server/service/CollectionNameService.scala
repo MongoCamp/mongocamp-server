@@ -1,6 +1,7 @@
 package dev.mongocamp.server.service
 
 import dev.mongocamp.driver.mongodb.database.DatabaseProvider.CollectionSeparator
+import dev.mongocamp.server.database.MongoDatabase
 import dev.mongocamp.server.exception.ErrorCodes
 import dev.mongocamp.server.exception.MongoCampException
 import dev.mongocamp.server.model.BucketInformation.BucketCollectionSuffix
@@ -27,6 +28,12 @@ object CollectionNameService {
       CollectionName(Some(collection.substring(0, index)), collection.substring(index + CollectionSeparator.length))
     }
     else CollectionName(None, collection)
+
+  /** A collection of the server (`mc_users`, `<default database>:mc_users`). The same name in another database is an ordinary collection. */
+  def belongsToServer(collection: String): Boolean = {
+    val name = parse(collection)
+    MongoDatabase.isServerCollection(name.name) && name.database.forall(_.equalsIgnoreCase(MongoDatabase.databaseProvider.DefaultDatabaseName))
+  }
 
   /** The names that belong to the server, to a bucket or to the database are not the business of a user: the collections of a bucket have their own routes. */
   def isReserved(name: String, systemPrefix: String): Boolean =

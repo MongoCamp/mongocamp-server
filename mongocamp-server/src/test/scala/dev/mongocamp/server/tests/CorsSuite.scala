@@ -12,7 +12,7 @@ import sttp.client3._
 
 class CorsSuite extends MongoCampBaseServerSuite {
 
-  private val origin          = "http://localhost:3000"
+  private val origin          = "http://localhost:8080" // the default of CORS_ORIGINS_ALLOWED
   private val allowOriginKey  = "Access-Control-Allow-Origin"
   private val allowHeadersKey = "Access-Control-Allow-Headers"
   // must be a def: the base url must not be read before the test server was started by the base suite

@@ -11,20 +11,26 @@ object Cors {
   val KeyCorsHeaderOrigin  = "Origin"
   val KeyCorsHeaderReferer = "Referer"
 
-  def corsHeadersFromOrigin(origin: Option[String]): List[Header] = {
-    val allowedOrigins        = this.allowedOrigins
-    val allowedOrigin: String = if (origin.isDefined && allowedOrigins.contains(origin.get)) {
-      origin.get
-    }
-    else if (allowedOrigins.isEmpty) {
-      "*"
+  def corsHeadersFromOrigin(origin: Option[String]): List[Header] = headers(allowedOrigins, origin)
+
+  private[server] def headers(allowedOrigins: List[String], origin: Option[String]): List[Header] = {
+    // the answer depends on the origin, a cache must not give it to another one
+    val vary = Header("Vary", "Origin")
+    if (allowedOrigins.isEmpty) {
+      // browsers refuse credentials together with *
+      Header("Access-Control-Allow-Origin", "*") :: vary :: accessHeaders
     }
     else {
-      allowedOrigins.head
+      origin.filter(allowedOrigins.contains) match {
+        case Some(allowed) =>
+          Header("Access-Control-Allow-Origin", allowed) :: Header("Access-Control-Allow-Credentials", "true") :: vary :: accessHeaders
+        case None => List(vary)
+      }
     }
+  }
+
+  private def accessHeaders: List[Header] =
     List(
-      Header("Access-Control-Allow-Origin", allowedOrigin),
-      Header("Access-Control-Allow-Credentials", "true"),
       Header(
         "Access-Control-Allow-Headers",
         ConfigurationService.getConfigValue[List[String]](DefaultConfigurations.ConfigKeyCorsHeadersAllowed).mkString(",")
@@ -34,6 +40,5 @@ object Cors {
         ConfigurationService.getConfigValue[List[String]](DefaultConfigurations.ConfigKeyCorsHeadersExposed).mkString(",")
       )
     )
-  }
 
 }

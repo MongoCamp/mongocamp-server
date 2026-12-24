@@ -27,6 +27,7 @@ import dev.mongocamp.server.model.UpdateResponse
 import dev.mongocamp.server.route.JsonBody.jsonBody
 import dev.mongocamp.server.service.FilterOperatorGuard
 import dev.mongocamp.server.service.FormerDocuments
+import dev.mongocamp.server.service.SecretFieldService
 import org.bson.types.ObjectId
 import org.mongodb.scala.bson.Document
 import org.mongodb.scala.model.InsertManyOptions
@@ -141,6 +142,7 @@ object DocumentManyRoutes extends CollectionBaseRoute {
       throw MongoCampException.badRequestException("send the filter in the request body or as query parameter filter, not both", ErrorCodes.ambiguousFilter)
     }
     FilterOperatorGuard.check(bodyFilter)
+    SecretFieldService.checkFilter(collection, bodyFilter)
     if (luceneFilter.isDefined) LuceneQueryTools.toFilterMap(luceneFilter, collection) else bodyFilter
   }
 

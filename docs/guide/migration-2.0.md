@@ -54,7 +54,28 @@ See [Lucene filters](/guide/api-behaviour#lucene-filters).
 | A user with `disabled: true` cannot log in or send requests | |
 | Passwords are replaced by scrypt hashes at the next login, API keys by their hash at the first start | Nothing, both stay valid |
 | The routes for documents do not answer secrets of `mc_users` and `mc_configuration` | Use the admin and configuration routes |
-| `AUTH_SECRET` and `CONNECTION_PASSWORD` are masked | |
+| `AUTH_SECRET`, `CONNECTION_PASSWORD`, `AUTH_USERS`, `HTTP_CLIENT_HEADERS`, `PLUGINS_MAVEN_REPOSITORIES` and `PLUGINS_URLS` are masked, also in the events for plugins | |
+| A grant for `*` does not contain the collections of the server (`mc_users`, `mc_roles`, `mc_configuration` and all others with `AUTH_PREFIX`) | Add a grant with the name of the collection to the roles that need it. Whoever can write `mc_roles` or `mc_users` can become an admin. |
+| An empty password is refused with `400` | |
+| API keys, the first password and `AUTH_SECRET` come from a cryptographic random generator | Generate the API keys and `AUTH_SECRET` of an older version again |
+
+## Browsers and files
+
+| Change | What to do |
+|---|---|
+| An origin that is not in `CORS_ORIGINS_ALLOWED` gets no CORS headers, 1.x answered the first allowed origin | Add all origins of your clients to the list |
+| With an empty `CORS_ORIGINS_ALLOWED` every origin is allowed, but without credentials | Add the origins if the clients send cookies |
+| SVG files are a download | |
+| A `filter`, `sort` or `projection` for files that is no JSON is a `400`, 1.x ignored it and answered all files | |
+
+## Operation
+
+| Change | What to do |
+|---|---|
+| The address in the request log is the one of the connection. `X-Forwarded-For` is only read with `RATE_LIMIT_TRUSTED_PROXY_COUNT` or `RATE_LIMIT_TRUSTED_PROXIES` | Set one of them behind a proxy |
+| `PLUGINS_MAVEN_REPOSITORIES` are asked before the public repositories, JCenter is not asked any more | |
+| The databases `admin`, `config`, `local` and the one of the server cannot be deleted | |
+| `AUTH_APIKEYLENGTH` has to be 16 to 1024, `AUTH_EXPIRING_DURATION` a finite time, `IMPORT_MAX_BYTES` and `FILE_UPLOAD_MAX_BYTES` not negative | |
 
 ## Schema of a collection
 

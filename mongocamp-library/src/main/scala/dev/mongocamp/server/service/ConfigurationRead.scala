@@ -19,7 +19,6 @@ import org.mongodb.scala.bson.Document
 import org.mongodb.scala.documentToUntypedDocument
 import scala.collection.mutable
 import scala.concurrent.duration._
-import scala.util.Random
 import scala.util.Try
 import sttp.model.StatusCode
 trait ConfigurationRead extends LazyLogging {
@@ -113,7 +112,7 @@ trait ConfigurationRead extends LazyLogging {
     registerConfig(ConfigKeyHttpClientHeaders, MongoCampConfiguration.confTypeString)
 
     registerConfig(ConfigKeyAuthHandler, MongoCampConfiguration.confTypeString, needsRestartForActivation = true)
-    registerConfig(ConfigKeyAuthSecret, MongoCampConfiguration.confTypeString, Some(Random.alphanumeric.take(32).mkString))
+    registerConfig(ConfigKeyAuthSecret, MongoCampConfiguration.confTypeString, Some(SecureRandomText.alphanumeric(32)))
     registerConfig(ConfigKeyAuthApiKeyLength, MongoCampConfiguration.confTypeLong)
     registerConfig(ConfigKeyAuthCacheDb, MongoCampConfiguration.confTypeBoolean)
     registerConfig(ConfigKeyAuthExpiringDuration, MongoCampConfiguration.confTypeDuration)
@@ -351,7 +350,7 @@ trait ConfigurationRead extends LazyLogging {
                 }
                 if (isDurationType) {
                   configValue = Some(l.map(_.toString).map(Duration(_)))
-                  internalValueType = MongoCampConfiguration.confTypeDuration
+                  internalValueType = MongoCampConfiguration.confTypeDurationList
                 }
               case _: Boolean =>
                 internalValueType = MongoCampConfiguration.confTypeBooleanList
@@ -465,6 +464,7 @@ trait ConfigurationRead extends LazyLogging {
   }
 
   private[service] def convertStringToValue(stringValue: String, configType: String): Any = {
+    def notConvertible = throw MongoCampException(s"invalid configuration value for type $configType", StatusCode.PreconditionFailed)
 
     configType match {
       case MongoCampConfiguration.confTypeStringList  => decode[List[String]](stringValue).getOrElse(List())
@@ -479,8 +479,8 @@ trait ConfigurationRead extends LazyLogging {
           )
       case MongoCampConfiguration.confTypeString   => stringValue
       case MongoCampConfiguration.confTypeBoolean  => stringValue.toBooleanOption.getOrElse(false)
-      case MongoCampConfiguration.confTypeDouble   => stringValue.toDoubleOption.getOrElse(false)
-      case MongoCampConfiguration.confTypeLong     => stringValue.toLongOption.getOrElse(false)
+      case MongoCampConfiguration.confTypeDouble   => stringValue.toDoubleOption.getOrElse(notConvertible)
+      case MongoCampConfiguration.confTypeLong     => stringValue.toLongOption.getOrElse(notConvertible)
       case MongoCampConfiguration.confTypeDuration => Duration(stringValue)
     }
 

@@ -185,7 +185,7 @@ The grant is checked first: a user without a grant gets the same `403` whether o
 
 ## Values of the configurations
 
-- `AUTH_SECRET` and `CONNECTION_PASSWORD` are answered as `********`. This mask is refused as a new value.
+- The values that can contain secrets (`AUTH_SECRET`, `CONNECTION_PASSWORD`, `AUTH_USERS`, `HTTP_CLIENT_HEADERS`, `PLUGINS_MAVEN_REPOSITORIES`, `PLUGINS_URLS`) are answered as `********`. This mask is refused as a new value.
 - `PATCH /system/configurations/{key}` checks the type: a value that does not fit is a `400`. A number and a boolean are also accepted as text (`"32"`, `"true"`).
 
 ## Invalid ids and durations

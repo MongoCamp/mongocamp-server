@@ -13,11 +13,19 @@ object ConfigurationValueService {
 
   val Mask = "********"
 
-  /** The values that the API does not give away. */
-  private val SecretKeys = Set(DefaultConfigurations.ConfigKeyAuthSecret, DefaultConfigurations.ConfigKeyConnectionPassword)
+  /** The values that the API does not give away. The last ones can contain credentials (passwords of users, headers, urls with a login). */
+  private val SecretKeys = Set(
+    DefaultConfigurations.ConfigKeyAuthSecret,
+    DefaultConfigurations.ConfigKeyConnectionPassword,
+    DefaultConfigurations.ConfigKeyAuthUsers,
+    DefaultConfigurations.ConfigKeyHttpClientHeaders,
+    DefaultConfigurations.ConfigKeyPluginsMavenRepositories,
+    DefaultConfigurations.ConfigKeyPluginsUrls
+  )
 
   def masked(key: String, value: Any): Any = value match {
     case null | None | Some(null) | "" => value
+    case values: Iterable[_] if values.isEmpty => value
     case _                             => if (SecretKeys.contains(key)) Mask else value
   }
 
@@ -55,6 +63,9 @@ object ConfigurationValueService {
           case count: Long if configuration.key == DefaultConfigurations.ConfigKeyRateLimitTrustedProxyCount && (count < 0 || count > 100)    => invalid
           case count: Long if configuration.key == DefaultConfigurations.ConfigKeyAuthTokensMaxPerUser && (count < 0 || count > Int.MaxValue) => invalid
           case count: Long if configuration.key == DefaultConfigurations.ConfigKeyPagingMaxRows && (count < 1 || count > Int.MaxValue)        => invalid
+          case length: Long if configuration.key == DefaultConfigurations.ConfigKeyAuthApiKeyLength && (length < 16 || length > 1024) => invalid
+          case bytes: Long if SizeKeys.contains(configuration.key) && bytes < 0 => invalid
+          case text: String if configuration.key == DefaultConfigurations.ConfigKeyAuthExpiringDuration && !isLifetime(text) => invalid
           case converted                                                                                                                      => converted
         }
     }
@@ -64,6 +75,12 @@ object ConfigurationValueService {
     DefaultConfigurations.ConfigKeyAuthRevalidateDuration,
     DefaultConfigurations.ConfigKeyQueryMaxTime,
     DefaultConfigurations.ConfigKeyExportMaxTime
+  )
+
+  private lazy val SizeKeys = Set(DefaultConfigurations.ConfigKeyImportMaxBytes, DefaultConfigurations.ConfigKeyFileUploadMaxBytes)
+
+  private def isLifetime(text: String): Boolean = Try(Duration(text)).toOption.exists(
+    duration => duration.isFinite && duration.toMillis > 0
   )
 
   // an empty text switches the limit off
