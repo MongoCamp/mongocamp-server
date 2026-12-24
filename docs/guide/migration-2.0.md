@@ -102,4 +102,4 @@ See [Lucene filters](/guide/api-behaviour#lucene-filters).
 | The server always runs on the JVM, the native image and the CLI are gone. `MODE` has no effect | Remove `MODE` |
 | There are no `-cached` images any more | Use the image without the suffix, it starts as fast |
 | The heap is half of the memory limit, but at most 512 MB | Set `SERVER_HEAP_MAX_MB` or `-Xmx` in [`SERVER_OPTS`](/config/environment) if you need more |
-| The server runs as user `10001`, not as root | A mounted plugin folder has to be readable for this user, and writable for `PLUGINS_URLS` |
+| The server runs as user `10001`, not as root | A mounted plugin folder has to be readable for this user, and writable for `PLUGINS_URLS`. For an existing volume: `chown -R 10001:10001` |
