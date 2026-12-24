@@ -75,7 +75,20 @@ class DocumentExportSuite extends MongoCampBaseServerSuite {
   }
 
   test("csv without a projection has the fields of the documents, the id first") {
-    val (code, body, _) = download("format=csv&filter=group:a&limit=2&sort=i")
+    // the columns are the ones of a random sample, a small collection is in it as a whole
+    val small = "exportColumns"
+    provider
+      .dao(small)
+      .insertMany(
+        Seq(
+          Document("i" -> 1, "name" -> "a", "group" -> "a"),
+          Document("i" -> 2, "name" -> "b", "group" -> "a", "when"   -> new java.util.Date(1718452800000L)),
+          Document("i" -> 3, "name" -> "c", "group" -> "c", "nested" -> Document("x" -> 1))
+        )
+      )
+      .result()
+    val (code, body, _) = download("format=csv&filter=group:a&limit=2&sort=i", name = small)
+    provider.dao(small).drop().result()
     assertEquals(code, 200)
     val header = body.split("\r\n").head.split(",").toList
     assertEquals(header.head, "_id")
