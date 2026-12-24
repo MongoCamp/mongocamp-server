@@ -5,7 +5,15 @@ The configuration settings for the applications are loaded from docker container
 ## Server process
 | Configuration | Description | Default | Type |
 |---|---|:---:|:---:|
-| SERVER_OPTS | Options for the JVM or the native server, separated by spaces, for example `-Xmx2g`. Only as environment variable of the container. With a memory limit for the container set the heap to about half of it (`-Xmx1g` for 2 GB): the server needs about 500 MB besides the heap, and the temporary files of parallel uploads count too until they are written to the disk. | | String |
+| SERVER_OPTS | Options for the JVM, separated by spaces, for example `-Xmx2g`. They win over the options that the image selects. | | String |
+| SERVER_HEAP_MAX_MB | Upper limit of the heap that the image selects. Raise it for many parallel requests with large answers. | 512 | Long |
+
+These variables are only read from the environment of the container.
+
+The image uses half of the memory limit of the container as heap, but not more than `SERVER_HEAP_MAX_MB`. Besides the heap the server needs about 300 MB, more with many parallel uploads and downloads. Use a limit of at least 768 MB, 1 GB or more for files. The first line of the log shows the selected options.
+
+`DELETE /system` restarts the server inside of the container, with `force=true` the container ends.
+
 
 ## MongoDb Connection
 | Configuration       |  Default  |      Type      |

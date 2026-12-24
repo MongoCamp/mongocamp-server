@@ -21,7 +21,7 @@ If you find this library helpfull, so you can see here how you can help:
 
 #### Development
 Requirements to build and test the project:
-- **GraalVM for JDK 25** (for example `cs java --jvm graalvm-java25:25.0.2`). A plain JDK can not compile the project: the library contains the GraalVM native image substitutions (`com.oracle.svm`) and `native-image` builds the CLI and the server binary.
+- **JDK 25** (for example `cs java --jvm temurin:25`).
 - **sbt 2** (the version is pinned in `project/build.properties`) and **Scala 3** (`scalaVersion` in `build.sbt`).
 - **Docker**, the tests use a MongoDB on `localhost:4711` or start one with Testcontainers. The CI runs the tests against MongoDB 6.0, 7.0, 8.0, 8.3 and 9.0.
 - **Node.js LTS** (24 at the moment, the documentation tooling needs at least 20.19 or 22.12) and **pnpm** (version pinned in `package.json`) for the documentation: `pnpm install` and `pnpm docs:dev`.
@@ -29,11 +29,12 @@ Requirements to build and test the project:
 ```shell
 sbt clean test                                   # sbt 2 caches task results, use clean to run the tests again
 sbt publishLocal                                 # publishes the _3 artifacts to ~/.ivy2/local
-sbt mongocamp-cli/GraalVMNativeImage/packageBin  # native CLI, the output is below target/out/jvm/<scala version>/mongocamp-cli/
+docker build -t mongocamp-server:test .          # the docker image, needs only docker
 ```
 
 Good to know:
-- The native image metadata in `META-INF/native-image` (reflection and resource configuration) is partly maintained by hand. A dependency update can break the native server although the tests in the JVM pass, so the CI builds the docker image and runs the tests against it too (`.github/workflows/native_test.yml`). To do this locally, start the image with a MongoDB on `localhost:4711` and `CONNECTION_DATABASE=test`, then run `MONGOCAMP_TEST_SERVER_URL=http://localhost:8080 sbt mongocamp-server/testFull`. Tests that need the server in the same JVM are ignored.
+- `docker/start.sh` starts the server in the image and selects the options of the JVM, `docker/test-start.sh` tests it. `docker/train-aot.sh` writes the AOT cache for a faster start while the image is built.
+- The CI also runs the tests against the docker image (`.github/workflows/image_test.yml`). To do this locally, start the image with a MongoDB on `localhost:4711` and `CONNECTION_DATABASE=test`, then run `MONGOCAMP_TEST_SERVER_URL=http://localhost:8080 sbt mongocamp-server/testFull`. Tests that need the server in the same JVM are ignored.
 - Plugins have to be built with Scala 3, see [Plugin Development](https://server.mongocamp.dev/plugins/development/).
 
 

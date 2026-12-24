@@ -1,0 +1,97 @@
+#!/usr/bin/env bash
+# Entrypoint of the docker image: selects the options of the JVM for the memory limit of the container, starts the server and starts it
+# again when it asks for a restart (exit code 75, DELETE /system). Options in SERVER_OPTS always win over the ones selected here.
+set -uo pipefail
+
+JAVA_BIN="${JAVA_BIN:-java}"
+CGROUP_DIR="${CGROUP_DIR:-/sys/fs/cgroup}"
+SERVER_HOME="${SERVER_HOME:-/opt/mongocamp}"
+SERVER_OPTS="${SERVER_OPTS:-}"
+RESTART_EXIT_CODE=75
+
+# in a fixed order, the AOT cache only fits to the class path it was written with
+JARS=("$SERVER_HOME"/jars/*.jar)
+CLASS_PATH="$(IFS=:; echo "${JARS[*]}")"
+# no globbing from here on: SERVER_OPTS is split at spaces only
+set -f
+
+log() { echo "[start.sh] $*"; }
+
+# prints the memory limit of the container in MB, nothing without a limit
+container_limit_mb() {
+  local raw="" file
+  for file in "$CGROUP_DIR/memory.max" "$CGROUP_DIR/memory/memory.limit_in_bytes"; do
+    if [ -r "$file" ]; then
+      raw="$(cat "$file")"
+      break
+    fi
+  done
+  case "$raw" in
+    "" | *[!0-9]*) return 0 ;;
+  esac
+  # cgroup v1 reports about 2^63 without a limit
+  [ "${#raw}" -ge 16 ] || echo $((raw / 1024 / 1024))
+}
+
+# glibc keeps freed memory for every thread, two arenas are enough
+export MALLOC_ARENA_MAX="${MALLOC_ARENA_MAX:-2}"
+
+# the JVM reads these variables by itself, but the options of the command line would win over them
+USER_OPTS=" $SERVER_OPTS ${JAVA_TOOL_OPTIONS:-} ${JDK_JAVA_OPTIONS:-} "
+OPTS=()
+
+# half of the limit: classes, compiled code, threads and buffers need about 300 MB besides the heap
+case "$USER_OPTS" in
+  *-Xmx* | *MaxHeapSize* | *MaxRAMPercentage* | *MaxRAMFraction*) ;;
+  *)
+    HEAP_MB="${SERVER_HEAP_MAX_MB:-512}"
+    LIMIT_MB="$(container_limit_mb)"
+    if [ -n "$LIMIT_MB" ] && [ $((LIMIT_MB / 2)) -lt "$HEAP_MB" ]; then
+      HEAP_MB=$((LIMIT_MB / 2))
+    fi
+    OPTS+=("-Xmx${HEAP_MB}m")
+    ;;
+esac
+
+# without a choice the JVM takes the serial GC in small containers
+if ! [[ "$USER_OPTS" =~ -XX:\+Use[A-Za-z0-9]*GC[[:space:]] ]]; then
+  OPTS+=("-XX:+UseG1GC")
+fi
+if [[ "$USER_OPTS" != *UseCompactObjectHeaders* ]]; then
+  OPTS+=("-XX:+UseCompactObjectHeaders")
+  # classes and profiles of the build (docker/train-aot.sh) for a faster start, only valid with these object headers
+  if [ -r "$SERVER_HOME/server.aot" ] && [[ "$USER_OPTS" != *-XX:AOT* ]]; then
+    OPTS+=("-XX:AOTCache=$SERVER_HOME/server.aot")
+  fi
+fi
+# gives freed memory outside of the heap back to the system
+[[ "$USER_OPTS" == *TrimNativeHeapInterval* ]] || OPTS+=("-XX:TrimNativeHeapInterval=5000")
+
+[ -z "${MODE:-}" ] || log "MODE has no effect anymore, the server always runs on the JVM"
+log "options: ${OPTS[*]}"
+
+CHILD=""
+STOPPING=""
+stop() {
+  STOPPING=1
+  [ -z "$CHILD" ] || kill -TERM "$CHILD" 2>/dev/null
+}
+trap stop TERM INT
+
+while [ -z "$STOPPING" ]; do
+  # shellcheck disable=SC2086
+  "$JAVA_BIN" "${OPTS[@]}" $SERVER_OPTS -cp "$CLASS_PATH" dev.mongocamp.server.Server &
+  CHILD=$!
+  # the signal came between the check of the loop and the start
+  [ -z "$STOPPING" ] || kill -TERM "$CHILD" 2>/dev/null
+  # a signal ends wait before the server has finished the running requests
+  while :; do
+    wait "$CHILD"
+    CODE=$?
+    kill -0 "$CHILD" 2>/dev/null || break
+  done
+  CHILD=""
+  [ "$CODE" -eq "$RESTART_EXIT_CODE" ] || exit "$CODE"
+  [ -n "$STOPPING" ] || log "restart"
+done
+exit 0

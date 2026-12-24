@@ -12,7 +12,7 @@ import scala.util.Random
 
 object TestServer extends LazyLogging {
 
-  /** Url of a server that is already running (e.g. the native image) on the MongoDB at port 4711. Without it the server is started in this JVM. */
+  /** Url of a server that is already running (e.g. the docker image) on the MongoDB at port 4711. Without it the server is started in this JVM. */
   lazy val externalServerUrl: Option[String] = Option(System.getenv("MONGOCAMP_TEST_SERVER_URL")).map(_.stripSuffix("/")).filterNot(_.isBlank)
 
   private var _serverRunning     = false

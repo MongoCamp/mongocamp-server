@@ -58,8 +58,8 @@ object EventSystem extends LazyLogging {
     system
   }
 
-  // an event is only a notification: a failure to send it (for example a class that is not registered for serialization in the
-  // native image) must never turn a request that already changed data into an error response
+  // an event is only a notification: a failure to send it (for example a class that cannot be serialized) must
+  // never turn a request that already changed data into an error response
   def publish(event: Event): Unit = {
     Try(channel.send(new ObjectMessage(null, event))).failed.foreach(
       ex => logger.error("could not publish event <%s>".format(event.getClass.getName), ex)

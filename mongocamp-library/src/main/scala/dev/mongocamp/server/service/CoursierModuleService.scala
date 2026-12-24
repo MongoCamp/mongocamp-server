@@ -2,7 +2,6 @@ package dev.mongocamp.server.service
 
 import better.files.File
 import com.typesafe.scalalogging.LazyLogging
-import com.vdurmont.semver4j.Semver
 import coursier._
 import coursier.core.Configuration
 import coursier.error.ResolutionError
@@ -13,14 +12,6 @@ import dev.mongocamp.server.config.DefaultConfigurations
 import dev.mongocamp.server.library.BuildInfo
 
 object CoursierModuleService extends LazyLogging {
-
-  // Scala 3 artifacts end with _3, Scala 2 artifacts with the minor version (_2.13, _2.12)
-  private[service] def scalaBinaryVersion(scalaVersion: String): String = {
-    val semVersion = new Semver(scalaVersion)
-    if (semVersion.getMajor >= 3) semVersion.getMajor.toString else s"${semVersion.getMajor}.${semVersion.getMinor}"
-  }
-
-  private[service] def serverModuleName: ModuleName = ModuleName(s"mongocamp-server_${scalaBinaryVersion(BuildInfo.scalaVersion)}")
 
   // the server and the scala library are already part of the running server, plugins must not bring their own copy
   private[service] lazy val resolutionExclusions: Set[(Organization, ModuleName)] = {
@@ -71,11 +62,6 @@ object CoursierModuleService extends LazyLogging {
   }
 
   private val MaxAttempts = 3
-
-  def loadServerWithAllDependencies(): List[File] = {
-    val dependency = Dependency(Module(Organization(BuildInfo.organization), serverModuleName), BuildInfo.version)
-    CoursierModuleService.fetchMavenDependencies(List(dependency), None, useCustomMavenRepos = false)
-  }
 
   // every repository has answered that it does not have the module: another attempt would not find it
   private[service] def isMissing(exception: Throwable): Boolean = exception match {
