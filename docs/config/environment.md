@@ -14,7 +14,7 @@ The image uses half of the memory limit of the container as heap, but not more t
 
 `DELETE /system` restarts the server inside of the container. With `force=true` the container ends, a restart policy such as `restart: always` starts it again.
 
-Without memory the server ends with the code `3`, so use a restart policy (`-XX:-ExitOnOutOfMemoryError` in `SERVER_OPTS` switches this off). When the container is stopped the server waits up to 10 seconds for running requests, give it more time than the 10 seconds of Docker (`stop_grace_period: 30s`, `docker stop -t 30`).
+Without memory the server ends with the code `3`, so use a restart policy (`-XX:-ExitOnOutOfMemoryError` in `SERVER_OPTS` switches this off). When the container is stopped the server waits up to 10 seconds for running requests and up to 30 seconds for running jobs, give it more time than the 10 seconds of Docker (`stop_grace_period: 90s`, `docker stop -t 90`).
 
 
 ## MongoDb Connection
