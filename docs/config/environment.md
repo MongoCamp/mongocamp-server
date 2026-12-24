@@ -5,7 +5,7 @@ The configuration settings for the applications are loaded from docker container
 ## Server process
 | Configuration | Description | Default | Type |
 |---|---|:---:|:---:|
-| SERVER_OPTS | Options for the JVM or the native server, separated by spaces, for example `-Xmx2g`. Only as environment variable of the container. | | String |
+| SERVER_OPTS | Options for the JVM or the native server, separated by spaces, for example `-Xmx2g`. Only as environment variable of the container. With a memory limit for the container set the heap to about half of it (`-Xmx1g` for 2 GB): the server needs about 500 MB besides the heap, and the temporary files of parallel uploads count too until they are written to the disk. | | String |
 
 ## MongoDb Connection
 | Configuration       |  Default  |      Type      |
