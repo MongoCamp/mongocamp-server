@@ -182,7 +182,6 @@ object Server extends LazyLogging with RouteConcatenation with RestServer {
 
   def startServer()(implicit ex: ExecutionContext): Future[Unit] = {
     DriverManager.registerDriver(new MongoJdbcDriver())
-    ReflectionService.scanClassPath()
     ConfigurationService.registerMongoCampServerDefaultConfigs()
     val pluginDownloadService = new PluginDownloadService()
     pluginDownloadService.downloadPlugins()

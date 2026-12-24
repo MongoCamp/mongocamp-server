@@ -4,6 +4,7 @@ import dev.mongocamp.driver.mongodb._
 import dev.mongocamp.server.config.DefaultConfigurations
 import dev.mongocamp.server.database.ConfigDao
 import dev.mongocamp.server.test.MongoCampBaseServerSuite
+import java.time.Duration
 
 // a request reads many configurations, each read from the database costs more than the request itself
 class ConfigurationCacheSuite extends MongoCampBaseServerSuite {
@@ -29,12 +30,19 @@ class ConfigurationCacheSuite extends MongoCampBaseServerSuite {
   }
 
   test("the change of another instance is seen after the cache duration") {
-    val before = value
+    val before     = value
+    val expiration = ConfigurationRead.configCache.underlying.policy().expireAfterWrite().get()
+    assertEquals(expiration.getExpiresAfter.toMillis, ConfigurationRead.CacheDuration.toMillis)
     try {
+      // the test does not wait for the 15 seconds
+      expiration.setExpiresAfter(Duration.ofMillis(200))
       store(before + 1)
-      Thread.sleep(ConfigurationRead.CacheDuration.toMillis + 200)
+      Thread.sleep(300)
       assertEquals(value, before + 1)
     }
-    finally ConfigurationService.updateConfig(key, before)
+    finally {
+      expiration.setExpiresAfter(Duration.ofMillis(ConfigurationRead.CacheDuration.toMillis))
+      ConfigurationService.updateConfig(key, before)
+    }
   }
 }

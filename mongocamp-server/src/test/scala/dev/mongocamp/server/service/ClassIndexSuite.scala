@@ -5,6 +5,8 @@ import dev.mongocamp.server.plugin.ServerPlugin
 import dev.mongocamp.server.service.reflection.ClassGraphService
 import dev.mongocamp.server.service.reflection.ClassIndex
 import io.github.classgraph.ClassGraph
+import java.net.URL
+import java.net.URLClassLoader
 import munit.FunSuite
 import org.quartz.Job
 import scala.jdk.CollectionConverters._
@@ -49,5 +51,25 @@ class ClassIndexSuite extends FunSuite {
     val service = new ClassGraphService()
     assertEquals(service.getClassByName(classOf[ServerPlugin].getName).getName, classOf[ServerPlugin].getName)
     intercept[ClassNotFoundException](service.getClassByName("dev.mongocamp.DoesNotExist"))
+  }
+
+  test("the class path is only scanned again for a new class loader") {
+    var scans = 0
+    val service = new ClassGraphService() {
+      override def scanClassPath(): Unit = {
+        scans += 1
+        super.scanClassPath()
+      }
+    }
+    service.registerClassLoaders(getClass)
+    service.getClassByName(classOf[ServerPlugin].getName)
+    service.registerClassLoaders(getClass)
+    service.getClassByName(classOf[ServerPlugin].getName)
+    assertEquals(scans, 1)
+
+    service.registerClassLoaders(new URLClassLoader(Array.empty[URL], getClass.getClassLoader))
+    assertEquals(scans, 1, "scanned before a class is needed")
+    service.getClassByName(classOf[ServerPlugin].getName)
+    assertEquals(scans, 2)
   }
 }
