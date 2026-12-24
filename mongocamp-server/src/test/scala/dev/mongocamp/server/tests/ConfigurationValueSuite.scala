@@ -15,7 +15,8 @@ class ConfigurationValueSuite extends MongoCampBaseServerSuite {
   private val mask = "********"
 
   private def send(method: Method, path: String, body: Option[String] = None): (Int, Json) = {
-    val request  = basicRequest.method(method, Uri.unsafeParse(TestServer.serverBaseUrl + "/system" + path)).header("Authorization", "Bearer " + adminBearerToken)
+    val request =
+      basicRequest.method(method, Uri.unsafeParse(TestServer.serverBaseUrl + "/system" + path)).header("Authorization", "Bearer " + adminBearerToken)
     val response = TestAdditions.backend.send(body.map(request.body(_).contentType("application/json")).getOrElse(request))
     (response.code.code, parse(response.body.fold(identity, identity)).getOrElse(Json.Null))
   }
@@ -47,6 +48,8 @@ class ConfigurationValueSuite extends MongoCampBaseServerSuite {
     val (settingsStatus, settings) = send(Method.GET, "/settings")
     assertEquals(settingsStatus, 200, settings.noSpaces)
     assertEquals(settings.hcursor.downField("configurations").get[String]("AUTH_SECRET").toOption, Some(mask))
+    // a duration is readable, like in GET /system/configurations/AUTH_EXPIRING_DURATION
+    assertEquals(settings.hcursor.downField("configurations").get[String]("AUTH_EXPIRING_DURATION").toOption, Some("6 hours"))
   }
 
   test("the mask is not stored as the new secret") {

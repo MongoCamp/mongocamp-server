@@ -4,7 +4,10 @@ import dev.mongocamp.server.auth.AuthHolder
 import dev.mongocamp.server.model.BucketInformation.BucketCollectionSuffix
 import dev.mongocamp.server.model.ModelConstants
 
-case class UserInformation(userId: String, password: String, apiKey: Option[String], roles: List[String]) {
+/** @param disabled
+  *   a disabled user neither logs in nor sends requests, also with a token or an api key
+  */
+case class UserInformation(userId: String, password: String, apiKey: Option[String], roles: List[String], disabled: Option[Boolean] = None) {
 
   def getRoles: List[Role] = AuthHolder.handler.findRoles(this)
 
@@ -73,7 +76,7 @@ case class UserInformation(userId: String, password: String, apiKey: Option[Stri
   }
 
   def toResultUser: UserProfile = {
-    UserProfile(userId, isAdmin, apiKey, roles, getGrants)
+    UserProfile(userId, isAdmin, apiKey, roles, getGrants, disabled)
   }
 
 }

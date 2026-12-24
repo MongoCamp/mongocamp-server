@@ -96,7 +96,11 @@ Changes to a user apply to the tokens that are already issued (`mongo` auth hand
 
 A user holds at most 100 tokens (`AUTH_TOKENS_MAX_PER_USER`). A login or refresh over the limit ends the oldest token of the user.
 
-With `AUTH_CACHE_DB` and several server instances, the other instances keep their in-memory copy of a token for up to five minutes.
+With `AUTH_CACHE_DB` and several server instances, the other instances keep their in-memory copy of a token for up to 15 seconds (`AUTH_REVALIDATE_DURATION`). Then they read the token and its user (roles, `disabled`) from the database again.
+
+The configurations are kept in the memory for 15 seconds. An update counts at once on the instance that answers it, and after this time on the others.
+
+A user with `disabled: true` gets 401 with the code 4013 for a login and for every request, also with a token or an API key. An administrator can set the field when the user is added (`PUT /admin/users`).
 
 The token database (`AUTH_CACHE_DB`) holds the SHA-256 of each token, not the token, so reading the collection does not give usable tokens. Entries written before 1.9.2 hold the token itself; they stay valid until they expire (`AUTH_EXPIRING_DURATION`), so nobody has to log in again after the upgrade.
 

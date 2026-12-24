@@ -35,6 +35,7 @@ object ConfigurationValueService {
     if (configuration.key == DefaultConfigurations.ConfigKeyRateLimitStore && !Set[Any](LoginLimiter.StoreMemory, LoginLimiter.StoreMongo).contains(value)) {
       invalid
     }
+    if (configuration.key == DefaultConfigurations.ConfigKeyAuthRevalidateDuration && !isPeriod(value)) invalid
     if (configuration.key == DefaultConfigurations.ConfigKeyFilterTimeZone && !isTimeZone(value)) invalid
     configType match {
       case s"List[$elementType]" =>
@@ -61,6 +62,14 @@ object ConfigurationValueService {
   private def isLoginLimit(value: Any): Boolean = value match {
     case text: String => text.isBlank || LoginLimit.parse(text).isDefined
     case _            => false
+  }
+
+  private def isPeriod(value: Any): Boolean = value match {
+    case text: String =>
+      Try(Duration(text)).toOption.exists(
+        duration => duration.isFinite && duration.toMillis >= 0
+      )
+    case _ => false
   }
 
   private def isTimeZone(value: Any): Boolean = value match {

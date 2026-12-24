@@ -40,6 +40,7 @@ See [Lucene filters](/guide/api-behaviour#lucene-filters).
 |---|---|
 | `403` for a missing grant, 1.x answered `401` | Only log out on `401`. `AUTH_GRANT_DENIED_STATUS=401` brings the old status back. |
 | `404` for [resources that do not exist](/guide/api-behaviour#resources-that-do-not-exist) | Do not rely on `200` with an empty answer |
+| `404` for an unknown route or method, 1.x answered `405` | |
 | `400` for invalid ids of files, durations and values of configurations | |
 | `429` after 10 failed logins in 15 minutes | Wait for the seconds in `Retry-After`, or change `RATE_LIMIT_LOGIN` |
 
@@ -50,6 +51,7 @@ See [Lucene filters](/guide/api-behaviour#lucene-filters).
 | Changing the own password or API key needs `currentPassword` | Ask the user for it |
 | An API key is only returned when it is generated | Store it then |
 | A user holds at most 100 tokens, a new one ends the oldest | Use an API key for scripts that log in often, or change `AUTH_TOKENS_MAX_PER_USER` (`0` is no limit) |
+| A user with `disabled: true` cannot log in or send requests | |
 | Passwords are replaced by scrypt hashes at the next login, API keys by their hash at the first start | Nothing, both stay valid |
 | The routes for documents do not answer secrets of `mc_users` and `mc_configuration` | Use the admin and configuration routes |
 | `AUTH_SECRET` and `CONNECTION_PASSWORD` are masked | |
@@ -60,6 +62,7 @@ See [Lucene filters](/guide/api-behaviour#lucene-filters).
 |---|---|
 | The parameter `deepth` is `depth` on `/schema` and `/schema/analysis` | Rename it, the old name is ignored |
 | The parameter `sample size` is `sampleSize` on `/fields` | Rename it, the old name is ignored |
+| An `ObjectId` is a `string` with a `pattern`, 1.x answered the type `objectId`, which JSON schema does not know | |
 | 1000 documents are analysed by default, 1.x read the whole collection | Send `sampleSize=0` for all documents |
 
 ## Jobs

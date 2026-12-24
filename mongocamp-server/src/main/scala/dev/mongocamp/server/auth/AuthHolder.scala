@@ -2,6 +2,7 @@ package dev.mongocamp.server.auth
 
 import dev.mongocamp.server.config.DefaultConfigurations
 import dev.mongocamp.server.database.paging.PaginationInfo
+import dev.mongocamp.server.exception.ErrorCodes
 import dev.mongocamp.server.exception.MongoCampException
 import dev.mongocamp.server.exception.MongoCampException.apiKeyException
 import dev.mongocamp.server.exception.MongoCampException.userNotFoundException
@@ -195,6 +196,14 @@ object AuthHolder {
         }
       case _ => throw MongoCampException.badAuthConfiguration()
     }
-    userInformation
+    requireEnabled(userInformation)
+  }
+
+  /** 401 for a disabled user. Checked after the password: only who knows it learns that the user is disabled. */
+  def requireEnabled(user: UserInformation): UserInformation = {
+    if (user.disabled.contains(true)) {
+      throw MongoCampException("the user is disabled", StatusCode.Unauthorized, ErrorCodes.userDisabled)
+    }
+    user
   }
 }
