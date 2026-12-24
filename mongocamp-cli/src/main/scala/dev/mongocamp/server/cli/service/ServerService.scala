@@ -18,7 +18,7 @@ import scala.sys.process.Process
 object ServerService {
   @volatile private var processOption: Option[process.Process] = None
   @volatile private var stopping: Boolean = false
-  private val MaxWaitForExit = 60.seconds
+  private val MaxWaitForExit = 75.seconds
   private var monitoredSystemMode: String            = "default"
   val eventDirectory                                 = File(File.temp.pathAsString + s"/mongocamp_${BuildInfo.version}")
 
