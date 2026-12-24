@@ -25,7 +25,7 @@ case class UserPermissions(isAdmin: Boolean, grants: List[Grant]) {
         val grantName         = collectionGrant.name
         val isCollectionGrant = grantName.equalsIgnoreCase(collection) ||
           // who can write the roles or users is an admin, so these collections need a grant with their name
-          (grantName.equalsIgnoreCase(AuthorizedCollectionRequest.all) && !CollectionNameService.belongsToServer(collection))
+          (grantName.equalsIgnoreCase(AuthorizedCollectionRequest.all) && !CollectionNameService.needsOwnGrant(collection))
         // a bucket meta grant for all buckets ("*.files") covers every bucket meta collection
         val isBucketMetaGrant =
           grantName.equalsIgnoreCase(s"${AuthorizedCollectionRequest.all}$BucketCollectionSuffix") && collection.endsWith(BucketCollectionSuffix)

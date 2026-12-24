@@ -28,6 +28,10 @@ object SecretFieldService {
 
   def without(collection: String, document: Map[String, Any]): Map[String, Any] = document -- fieldsOf(collection)
 
+  /** For the events with the former documents, plugins and the other instances of a cluster get them. */
+  def withoutAll(collection: String, documents: List[Map[String, Any]]): List[Map[String, Any]] =
+    if (hasSecrets(collection)) documents.map(without(collection, _)) else documents
+
   def checkField(collection: String, field: String): Unit = {
     val secrets = fieldsOf(collection)
     if (secrets.nonEmpty && (field.startsWith("$") || isSecret(field, secrets))) refuse(field)
@@ -36,6 +40,21 @@ object SecretFieldService {
   def checkFilter(collection: String, filter: Map[String, Any]): Unit = {
     val secrets = fieldsOf(collection)
     if (secrets.nonEmpty) scanFilter(filter, secrets)
+  }
+
+  /** The operators of an update: `$rename` would copy a secret field, the others tell by their result what its value is. */
+  def checkUpdate(collection: String, operations: Map[String, Any]): Unit = {
+    val secrets = fieldsOf(collection)
+    if (secrets.nonEmpty) {
+      operations.foreach {
+        case ("$set" | "$unset", _) =>
+        case (_, fields: scala.collection.Map[_, _]) =>
+          fields.foreach(
+            entry => List(entry._1, entry._2).map(String.valueOf(_)).filter(isSecret(_, secrets)).foreach(refuse)
+          )
+        case _ =>
+      }
+    }
   }
 
   def hasSecrets(collection: String): Boolean = fieldsOf(collection).nonEmpty

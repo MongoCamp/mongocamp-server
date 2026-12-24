@@ -51,8 +51,9 @@ object CoursierModuleService extends LazyLogging {
   }
 
   /** The own repositories first: a public package with the name of an own plugin must not win. */
-  private[service] def repositories(configured: List[Repository]): List[Repository] =
-    configured ++ List(LocalRepositories.ivy2Local) ++ defaultRepositories
+  private[service] def repositories(configured: List[Repository], defaults: Seq[Repository] = coursier.Resolve.defaultRepositories): List[Repository] =
+    // the defaults of coursier contain COURSIER_REPOSITORIES
+    (configured ++ defaults ++ List(LocalRepositories.ivy2Local) ++ defaultRepositories).distinct
 
   def loadMavenConfiguredDependencies(): List[File] = {
     val modules = ConfigurationRead.noPublishReader.getConfigValue[List[String]](DefaultConfigurations.ConfigKeyPluginsModules)

@@ -35,7 +35,11 @@ object ConfigurationValueService {
   /** The value to store for an update, 400 if it does not fit the type. A text is accepted for a number and a boolean (`"32"`, `"true"`), like in the env. */
   def valueForUpdate(configuration: MongoCampConfiguration, value: Any): Any = {
     val configType = configuration.configType
-    if (SecretKeys.contains(configuration.key) && value == Mask) {
+    val isMasked = value match {
+      case values: Iterable[_] => values.exists(_ == Mask)
+      case other               => other == Mask
+    }
+    if (SecretKeys.contains(configuration.key) && isMasked) {
       throw MongoCampException.badRequestException(s"the masked value of ${configuration.key} cannot be stored")
     }
     def invalid = throw MongoCampException.badRequestException(s"invalid value for configuration ${configuration.key} of type $configType")
@@ -63,9 +67,8 @@ object ConfigurationValueService {
           case count: Long if configuration.key == DefaultConfigurations.ConfigKeyRateLimitTrustedProxyCount && (count < 0 || count > 100)    => invalid
           case count: Long if configuration.key == DefaultConfigurations.ConfigKeyAuthTokensMaxPerUser && (count < 0 || count > Int.MaxValue) => invalid
           case count: Long if configuration.key == DefaultConfigurations.ConfigKeyPagingMaxRows && (count < 1 || count > Int.MaxValue)        => invalid
-          case length: Long if configuration.key == DefaultConfigurations.ConfigKeyAuthApiKeyLength && (length < 16 || length > 1024) => invalid
-          case bytes: Long if SizeKeys.contains(configuration.key) && bytes < 0 => invalid
-          case text: String if configuration.key == DefaultConfigurations.ConfigKeyAuthExpiringDuration && !isLifetime(text) => invalid
+          // the limits of a number are checked with the converted value, the client can send a text
+          case converted if !ProtectiveSettings.isValid(configuration.key, converted) => invalid
           case converted                                                                                                                      => converted
         }
     }
@@ -75,12 +78,6 @@ object ConfigurationValueService {
     DefaultConfigurations.ConfigKeyAuthRevalidateDuration,
     DefaultConfigurations.ConfigKeyQueryMaxTime,
     DefaultConfigurations.ConfigKeyExportMaxTime
-  )
-
-  private lazy val SizeKeys = Set(DefaultConfigurations.ConfigKeyImportMaxBytes, DefaultConfigurations.ConfigKeyFileUploadMaxBytes)
-
-  private def isLifetime(text: String): Boolean = Try(Duration(text)).toOption.exists(
-    duration => duration.isFinite && duration.toMillis > 0
   )
 
   // an empty text switches the limit off

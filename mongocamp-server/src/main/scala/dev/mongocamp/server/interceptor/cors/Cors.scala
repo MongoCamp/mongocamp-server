@@ -16,16 +16,13 @@ object Cors {
   private[server] def headers(allowedOrigins: List[String], origin: Option[String]): List[Header] = {
     // the answer depends on the origin, a cache must not give it to another one
     val vary = Header("Vary", "Origin")
-    if (allowedOrigins.isEmpty) {
-      // browsers refuse credentials together with *
-      Header("Access-Control-Allow-Origin", "*") :: vary :: accessHeaders
-    }
-    else {
-      origin.filter(allowedOrigins.contains) match {
-        case Some(allowed) =>
-          Header("Access-Control-Allow-Origin", allowed) :: Header("Access-Control-Allow-Credentials", "true") :: vary :: accessHeaders
-        case None => List(vary)
-      }
+    origin.filter(allowedOrigins.contains) match {
+      case Some(allowed) =>
+        Header("Access-Control-Allow-Origin", allowed) :: Header("Access-Control-Allow-Credentials", "true") :: vary :: accessHeaders
+      case None if allowedOrigins.isEmpty || allowedOrigins.contains("*") =>
+        // browsers refuse credentials together with *
+        Header("Access-Control-Allow-Origin", "*") :: vary :: accessHeaders
+      case None => List(vary)
     }
   }
 
