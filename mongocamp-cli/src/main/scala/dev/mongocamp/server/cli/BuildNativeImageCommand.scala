@@ -59,15 +59,15 @@ class BuildNativeImageCommand extends Callable[Integer] with LazyLogging {
           }
         }
         catch {
-          case e: Exception =>
-            monitor.failed(e)
-            println(Ansi.AUTO.string(s"@|bold,underline,red Build Error:|@"))
-            println(Ansi.AUTO.string(s"@|red ${e.getMessage}|@"))
-            response += 1
           case e: NativeBuildException =>
             monitor.failed(e)
             println(Ansi.AUTO.string(s"@|bold,underline,red Build Error:|@"))
             println(Ansi.AUTO.string(s"@|red ${e.buildMessage}|@"))
+            response += 1
+          case e: Exception =>
+            monitor.failed(e)
+            println(Ansi.AUTO.string(s"@|bold,underline,red Build Error:|@"))
+            println(Ansi.AUTO.string(s"@|red ${e.getMessage}|@"))
             response += 1
         }
       }
