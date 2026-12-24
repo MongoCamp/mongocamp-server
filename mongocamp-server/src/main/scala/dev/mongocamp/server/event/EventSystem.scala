@@ -3,6 +3,7 @@ package dev.mongocamp.server.event
 import better.files.Resource
 import com.typesafe.scalalogging.LazyLogging
 import dev.mongocamp.server.Server
+import java.util.concurrent.CopyOnWriteArrayList
 import org.apache.pekko.actor.ActorRef
 import org.apache.pekko.actor.ActorSystem
 import org.apache.pekko.actor.Props
@@ -10,7 +11,6 @@ import org.jgroups.Address
 import org.jgroups.JChannel
 import org.jgroups.Message
 import org.jgroups.ObjectMessage
-import scala.collection.mutable.ArrayBuffer
 import scala.concurrent.Await
 import scala.concurrent.duration.DurationInt
 import scala.jdk.CollectionConverters._
@@ -18,14 +18,15 @@ import scala.util.Try
 
 object EventSystem extends LazyLogging {
 
-  private lazy val listeners: ArrayBuffer[(ActorRef, Class[_ <: Event])] = ArrayBuffer()
+  // read by the threads of the channel while plugins subscribe
+  private lazy val listeners = new CopyOnWriteArrayList[(ActorRef, Class[_ <: Event])]()
 
   private val channel: JChannel = {
     val channel = new JChannel(Resource.getAsStream("jgroups.xml"))
     channel.setReceiver(new org.jgroups.Receiver {
 
       override def receive(msg: Message): Unit = {
-        listeners.foreach(
+        listeners.forEach(
           listeners => {
             val actor = listeners._1
             val clazz = listeners._2
@@ -46,10 +47,8 @@ object EventSystem extends LazyLogging {
   }
 
   private[server] def shutdown(): Unit = {
-    if (isCoordinator && listOfMembers.size == 1) {
-      channel.close()
-    }
-    channel.disconnect()
+    // leaves the cluster too
+    channel.close()
     // the actors write what they still hold when they are stopped
     Try { Await.ready(eventBusActorSystem.terminate(), 10.seconds) }
   }
@@ -68,7 +67,7 @@ object EventSystem extends LazyLogging {
   }
 
   def subscribe(actorRef: ActorRef, clazz: Class[_ <: Event]): Unit = {
-    listeners += ((actorRef, clazz))
+    listeners.add((actorRef, clazz))
   }
 
   def startActor(props: Props, name: String): ActorRef = {

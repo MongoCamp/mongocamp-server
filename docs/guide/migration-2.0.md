@@ -82,6 +82,8 @@ See [Lucene filters](/guide/api-behaviour#lucene-filters).
 | The server waits up to 30 seconds for running jobs when it is stopped, 1.x ended at once | Give Docker the time: `docker stop -t 60` or `stop_grace_period: 60s` |
 | A connection without any traffic for 10 minutes is closed | |
 | A download is sent while it is read from the database: an incomplete file ends the connection, 1.x answered an error status | Compare the size with `Content-Length` |
+| Events hold no password, password hash or api key of a user | Plugins read the user from the database |
+| The search for users and roles looks for the text, 1.x read it as regular expression | |
 | Names of definitions in the JSON schema are `Name_1` instead of `Name}_1` | |
 
 ## Jobs

@@ -160,6 +160,7 @@ object BucketFileRoutes extends BucketBaseRoute with RoutesPlugin {
         object FilesDAO extends GridFSDAO(MongoDatabase.databaseProvider, authorizedCollectionRequest.collection)
         val result         = FilesDAO.uploadFile(fileName, uploadedFile, documentFromScalaMap(convertFields(metadata))).result()
         val insertedResult = InsertResponse(wasAcknowledged = true, List(result.toHexString))
+        EventSystem.publish(CreateFileEvent(authorizedCollectionRequest.userInformation, insertedResult))
         insertedResult
       }
       else {

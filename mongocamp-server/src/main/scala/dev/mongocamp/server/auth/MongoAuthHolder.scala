@@ -19,6 +19,7 @@ import dev.mongocamp.server.model.ModelConstants
 import dev.mongocamp.server.route.parameter.paging.Paging
 import dev.mongocamp.server.route.parameter.paging.PagingFunctions
 import dev.mongocamp.server.service.ConfigurationService
+import java.util.regex.Pattern
 import org.mongodb.scala.model.Filters
 import org.mongodb.scala.result.UpdateResult
 import scala.util.Random
@@ -202,7 +203,7 @@ class MongoAuthHolder extends AuthHolder with LazyLogging {
       (databasePage.databaseObjects, databasePage.paginationInfo)
     }
     else {
-      val filter       = Filters.regex(KeyUserId, s"(.*?)${userToSearch.get}(.*?)", "i")
+      val filter       = Filters.regex(KeyUserId, Pattern.quote(userToSearch.get), "i")
       val databasePage = MongoPaginatedFilter(userDao, filter).paginate(rowsPerPage, page)
       (databasePage.databaseObjects, databasePage.paginationInfo)
     }
@@ -216,7 +217,7 @@ class MongoAuthHolder extends AuthHolder with LazyLogging {
       (databasePage.databaseObjects, databasePage.paginationInfo)
     }
     else {
-      val filter       = Filters.regex(KeyName, s"(.*?)${roleToSearch.get}(.*?)", "i")
+      val filter       = Filters.regex(KeyName, Pattern.quote(roleToSearch.get), "i")
       val databasePage = MongoPaginatedFilter(rolesDao, filter).paginate(rowsPerPage, page)
       (databasePage.databaseObjects, databasePage.paginationInfo)
     }
