@@ -5,6 +5,7 @@ import com.typesafe.scalalogging.LazyLogging
 import com.vdurmont.semver4j.Semver
 import coursier._
 import coursier.core.Configuration
+import coursier.error.ResolutionError
 import coursier.params.ResolutionParams
 import coursier.parse.DependencyParser
 import coursier.util.StringInterpolators.*
@@ -76,6 +77,16 @@ object CoursierModuleService extends LazyLogging {
     CoursierModuleService.fetchMavenDependencies(List(dependency), None, useCustomMavenRepos = false)
   }
 
+  // every repository has answered that it does not have the module: another attempt would not find it
+  private[service] def isMissing(exception: Throwable): Boolean = exception match {
+    case error: ResolutionError =>
+      error.errors.forall {
+        case module: ResolutionError.CantDownloadModule => module.perRepositoryErrors.forall(_.startsWith("not found: "))
+        case _                                          => false
+      }
+    case _ => false
+  }
+
   private def fetchMavenDependencies(dependencies: List[Dependency], resolutionParams: Option[ResolutionParams], useCustomMavenRepos: Boolean, attempt: Int = 1): List[File] = {
     try {
       var fetchCommand = Fetch().withDependencies(dependencies).addRepositories(defaultRepositories: _*)
@@ -92,13 +103,14 @@ object CoursierModuleService extends LazyLogging {
       )
     }
     catch {
-      case e: Exception if attempt < MaxAttempts =>
+      case e: Exception if attempt < MaxAttempts && (useCustomMavenRepos || !isMissing(e)) =>
         logger.warn(s"could not load the maven dependencies (attempt $attempt of $MaxAttempts): ${e.getMessage}")
-        Thread.sleep(attempt * 1000L)
+        val nextAttempt = if (isMissing(e)) MaxAttempts else attempt + 1
+        if (!isMissing(e)) Thread.sleep(attempt * 1000L)
         // the plugins that can be loaded, without the others. The server itself is never left out
-        val isLastForPlugins = useCustomMavenRepos && attempt + 1 == MaxAttempts
+        val isLastForPlugins = useCustomMavenRepos && nextAttempt == MaxAttempts
         val nextDependencies = if (isLastForPlugins) checkMavenDependencies(dependencies, useCustomMavenRepos) else dependencies
-        fetchMavenDependencies(nextDependencies, resolutionParams, useCustomMavenRepos, attempt + 1)
+        fetchMavenDependencies(nextDependencies, resolutionParams, useCustomMavenRepos, nextAttempt)
     }
   }
 
