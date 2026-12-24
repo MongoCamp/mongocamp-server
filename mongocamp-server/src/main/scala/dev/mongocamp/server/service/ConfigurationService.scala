@@ -6,7 +6,6 @@ import dev.mongocamp.server.event.config.ConfigRegisterEvent
 import dev.mongocamp.server.event.config.ConfigUpdateEvent
 import dev.mongocamp.server.event.EventSystem
 import dev.mongocamp.server.exception.MongoCampException
-import dev.mongocamp.server.service.ConfigurationRead.configCache
 import dev.mongocamp.server.service.ConfigurationRead.nonPersistentConfigs
 
 object ConfigurationService extends ConfigurationRead {
@@ -14,8 +13,8 @@ object ConfigurationService extends ConfigurationRead {
   def removeConfig(configKey: String): Boolean = {
     val nonPersistentRemove = nonPersistentConfigs.remove(configKey)
     if (nonPersistentRemove.isEmpty) {
-      configCache.invalidate(configKey)
       val deleteResult = ConfigDao().deleteOne(Map("key" -> configKey)).result()
+      ConfigurationRead.invalidate(configKey)
       deleteResult.wasAcknowledged()
     }
     else {
@@ -41,7 +40,7 @@ object ConfigurationService extends ConfigurationRead {
         // an update is kept when a default changes, see replaceFormerDefault
         val changedDocument        = Converter.toDocument(mongoCampConfiguration) + (ConfigurationRead.ChangedAtField -> new java.util.Date())
         val replaceResult          = ConfigDao().replaceOne(Map("key" -> key), changedDocument).result()
-        configCache.invalidate(key)
+        ConfigurationRead.invalidate(key)
         EventSystem.publish(ConfigUpdateEvent(key, newValue, dbOption.get.value, "updateConfig"))
         replaceResult.wasAcknowledged()
       }

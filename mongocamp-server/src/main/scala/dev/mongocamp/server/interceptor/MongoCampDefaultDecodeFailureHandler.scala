@@ -3,6 +3,7 @@ package dev.mongocamp.server.interceptor
 import dev.mongocamp.server.converter.LuceneQueryTools.InvalidFilterException
 import dev.mongocamp.server.exception.ErrorDefinition.HeaderErrorAdditionalInfo
 import dev.mongocamp.server.exception.ErrorDefinition.HeaderErrorCode
+import dev.mongocamp.server.exception.ErrorDefinition
 import dev.mongocamp.server.exception.ErrorDefinition.HeaderErrorMessage
 import dev.mongocamp.server.exception.ErrorDescription
 import io.circe.generic.auto._
@@ -38,9 +39,9 @@ case class MongoCampDefaultDecodeFailureHandler(
             response(
               sc,
               hs ++ List(
-                Header(HeaderErrorMessage, mongoCampException.msg),
+                Header(HeaderErrorMessage, ErrorDefinition.headerText(mongoCampException.msg)),
                 Header(HeaderErrorCode, mongoCampException.code.toString),
-                Header(HeaderErrorAdditionalInfo, mongoCampException.additionalInfo),
+                Header(HeaderErrorAdditionalInfo, ErrorDefinition.headerText(mongoCampException.additionalInfo)),
                 Header("Content-Type", "application/json")
               ),
               mongoCampException.asJson.toString()
