@@ -6,6 +6,7 @@ import dev.mongocamp.server.exception.ErrorCodes
 import dev.mongocamp.server.exception.MongoCampException
 import dev.mongocamp.server.model.auth.UserInformation
 import dev.mongocamp.server.service.ConfigurationService
+import java.util.concurrent.ConcurrentHashMap
 import scala.collection.mutable
 import scala.concurrent.duration.Duration
 import scala.util.Try
@@ -92,6 +93,58 @@ class LoginCounter(protected val clock: () => Long = () => System.currentTimeMil
   }
 }
 
+/** The attempts of a key that are checked right now. Many attempts at the same time would all see the count before the first failure, so no more of them run than
+  * may still fail. The other ones wait, they are not refused: they can have the right password.
+  */
+private[auth] class RunningAttempts {
+
+  private class Attempts {
+    var running = 0
+    var users   = 0
+  }
+
+  private val attempts = new ConcurrentHashMap[String, Attempts]()
+
+  /** Runs the attempt with the failures that are known when it starts. */
+  def withAttempt[A](key: String, limit: Int, failures: => Double)(attempt: Double => A): A = {
+    val own = attempts.compute(
+      key,
+      (_, existing) => {
+        val current = if (existing == null) new Attempts() else existing
+        current.users += 1
+        current
+      }
+    )
+    try {
+      val known = own.synchronized {
+        var current = failures
+        while (own.running > 0 && current < limit && current + own.running >= limit) {
+          own.wait()
+          current = failures
+        }
+        own.running += 1
+        current
+      }
+      try attempt(known)
+      finally
+        own.synchronized {
+          own.running -= 1
+          own.notifyAll()
+        }
+    }
+    finally
+      attempts.computeIfPresent(
+        key,
+        (_, current) => {
+          current.users -= 1
+          if (current.users == 0) null else current
+        }
+      )
+  }
+
+  def size: Int = attempts.size()
+}
+
 /** Limits the failed logins (`/auth/login`, Basic auth and the check of the current password) per user and client address with `RATE_LIMIT_LOGIN`. At the limit
   * every attempt answers 429, a successful one before it resets the count. The counts are in the memory of the instance or, with `RATE_LIMIT_STORE=mongo`,
   * shared by the instances in the database.
@@ -130,24 +183,27 @@ object LoginLimiter extends LazyLogging {
       // hashed: a client chooses the length of the name; the same key as in nuxt-mongocamp-server
       val key     = s"login:${SecretHash.sha256(userId.toLowerCase).take(24)}:$address"
       val counter  = this.counter
-      val failures = counter.count(key, windowMillis)
-      if (failures >= count) {
-        throw MongoCampException(
-          "too many failed logins, try again later",
-          StatusCode.TooManyRequests,
-          ErrorCodes.rateLimited,
-          retryAfterSeconds = Some(counter.secondsToNextWindow(windowMillis))
-        )
-      }
-      try {
-        val user = AuthHolder.handler.findUser(userId, password)
-        if (failures > 0) counter.reset(key)
-        user
-      }
-      catch {
-        case e: MongoCampException if e.statusCode == StatusCode.Unauthorized =>
-          counter.add(key, windowMillis)
-          throw e
+      running.withAttempt(key, count, counter.count(key, windowMillis)) {
+        case failures if failures >= count =>
+          throw MongoCampException(
+            "too many failed logins, try again later",
+            StatusCode.TooManyRequests,
+            ErrorCodes.rateLimited,
+            retryAfterSeconds = Some(counter.secondsToNextWindow(windowMillis))
+          )
+        case failures =>
+          try {
+            val user = AuthHolder.handler.findUser(userId, password)
+            if (failures > 0) counter.reset(key)
+            user
+          }
+          catch {
+            case e: MongoCampException if e.statusCode == StatusCode.Unauthorized =>
+              counter.add(key, windowMillis)
+              throw e
+          }
       }
   }
+
+  private val running = new RunningAttempts()
 }

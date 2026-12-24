@@ -116,9 +116,12 @@ class MongoAuthHolder extends AuthHolder with LazyLogging {
     }
     if (SecretHash.needsUpgrade(user.password)) {
       // only if the password was not changed in the meantime
-      setFields(Map(KeyUserId -> userId, KeyPassword -> user.password), Map(KeyPassword -> SecretHash.hashPassword(password)))
+      val upgraded = SecretHash.hashPassword(password)
+      if (setFields(Map(KeyUserId -> userId, KeyPassword -> user.password), Map(KeyPassword -> upgraded)).getMatchedCount == 1) user.copy(password = upgraded)
+      // another login replaced it, or the password is a new one
+      else findUserOption(userId).filter(current => SecretHash.verifyPassword(password, current.password)).getOrElse(throw userOrPasswordException)
     }
-    user
+    else user
   }
 
   override def findRoles(roles: List[String]): List[Role] = {
