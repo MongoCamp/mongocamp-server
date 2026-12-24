@@ -12,7 +12,7 @@
 
 ## Global Constraints
 
-- Commits als Conventional Commits auf `feature/performance-optimization`, ohne Nennung eines Modells. Kein Push auf `develop` oder `main`, kein Merge.
+- Commits als Conventional Commits auf `feature/performance-optimization`, ohne Nennung eines Modells. Nichts pushen, auch nicht den Feature-Branch, kein PR, kein Merge.
 - sbt immer als `sbt --server --batch -Dsbt.server.autostart=false '<befehl>'`, vor Commits mit Codeänderung `testFull`.
 - MongoDB nur als `mongocamp/mongodb`.
 - `SERVER_OPTS` hat Vorrang vor allen Standardwerten und wird nie ausgegeben.
@@ -94,4 +94,4 @@
 
 - [ ] lange Messung des fertigen Images gegen JVM und Native Image von `b699319`
 - [ ] Review des ganzen Branches durch `code-reviewer`, Befunde beheben
-- [ ] `testFull`, Branch pushen, PR nach `develop` als Entwurf, nicht mergen
+- [ ] `testFull`, der Branch bleibt lokal
