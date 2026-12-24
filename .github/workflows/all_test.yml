@@ -25,6 +25,9 @@ jobs:
           timezoneLinux: "Europe/Berlin"
           timezoneMacos: "Europe/Berlin"
           timezoneWindows: "W. Europe Standard Time"
+      # Maven Central limits the requests of the runners (HTTP 429)
+      - name: Cache of the dependencies
+        uses: coursier/cache-action@v9
       - name: Set up JDK
         uses: coursier/setup-action@main
         with:

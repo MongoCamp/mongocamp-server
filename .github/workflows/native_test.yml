@@ -18,6 +18,9 @@ jobs:
         uses: docker/setup-buildx-action@master
       - name: Build Docker Container
         run: docker buildx build --platform=linux/amd64 . --load --tag mongocamp-server:test
+      # Maven Central limits the requests of the runners (HTTP 429)
+      - name: Cache of the dependencies
+        uses: coursier/cache-action@v9
       - name: Set up JDK
         uses: coursier/setup-action@main
         with:
