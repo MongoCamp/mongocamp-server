@@ -3,11 +3,24 @@ package dev.mongocamp.server.converter
 import dev.mongocamp.server.exception.MongoCampException
 import io.circe.parser.parse
 import io.circe.Json
+import java.time.format.DateTimeFormatter
+import java.time.Instant
+import java.time.ZoneOffset
 import org.bson.json.Converter
 import org.bson.json.JsonMode
 import org.bson.json.JsonWriterSettings
 import org.bson.json.StrictJsonWriter
+import org.bson.BsonArray
+import org.bson.BsonBoolean
+import org.bson.BsonDateTime
 import org.bson.BsonDocument
+import org.bson.BsonDouble
+import org.bson.BsonInt32
+import org.bson.BsonInt64
+import org.bson.BsonNull
+import org.bson.BsonObjectId
+import org.bson.BsonString
+import org.bson.BsonValue
 
 /** The documents of a response with the types of the values, as MongoDB Extended JSON: the query parameter `extendedJson`.
   *   - `relaxed`, the default: numbers are numbers except integers beyond 2^53 (`{"$numberLong": ...}`, a JavaScript client would round them), the other types are wrappers (`{"$oid": ...}`, `{"$date": "2024-06-15T12:00:00Z"}`, `{"$numberDecimal": "10.25"}`)
@@ -24,7 +37,7 @@ object ExtendedJsonWriter {
   private val MaxSafeInteger = 9007199254740991L
 
   private val relaxedInt64: Converter[java.lang.Long] = (value: java.lang.Long, writer: StrictJsonWriter) =>
-    if (value > MaxSafeInteger || value < -MaxSafeInteger) {
+    if (!isSafe(value)) {
       writer.writeStartObject()
       writer.writeString("$numberLong", value.toString)
       writer.writeEndObject()
@@ -69,7 +82,54 @@ object ExtendedJsonWriter {
       )
       .getOrElse(default)
 
-  def toMap(document: BsonDocument, mode: Mode): Map[String, Any] =
+  def toMap(document: BsonDocument, mode: Mode): Map[String, Any] = {
+    val fields = Map.newBuilder[String, Any]
+    document.forEach(
+      (key, value) => fields.addOne((key, toValue(value, mode)))
+    )
+    fields.result()
+  }
+
+  // the frequent types directly, without the text of the document in between. The driver writes the other ones, and the values with a special form (NaN, a date
+  // before 1970)
+  private def toValue(value: BsonValue, mode: Mode): Any = value match {
+    case string: BsonString     => markText(string.getValue)
+    case int: BsonInt32         => if (mode == Relaxed) int.getValue.toLong else Map("$numberInt" -> int.getValue.toString)
+    case long: BsonInt64        => if (mode == Relaxed && isSafe(long.getValue)) long.getValue else Map("$numberLong" -> long.getValue.toString)
+    case boolean: BsonBoolean   => boolean.getValue
+    case _: BsonNull            => null
+    case objectId: BsonObjectId => Map("$oid" -> objectId.getValue.toHexString)
+    case double: BsonDouble if mode == Relaxed && isPlain(double.getValue) =>
+      // a whole number is a number without a fraction
+      if (double.getValue.isWhole) double.getValue.toLong else double.getValue
+    case date: BsonDateTime if mode == Relaxed && date.getValue >= 0 && date.getValue <= MaxIsoDate =>
+      Map("$date" -> DateTimeFormatter.ISO_OFFSET_DATE_TIME.format(Instant.ofEpochMilli(date.getValue).atOffset(ZoneOffset.UTC)))
+    case date: BsonDateTime if mode == Canonical => Map("$date" -> Map("$numberLong" -> date.getValue.toString))
+    case document: BsonDocument =>
+      // a field of the user with the name of the wrapper, its text is not marked
+      if (document.size() == 1 && document.containsKey("$date") && document.get("$date").isString)
+        Map("$date" -> document.getString("$date").getValue)
+      else toMap(document, mode)
+    case array: BsonArray =>
+      val values = List.newBuilder[Any]
+      array.forEach(
+        element => values.addOne(toValue(element, mode))
+      )
+      values.result()
+    case other => viaText(new BsonDocument("value", other), mode)("value")
+  }
+
+  // the last millisecond of the year 9999
+  private val MaxIsoDate = 253402300799999L
+
+  private def isSafe(value: Long): Boolean = value <= MaxSafeInteger && value >= -MaxSafeInteger
+
+  // not NaN or infinite, no negative zero and no whole number beyond the exact ones
+  private def isPlain(value: Double): Boolean =
+    java.lang.Double.isFinite(value) && (!value.isWhole || (Math.abs(value) <= MaxSafeInteger && !(value == 0 && 1 / value < 0)))
+
+  /** The same by the JSON text of the driver, which knows every type. */
+  private[converter] def viaText(document: BsonDocument, mode: Mode): Map[String, Any] =
     parse(document.toJson(mode.settings)).fold(
       error => throw error,
       json =>
@@ -82,6 +142,8 @@ object ExtendedJsonWriter {
           .getOrElse(Map())
     )
 
+  private def markText(string: String): Any = if (IsoInstant.parse(string).isDefined) Map(CirceSchema.TextMarker -> string) else string
+
   // A text that looks like a date is {"$string": ...}: a plain ISO string in a request body is read as a date, so what is read here would be a date when it is
   // sent back. Dates are {"$date": ...}, so the two cannot be mixed up.
   private def toValue(json: Json): Any =
@@ -89,7 +151,7 @@ object ExtendedJsonWriter {
       null,
       boolean => boolean,
       number => number.toLong.getOrElse(number.toDouble),
-      string => if (IsoInstant.parse(string).isDefined) Map(CirceSchema.TextMarker -> string) else string,
+      markText,
       array => array.toList.map(toValue),
       obj =>
         // the ISO string of {"$date": "..."} is the date itself, it is not a text
