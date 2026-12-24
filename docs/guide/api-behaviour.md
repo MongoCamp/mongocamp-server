@@ -32,6 +32,7 @@ These limits protect the memory of the server, a request above them answers `400
 - `rowsPerPage` is at most `PAGING_MAX_ROWS` (5000 by default). Use the [export](#export) for all documents of a collection.
 - `depth` of `/schema`, `/schema/analysis` and `/fields/detail` is at most 8.
 - A JSON body has at most 200 nested levels.
+- An upload to a bucket has at most 4 GiB (`FILE_UPLOAD_MAX_BYTES`), its `metaData` at most 16 MiB.
 - A Lucene filter has at most 1000 opening parentheses.
 - The server ends a connection on which nothing was sent for 10 minutes, also while a request is still running. A write that takes longer than that goes on in the database.
 
