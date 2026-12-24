@@ -15,6 +15,7 @@ import dev.mongocamp.server.service.ConfigurationRead.isDefaultConfigsRegistered
 import dev.mongocamp.server.service.ConfigurationRead.nonPersistentConfigs
 import dev.mongocamp.server.service.ConfigurationRead.CachedConfiguration
 import io.circe.parser.decode
+import io.circe.Decoder
 import org.mongodb.scala.bson.Document
 import org.mongodb.scala.documentToUntypedDocument
 import scala.collection.mutable
@@ -266,7 +267,7 @@ trait ConfigurationRead extends LazyLogging {
         checkEnv(key)
         loadEnvValue(key)
           .map(
-            s => convertStringToValue(s, dbConfig.configType)
+            s => convertStringToValue(s, dbConfig.configType, key)
           )
           .map(
             envConfigValue => {
@@ -463,25 +464,25 @@ trait ConfigurationRead extends LazyLogging {
     }
   }
 
-  private[service] def convertStringToValue(stringValue: String, configType: String): Any = {
-    def notConvertible = throw MongoCampException(s"invalid configuration value for type $configType", StatusCode.PreconditionFailed)
+  private[service] def convertStringToValue(stringValue: String, configType: String, key: String = ""): Any = {
+    val text           = stringValue.trim
+    def notConvertible = throw MongoCampException(s"the value of $key is not valid, it has to be a $configType", StatusCode.PreconditionFailed)
+    def list[A: Decoder]: List[A] = decode[List[A]](text).getOrElse(
+      throw MongoCampException(s"""the value of $key is not valid, it has to be a JSON list, for example ["a", "b"]""", StatusCode.PreconditionFailed)
+    )
+    def duration(value: String): Duration = Try(Duration(value)).getOrElse(notConvertible)
 
     configType match {
-      case MongoCampConfiguration.confTypeStringList  => decode[List[String]](stringValue).getOrElse(List())
-      case MongoCampConfiguration.confTypeBooleanList => decode[List[Boolean]](stringValue).getOrElse(List())
-      case MongoCampConfiguration.confTypeDoubleList  => decode[List[Double]](stringValue).getOrElse(List())
-      case MongoCampConfiguration.confTypeLongList    => decode[List[Long]](stringValue).getOrElse(List())
-      case MongoCampConfiguration.confTypeDurationList =>
-        decode[List[String]](stringValue)
-          .getOrElse(List())
-          .map(
-            durationString => Duration(durationString)
-          )
-      case MongoCampConfiguration.confTypeString   => stringValue
-      case MongoCampConfiguration.confTypeBoolean  => stringValue.toBooleanOption.getOrElse(false)
-      case MongoCampConfiguration.confTypeDouble   => stringValue.toDoubleOption.getOrElse(notConvertible)
-      case MongoCampConfiguration.confTypeLong     => stringValue.toLongOption.getOrElse(notConvertible)
-      case MongoCampConfiguration.confTypeDuration => Duration(stringValue)
+      case MongoCampConfiguration.confTypeStringList   => list[String]
+      case MongoCampConfiguration.confTypeBooleanList  => list[Boolean]
+      case MongoCampConfiguration.confTypeDoubleList   => list[Double]
+      case MongoCampConfiguration.confTypeLongList     => list[Long]
+      case MongoCampConfiguration.confTypeDurationList => list[String].map(duration)
+      case MongoCampConfiguration.confTypeString       => stringValue
+      case MongoCampConfiguration.confTypeBoolean      => text.toBooleanOption.getOrElse(false)
+      case MongoCampConfiguration.confTypeDouble       => text.toDoubleOption.getOrElse(notConvertible)
+      case MongoCampConfiguration.confTypeLong         => text.toLongOption.getOrElse(notConvertible)
+      case MongoCampConfiguration.confTypeDuration     => duration(text)
     }
 
   }

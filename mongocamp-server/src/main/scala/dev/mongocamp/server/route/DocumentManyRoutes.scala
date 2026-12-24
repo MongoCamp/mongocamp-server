@@ -174,7 +174,9 @@ object DocumentManyRoutes extends CollectionBaseRoute {
       val documentMap = parameter.document
       val filter      = convertFields(effectiveFilter(authorizedCollectionRequest.collection, parameter.filter, luceneFilter))
       rejectEmptyFilter(filter, matchAll)
-      val operations = documentFromScalaMap(convertToOperationMap(convertFields(documentMap)))
+      val operationMap = convertToOperationMap(convertFields(documentMap))
+      SecretFieldService.checkUpdate(authorizedCollectionRequest.collection, operationMap)
+      val operations = documentFromScalaMap(operationMap)
       FormerDocuments.around(dao, filter) {
         val result = dao.updateMany(filter, operations).result(LongOperation.MaxWait)
         UpdateResponse(
@@ -189,7 +191,7 @@ object DocumentManyRoutes extends CollectionBaseRoute {
         )
       }(
         (response, oldValues, part) =>
-          EventSystem.publish(UpdateDocumentEvent(authorizedCollectionRequest.userInformation, response, oldValues, part.number, part.count, Some(part.requestId)))
+          EventSystem.publish(UpdateDocumentEvent(authorizedCollectionRequest.userInformation, response, SecretFieldService.withoutAll(authorizedCollectionRequest.collection, oldValues), part.number, part.count, Some(part.requestId)))
       )
     })
   }
@@ -226,7 +228,7 @@ object DocumentManyRoutes extends CollectionBaseRoute {
         DeleteResponse(result.wasAcknowledged(), result.getDeletedCount)
       }(
         (response, oldValues, part) =>
-          EventSystem.publish(DeleteDocumentEvent(authorizedCollectionRequest.userInformation, response, oldValues, part.number, part.count, Some(part.requestId)))
+          EventSystem.publish(DeleteDocumentEvent(authorizedCollectionRequest.userInformation, response, SecretFieldService.withoutAll(authorizedCollectionRequest.collection, oldValues), part.number, part.count, Some(part.requestId)))
       )
     })
   }

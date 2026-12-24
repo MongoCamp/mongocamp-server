@@ -35,6 +35,21 @@ object CollectionNameService {
     MongoDatabase.isServerCollection(name.name) && name.database.forall(_.equalsIgnoreCase(MongoDatabase.databaseProvider.DefaultDatabaseName))
   }
 
+  /** The databases of MongoDB, they contain the users of the database and a log of all writes. */
+  val MongoDbDatabases: Set[String] = Set("admin", "config", "local")
+
+  /** A collection that a grant for all collections does not contain: the ones of the server and of MongoDB. They need a grant with their name. */
+  def needsOwnGrant(collection: String): Boolean = {
+    val name = parse(collection)
+    name.name.startsWith("system.") || name.database.exists(
+      database => MongoDbDatabases.contains(database.toLowerCase)
+    ) || belongsToServer(collection)
+  }
+
+  /** `isReserved` does not know the collections of the server if `AUTH_PREFIX` is empty. */
+  def refuseServerCollection(collection: String): Unit =
+    if (belongsToServer(collection)) throw invalid(s"the collection $collection belongs to the server")
+
   /** The names that belong to the server, to a bucket or to the database are not the business of a user: the collections of a bucket have their own routes. */
   def isReserved(name: String, systemPrefix: String): Boolean =
     name.startsWith("system.") || name.endsWith(BucketCollectionSuffix) || name.endsWith(GridFsBucketChunksSuffix) || (systemPrefix.nonEmpty && name.startsWith(

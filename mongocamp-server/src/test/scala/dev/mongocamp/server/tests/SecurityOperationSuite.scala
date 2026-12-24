@@ -52,9 +52,10 @@ class SecurityOperationSuite extends MongoCampBaseServerSuite {
   test("a client cannot choose the address in the request events") {
     EventSystem.subscribe(EventSystem.startActor(Props(new SecurityOperationSuite.RequestListener), "securityRequests"), classOf[HttpRequestCompletedEvent])
     TestAdditions.backend.send(basicRequest.get(Uri.unsafeParse(TestServer.serverBaseUrl + "/version")).header("X-Forwarded-For", "6.6.6.6"))
-    val event = SecurityOperationSuite.requests.poll(10, TimeUnit.SECONDS)
-    assert(event != null, "no event")
-    assertNotEquals(event.remoteAddress, "6.6.6.6")
+    // other suites can send requests in the same server
+    val event = Iterator.continually(SecurityOperationSuite.requests.poll(10, TimeUnit.SECONDS)).takeWhile(_ != null).find(_.uri.endsWith("/version"))
+    assert(event.isDefined, "no event")
+    assert(Set("127.0.0.1", "0:0:0:0:0:0:0:1", "::1").contains(event.get.remoteAddress), event.get.remoteAddress)
   }
 
   test("a missing unique index is created at the start") {

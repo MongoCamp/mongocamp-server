@@ -300,7 +300,7 @@ object DocumentRoutes extends CollectionBaseRoute with RoutesPlugin {
       val result         = MongoDatabase.databaseProvider.dao(authorizedCollectionRequest.collection).deleteOne(filter).result()
       if (result.getDeletedCount == 0) throw ExistingResourceService.documentNotFound
       val deleteResponse = DeleteResponse(result.wasAcknowledged(), result.getDeletedCount)
-      EventSystem.publish(DeleteDocumentEvent(authorizedCollectionRequest.userInformation, deleteResponse, oldValues))
+      EventSystem.publish(DeleteDocumentEvent(authorizedCollectionRequest.userInformation, deleteResponse, SecretFieldService.withoutAll(authorizedCollectionRequest.collection, oldValues)))
       deleteResponse
     })
   }
@@ -340,7 +340,7 @@ object DocumentRoutes extends CollectionBaseRoute with RoutesPlugin {
         )
       }
       val updateResponse = UpdateResponse(result.wasAcknowledged(), maybeValue.toList, result.getModifiedCount, result.getMatchedCount)
-      EventSystem.publish(UpdateDocumentEvent(authorizedCollectionRequest.userInformation, updateResponse, oldValues))
+      EventSystem.publish(UpdateDocumentEvent(authorizedCollectionRequest.userInformation, updateResponse, SecretFieldService.withoutAll(authorizedCollectionRequest.collection, oldValues)))
       updateResponse
     })
   }
@@ -369,8 +369,10 @@ object DocumentRoutes extends CollectionBaseRoute with RoutesPlugin {
 
       val originalDocumentId = convertIdValue(parameter._1)
       val filter             = pathIdFilter(parameter._1)
+      val operations         = convertToOperationMap(convertFields(parameter._2))
+      SecretFieldService.checkUpdate(authorizedCollectionRequest.collection, operations)
       val oldValues          = dao.find(filter).resultList()
-      val result             = dao.updateOne(filter, documentFromScalaMap(convertToOperationMap(convertFields(parameter._2)))).result()
+      val result             = dao.updateOne(filter, documentFromScalaMap(operations)).result()
       if (result.getMatchedCount == 0) throw ExistingResourceService.documentNotFound
       val maybeValue: Option[String] = if (result.getModifiedCount == 1 && result.getUpsertedId == null) {
         Some(idToString(originalDocumentId))
@@ -382,7 +384,7 @@ object DocumentRoutes extends CollectionBaseRoute with RoutesPlugin {
       }
 
       val updateResponse = UpdateResponse(result.wasAcknowledged(), maybeValue.toList, result.getModifiedCount, result.getMatchedCount)
-      EventSystem.publish(UpdateDocumentEvent(authorizedCollectionRequest.userInformation, updateResponse, oldValues))
+      EventSystem.publish(UpdateDocumentEvent(authorizedCollectionRequest.userInformation, updateResponse, SecretFieldService.withoutAll(authorizedCollectionRequest.collection, oldValues)))
       updateResponse
     })
   }

@@ -18,7 +18,7 @@ object Repository {
       val auth = authString.split(authSplitter)
       if (auth.length != 2) {
         throw new MongoCampException(
-          s"Invalid Format of MVN Repository Configuration: $repoString. More Information at: https://server.mongocamp.dev/config/properties/plugins-mvn.html",
+          "Invalid Format of MVN Repository Configuration, it has to be user:password@https://host/path. More Information at: https://server.mongocamp.dev/config/properties/plugins-mvn.html",
           StatusCode.PreconditionFailed,
           ErrorCodes.mvnRepositoryConfigurationInvalid
         )
