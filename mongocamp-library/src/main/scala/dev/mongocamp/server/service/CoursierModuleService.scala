@@ -39,7 +39,6 @@ object CoursierModuleService extends LazyLogging {
   private lazy val defaultRepositories: List[Repository] = {
     List(
       Repositories.central,
-      Repositories.jcenter,
       Repositories.jitpack,
       Repositories.google,
       Repositories.sonatype("releases"),
@@ -50,6 +49,10 @@ object CoursierModuleService extends LazyLogging {
       Repositories.clojars
     )
   }
+
+  /** The own repositories first: a public package with the name of an own plugin must not win. */
+  private[service] def repositories(configured: List[Repository]): List[Repository] =
+    configured ++ List(LocalRepositories.ivy2Local) ++ defaultRepositories
 
   def loadMavenConfiguredDependencies(): List[File] = {
     val modules = ConfigurationRead.noPublishReader.getConfigValue[List[String]](DefaultConfigurations.ConfigKeyPluginsModules)
@@ -89,13 +92,11 @@ object CoursierModuleService extends LazyLogging {
 
   private def fetchMavenDependencies(dependencies: List[Dependency], resolutionParams: Option[ResolutionParams], useCustomMavenRepos: Boolean, attempt: Int = 1): List[File] = {
     try {
-      var fetchCommand = Fetch().withDependencies(dependencies).addRepositories(defaultRepositories: _*)
+      var fetchCommand = Fetch().withDependencies(dependencies).withRepositories(repositories(getConfiguredMavenRepositories(useCustomMavenRepos)))
 
       resolutionParams.foreach(
         params => fetchCommand = fetchCommand.withResolutionParams(params)
       )
-
-      fetchCommand = fetchCommand.addRepositories(getConfiguredMavenRepositories(useCustomMavenRepos): _*)
 
       val resolution = fetchCommand.run()
       resolution.toList.map(
@@ -136,8 +137,7 @@ object CoursierModuleService extends LazyLogging {
         try {
           val resolution = Fetch()
             .addDependencies(dependency)
-            .addRepositories(mvnRepository: _*)
-            .addRepositories(defaultRepositories: _*)
+            .withRepositories(repositories(mvnRepository))
             .withResolutionParams(resolutionParams)
             .run()
           resolution.nonEmpty

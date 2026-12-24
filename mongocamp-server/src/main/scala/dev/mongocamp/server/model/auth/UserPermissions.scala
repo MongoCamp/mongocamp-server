@@ -2,6 +2,7 @@ package dev.mongocamp.server.model.auth
 
 import dev.mongocamp.server.model.BucketInformation.BucketCollectionSuffix
 import dev.mongocamp.server.model.ModelConstants
+import dev.mongocamp.server.service.CollectionNameService
 
 /** The rights that a list of roles gives, without any further access to the database. */
 case class UserPermissions(isAdmin: Boolean, grants: List[Grant]) {
@@ -22,7 +23,9 @@ case class UserPermissions(isAdmin: Boolean, grants: List[Grant]) {
     isAdmin || collectionGrants.exists(
       collectionGrant => {
         val grantName         = collectionGrant.name
-        val isCollectionGrant = grantName.equalsIgnoreCase(collection) || grantName.equalsIgnoreCase(AuthorizedCollectionRequest.all)
+        val isCollectionGrant = grantName.equalsIgnoreCase(collection) ||
+          // who can write the roles or users is an admin, so these collections need a grant with their name
+          (grantName.equalsIgnoreCase(AuthorizedCollectionRequest.all) && !CollectionNameService.belongsToServer(collection))
         // a bucket meta grant for all buckets ("*.files") covers every bucket meta collection
         val isBucketMetaGrant =
           grantName.equalsIgnoreCase(s"${AuthorizedCollectionRequest.all}$BucketCollectionSuffix") && collection.endsWith(BucketCollectionSuffix)

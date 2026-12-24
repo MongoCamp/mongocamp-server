@@ -1,13 +1,12 @@
 package dev.mongocamp.server.interceptor
 
 import dev.mongocamp.server.auth.AuthHolder
+import dev.mongocamp.server.auth.ClientAddress
 import dev.mongocamp.server.auth.TokenCache
 import dev.mongocamp.server.event.http.HttpRequestCompletedEvent
 import dev.mongocamp.server.event.http.HttpRequestStartEvent
 import dev.mongocamp.server.event.EventSystem
 import dev.mongocamp.server.exception.MongoCampException
-import dev.mongocamp.server.interceptor.RequestFunctions.requestHeaderKeyRealIp
-import dev.mongocamp.server.interceptor.RequestFunctions.requestHeaderKeyRemoteAddress
 import org.joda.time.DateTime
 import sttp.model.HeaderNames
 import sttp.tapir.server.metrics.EndpointMetric
@@ -23,16 +22,7 @@ object RequestLogging {
           m.unit {
             val requestId    = RequestFunctions.getRequestIdOption(request).getOrElse(request.hashCode().toString)
             val requestStart = new DateTime()
-            val remoteAddress: Option[String] = request
-              .header(HeaderNames.XForwardedFor)
-              .flatMap(_.split(",").headOption)
-              .orElse(request.header(requestHeaderKeyRemoteAddress))
-              .orElse(request.header(requestHeaderKeyRealIp))
-              .orElse(
-                request.connectionInfo.remote.flatMap(
-                  a => Option(a.getAddress.getHostAddress)
-                )
-              )
+            val remoteAddress = ClientAddress.of(request)
 
             val user: String = request
               .header(HeaderNames.Authorization)
@@ -68,7 +58,7 @@ object RequestLogging {
                       request.method.method,
                       methodeName,
                       request.uri.toString(),
-                      remoteAddress.getOrElse("NOT_SET"),
+                      remoteAddress,
                       user,
                       new org.joda.time.Duration(requestStart, new DateTime()),
                       response.code.code,
@@ -99,7 +89,7 @@ object RequestLogging {
                       request.method.method,
                       methodeName,
                       request.uri.toString(),
-                      remoteAddress.getOrElse("NOT_SET"),
+                      remoteAddress,
                       user,
                       new org.joda.time.Duration(requestStart, new DateTime()),
                       statusCode,
@@ -124,7 +114,7 @@ object RequestLogging {
                         request.method.method,
                         methodeName,
                         request.uri.toString(),
-                        remoteAddress.getOrElse("NOT_SET"),
+                        remoteAddress,
                         user,
                         controllerName,
                         methodeName,

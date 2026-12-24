@@ -41,7 +41,7 @@ object ConfigurationService extends ConfigurationRead {
         val changedDocument        = Converter.toDocument(mongoCampConfiguration) + (ConfigurationRead.ChangedAtField -> new java.util.Date())
         val replaceResult          = ConfigDao().replaceOne(Map("key" -> key), changedDocument).result()
         ConfigurationRead.invalidate(key)
-        EventSystem.publish(ConfigUpdateEvent(key, newValue, dbOption.get.value, "updateConfig"))
+        EventSystem.publish(updateEvent(key, newValue, dbOption.get.value, "updateConfig"))
         replaceResult.wasAcknowledged()
       }
       else {
@@ -54,7 +54,7 @@ object ConfigurationService extends ConfigurationRead {
   }
 
   override protected def publishConfigUpdateEvent(key: String, newValue: Any, oldValue: Any, callingMethod: String): Unit = {
-    EventSystem.publish(ConfigUpdateEvent(key, newValue, oldValue, "checkAndUpdateWithEnv"))
+    EventSystem.publish(updateEvent(key, newValue, oldValue, "checkAndUpdateWithEnv"))
   }
 
   override protected def publishConfigRegisterEvent(
@@ -65,6 +65,20 @@ object ConfigurationService extends ConfigurationRead {
     comment: String,
     needsRestartForActivation: Boolean
   ): Unit = {
-    EventSystem.publish(ConfigRegisterEvent(persistent, configKey, configType, value, comment, needsRestartForActivation))
+    EventSystem.publish(registerEvent(persistent, configKey, configType, value, comment, needsRestartForActivation))
   }
+
+  // events are sent to every instance and to the plugins
+  private[server] def updateEvent(key: String, newValue: Any, oldValue: Any, callingMethod: String): ConfigUpdateEvent =
+    ConfigUpdateEvent(key, ConfigurationValueService.masked(key, newValue), ConfigurationValueService.masked(key, oldValue), callingMethod)
+
+  private[server] def registerEvent(
+    persistent: Boolean,
+    configKey: String,
+    configType: String,
+    value: Option[Any],
+    comment: String,
+    needsRestartForActivation: Boolean
+  ): ConfigRegisterEvent =
+    ConfigRegisterEvent(persistent, configKey, configType, value.map(ConfigurationValueService.masked(configKey, _)), comment, needsRestartForActivation)
 }

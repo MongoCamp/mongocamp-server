@@ -27,6 +27,12 @@ object MongoDatabase extends LazyLogging {
   lazy val CollectionNameRateLimits    = s"${collectionPrefix}rate_limits"
   lazy val CollectionNameJobs          = s"${collectionPrefix}jobs"
 
+  /** The users, roles, configurations and other collections that the server keeps for itself (name without the database). */
+  def isServerCollection(name: String): Boolean = {
+    val names = Set(CollectionNameConfiguration, CollectionNameUsers, CollectionNameRoles, CollectionNameTokenCache, CollectionNameRateLimits, CollectionNameJobs)
+    names.contains(name) || (collectionPrefix.nonEmpty && name.startsWith(collectionPrefix))
+  }
+
   private var _databaseProvider: DatabaseProvider = null
 
   def registerConnectionPoolListener(listener: ConnectionPoolListener): Unit = {
