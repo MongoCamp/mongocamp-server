@@ -1,11 +1,9 @@
 package dev.mongocamp.server.route
 
-import better.files.File
 import com.typesafe.scalalogging.LazyLogging
 import dev.mongocamp.server.config.DefaultConfigurations
 import dev.mongocamp.server.exception.ErrorDescription
 import dev.mongocamp.server.file.FileAdapterHolder
-import dev.mongocamp.server.library.BuildInfo
 import dev.mongocamp.server.model.auth.UserInformation
 import dev.mongocamp.server.model.JsonValue
 import dev.mongocamp.server.model.MongoCampConfiguration
@@ -16,6 +14,7 @@ import dev.mongocamp.server.route.JsonBody.jsonBody
 import dev.mongocamp.server.service.ConfigurationService
 import dev.mongocamp.server.service.ConfigurationValueService
 import dev.mongocamp.server.Server
+import dev.mongocamp.server.ServerExitCode
 import dev.mongocamp.server.service.ExistingResourceService
 import io.circe.generic.auto._
 import scala.collection.immutable.ListMap
@@ -135,10 +134,10 @@ object ConfigurationRoutes extends BaseRoute with RoutesPlugin with LazyLogging 
 
   val shutdownEndpoint = applicationApiBaseEndpoint
     .in("system")
-    .in(query[Boolean]("force").description("Shutdown Server and don`t send reboot event.").default(false))
+    .in(query[Boolean]("force").description("Shutdown Server without a restart.").default(false))
     .out(jsonBody[JsonValue[Boolean]])
     .summary("Shutdown MongoCamp")
-    .description("Shutdown the running MongoCamp Application. CLI Mode will automatically restart the Application.")
+    .description("Shutdown the running MongoCamp Application. The docker image starts the Application again, unless force is set.")
     .method(Method.DELETE)
     .name("shutdown")
     .serverLogic(
@@ -149,17 +148,9 @@ object ConfigurationRoutes extends BaseRoute with RoutesPlugin with LazyLogging 
     Future.successful {
       Right {
         Future {
-          if (!force) {
-            val temp              = File(File.temp.pathAsString + s"/mongocamp_${BuildInfo.version}")
-            val tmpFile           = File.newTemporaryFile(parent = Some(temp))
-            val pid               = ProcessHandle.current.pid
-            val shutdownTimestamp = System.currentTimeMillis() + 1.seconds.toMillis
-            tmpFile.write("{\"event\":\"shutdown\",\"timestamp\":\"" + shutdownTimestamp + "\",\"pid\":\"" + pid + "\"}")
-            tmpFile.appendLine()
-            logger.trace(s"Shutdown triggered. File written. $tmpFile.")
-            Thread.sleep(Math.max(0, shutdownTimestamp - System.currentTimeMillis()))
-          }
-          java.lang.System.exit(0)
+          // the answer has to reach the client first
+          Thread.sleep(1.seconds.toMillis)
+          java.lang.System.exit(ServerExitCode.forShutdown(force))
         }(scala.concurrent.ExecutionContext.global)
         JsonValue(true)
       }
