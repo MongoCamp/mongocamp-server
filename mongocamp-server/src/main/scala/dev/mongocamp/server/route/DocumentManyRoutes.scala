@@ -25,6 +25,7 @@ import dev.mongocamp.server.model.InsertResponse
 import dev.mongocamp.server.model.UpdateRequest
 import dev.mongocamp.server.model.UpdateResponse
 import dev.mongocamp.server.route.JsonBody.jsonBody
+import dev.mongocamp.server.service.FormerDocuments
 import org.bson.types.ObjectId
 import org.mongodb.scala.bson.Document
 import org.mongodb.scala.model.InsertManyOptions
@@ -141,15 +142,6 @@ object DocumentManyRoutes extends CollectionBaseRoute {
     if (luceneFilter.isDefined) LuceneQueryTools.toFilterMap(luceneFilter, collection) else bodyFilter
   }
 
-  /** The most documents in the event of an update or delete of many documents: they are in the memory as a whole and are sent to all instances. */
-  private[server] val MaxOldValues = 100
-
-  // the former documents for the event, and whether there are more of them
-  private def oldValuesForEvent(dao: MongoDAO[Document], filter: Map[String, Any]): (List[Document], Boolean) = {
-    val documents = dao.find(filter, Map(), Map(), MaxOldValues + 1).resultList(LongOperation.MaxWait)
-    (documents.take(MaxOldValues), documents.size > MaxOldValues)
-  }
-
   val updateManyEndpoint = writeCollectionEndpoint
     .in("documents")
     .in("many")
@@ -178,20 +170,23 @@ object DocumentManyRoutes extends CollectionBaseRoute {
       val documentMap = parameter.document
       val filter      = convertFields(effectiveFilter(authorizedCollectionRequest.collection, parameter.filter, luceneFilter))
       rejectEmptyFilter(filter, matchAll)
-      val (oldValues, truncated) = oldValuesForEvent(dao, filter)
-      val result                 = dao.updateMany(filter, documentFromScalaMap(convertToOperationMap(convertFields(documentMap)))).result(LongOperation.MaxWait)
-      val updateResponse = UpdateResponse(
-        result.wasAcknowledged(),
-        Option(result.getUpsertedId)
-          .map(
-            value => idToString(value)
-          )
-          .toList,
-        result.getModifiedCount,
-        result.getMatchedCount
+      val operations = documentFromScalaMap(convertToOperationMap(convertFields(documentMap)))
+      FormerDocuments.around(dao, filter) {
+        val result = dao.updateMany(filter, operations).result(LongOperation.MaxWait)
+        UpdateResponse(
+          result.wasAcknowledged(),
+          Option(result.getUpsertedId)
+            .map(
+              value => idToString(value)
+            )
+            .toList,
+          result.getModifiedCount,
+          result.getMatchedCount
+        )
+      }(
+        (response, oldValues, part) =>
+          EventSystem.publish(UpdateDocumentEvent(authorizedCollectionRequest.userInformation, response, oldValues, part.number, part.count, Some(part.requestId)))
       )
-      EventSystem.publish(UpdateDocumentEvent(authorizedCollectionRequest.userInformation, updateResponse, oldValues, truncated))
-      updateResponse
     })
   }
 
@@ -222,11 +217,13 @@ object DocumentManyRoutes extends CollectionBaseRoute {
       val dao          = MongoDatabase.databaseProvider.dao(authorizedCollectionRequest.collection)
       val deleteFilter = convertFields(effectiveFilter(authorizedCollectionRequest.collection, parameter, luceneFilter))
       rejectEmptyFilter(deleteFilter, matchAll)
-      val (oldValues, truncated) = oldValuesForEvent(dao, deleteFilter)
-      val result                 = dao.deleteMany(deleteFilter).result(LongOperation.MaxWait)
-      val deleteResponse         = DeleteResponse(result.wasAcknowledged(), result.getDeletedCount)
-      EventSystem.publish(DeleteDocumentEvent(authorizedCollectionRequest.userInformation, deleteResponse, oldValues, truncated))
-      deleteResponse
+      FormerDocuments.around(dao, deleteFilter) {
+        val result = dao.deleteMany(deleteFilter).result(LongOperation.MaxWait)
+        DeleteResponse(result.wasAcknowledged(), result.getDeletedCount)
+      }(
+        (response, oldValues, part) =>
+          EventSystem.publish(DeleteDocumentEvent(authorizedCollectionRequest.userInformation, response, oldValues, part.number, part.count, Some(part.requestId)))
+      )
     })
   }
 

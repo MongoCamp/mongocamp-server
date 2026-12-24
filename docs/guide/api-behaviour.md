@@ -36,7 +36,7 @@ These limits protect the memory of the server, a request above them answers `400
 - A Lucene filter has at most 1000 opening parentheses.
 - The server ends a connection on which nothing was sent for 10 minutes, also while a request is still running. A write that takes longer than that goes on in the database.
 
-The events of an update or delete of many documents carry the first 100 former documents in `oldValues`, `oldValuesTruncated` is `true` if there were more.
+The events of an update or delete of many documents carry all former documents in `oldValues`, spread over several events of at most 100 documents or about 4 MiB (`part` of `parts`). They are read before the write, more than one part waits in a file in the temporary directory (`java.io.tmpdir`): it needs room for the matching documents, otherwise the request fails and changes nothing. Documents that others change between the read and the write can be missing in `oldValues` or have a newer state.
 
 ## Empty filters
 `DELETE .../documents/many/delete` and `PATCH .../documents/many/update` refuse an empty filter (`{}`) with `400` (error code 4003), because it matches every document. Send the query parameter `matchAll=true` if

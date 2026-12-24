@@ -10,9 +10,9 @@ import dev.mongocamp.server.event.Event
 import dev.mongocamp.server.event.EventSystem
 import dev.mongocamp.server.model.auth.Login
 import dev.mongocamp.server.route.DocumentImportRoutes
-import dev.mongocamp.server.route.DocumentManyRoutes
 import dev.mongocamp.server.route.JsonBody
 import dev.mongocamp.server.service.DocumentImportService
+import dev.mongocamp.server.service.FormerDocuments
 import dev.mongocamp.server.test.client.api.AdminApi
 import dev.mongocamp.server.test.MongoCampBaseServerSuite
 import dev.mongocamp.server.test.TestServer
@@ -124,7 +124,7 @@ class RequestLimitSuite extends MongoCampBaseServerSuite {
     assertEquals(sizes(Seq.fill(10)(big)), Seq(4, 4, 2))
   }
 
-  test("the events of update and delete many have a limited number of old values".tag(ServerInProcess)) {
+  test("the events of update and delete many have all old values, in parts".tag(ServerInProcess)) {
     val events = new LinkedBlockingQueue[Event]()
     val actor  = EventSystem.startActor(Props(new RequestLimitSuite.QueueActor(events)), "requestLimitSuite")
     EventSystem.subscribe(actor, classOf[UpdateDocumentEvent])
@@ -132,7 +132,7 @@ class RequestLimitSuite extends MongoCampBaseServerSuite {
     val dao = MongoDatabase.databaseProvider.dao("requestLimitEvents")
     dao
       .insertMany(
-        (1 to 150).toList.map(
+        (1 to 250).toList.map(
           i => Document("i" -> i)
         )
       )
@@ -140,16 +140,54 @@ class RequestLimitSuite extends MongoCampBaseServerSuite {
 
     assertEquals(send(Method.PATCH, "requestLimitEvents/documents/many/update?filter=i:5", """{"document": {"x": 1}, "filter": {}}""").code.code, 200)
     events.poll(10, TimeUnit.SECONDS) match {
-      case e: UpdateDocumentEvent => assertEquals((e.oldValues.size, e.oldValuesTruncated), (1, false))
+      case e: UpdateDocumentEvent => assertEquals((e.oldValues.size, e.part, e.parts), (1, 1, 1))
       case other                  => fail(s"unexpected $other")
     }
+    dao.updateMany(Map(), Document("$set" -> Document("d" -> BigDecimal("10.25"), "at" -> new java.util.Date(5), "in" -> Document("list" -> List("a", "b"))))).result()
+    assertEquals(send(Method.PATCH, "requestLimitEvents/documents/many/update?matchAll=true", """{"document": {"y": 1}, "filter": {}}""").code.code, 200)
+    val updates = List.fill(3)(events.poll(10, TimeUnit.SECONDS)).collect { case e: UpdateDocumentEvent => e }
+    assertEquals(updates.map(e => (e.part, e.parts, e.oldValues.size, e.updateResponse.modifiedCount)), List((1, 3, 100, 250L), (2, 3, 100, 250L), (3, 3, 50, 250L)))
+    assertEquals(updates.flatMap(_.requestId).distinct.size, 1)
+    // the types are the same after the way through the file
+    val former = updates.last.oldValues.last
+    assert(!former.contains("y"))
+    assertEquals(former("d").toString, "10.25")
+    assertEquals(former("at").asInstanceOf[java.util.Date].getTime, 5L)
+    assertEquals(former("in").toString, updates.head.oldValues.head("in").toString)
+
+    assertEquals(send(Method.DELETE, "requestLimitEvents/documents/many/delete?matchAll=true", "{}").code.code, 200)
+    val parts = List.fill(3)(events.poll(10, TimeUnit.SECONDS)).collect { case e: DeleteDocumentEvent => e }
+    assertEquals(parts.map(e => (e.part, e.parts, e.oldValues.size, e.deleteResponse.deletedCount)), List((1, 3, 100, 250L), (2, 3, 100, 250L), (3, 3, 50, 250L)))
+    assertEquals(parts.flatMap(_.oldValues).map(_("i").toString.toInt).sorted, (1 to 250).toList)
+    assertEquals(dao.count().result(), 0L)
+    // nothing matches: still one event
     assertEquals(send(Method.DELETE, "requestLimitEvents/documents/many/delete?matchAll=true", "{}").code.code, 200)
     events.poll(10, TimeUnit.SECONDS) match {
-      case e: DeleteDocumentEvent =>
-        assertEquals((e.oldValues.size, e.oldValuesTruncated, e.deleteResponse.deletedCount), (DocumentManyRoutes.MaxOldValues, true, 150L))
-      case other => fail(s"unexpected $other")
+      case e: DeleteDocumentEvent => assertEquals((e.oldValues.size, e.part, e.parts), (0, 1, 1))
+      case other                  => fail(s"unexpected $other")
     }
-    assertEquals(dao.count().result(), 0L)
+    // a part is limited by its size too
+    dao.insertMany((1 to 5).toList.map(i => Document("i" -> i, "text" -> "x" * (3 * 1024 * 1024)))).result()
+    assertEquals(send(Method.DELETE, "requestLimitEvents/documents/many/delete?matchAll=true", "{}").code.code, 200)
+    val sizes = List.fill(5)(events.poll(10, TimeUnit.SECONDS)).collect { case e: DeleteDocumentEvent => (e.part, e.parts, e.oldValues.size) }
+    assertEquals(sizes, (1 to 5).toList.map(i => (i, 5, 1)))
+  }
+
+  test("former documents: nothing is published without the write, a problem of an event is not an error of the write".tag(ServerInProcess)) {
+    val dao = MongoDatabase.databaseProvider.dao("requestLimitFormer")
+    dao.insertMany((1 to 250).toList.map(i => Document("i" -> i))).result()
+    var published = 0
+    intercept[IllegalStateException](FormerDocuments.around(dao, Map())(throw new IllegalStateException("write"))((_, _, _) => published += 1))
+    assertEquals(published, 0)
+    val result = FormerDocuments.around(dao, Map())("written") {
+      (_, _, _) =>
+        published += 1
+        throw new IllegalStateException("publish")
+    }
+    assertEquals((result, published), ("written", 1))
+    val files = new java.io.File(System.getProperty("java.io.tmpdir")).list().filter(_.startsWith("former-documents"))
+    assertEquals(files.toList, List())
+    dao.drop().result()
   }
 
   test("a request with an api key looks for the user with an index and not once per route".tag(ServerInProcess)) {

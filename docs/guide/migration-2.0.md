@@ -71,7 +71,7 @@ See [Lucene filters](/guide/api-behaviour#lucene-filters).
 | Change | What to do |
 |---|---|
 | `rowsPerPage` is at most 5000, a greater one answers `400` | Read page by page, use the [export](/guide/api-behaviour#export), or change `PAGING_MAX_ROWS` |
-| `UpdateDocumentEvent` and `DeleteDocumentEvent` of update and delete many carry at most 100 `oldValues` | Plugins check `oldValuesTruncated`. Update all instances of a cluster together, instances of 1.x cannot read these events. |
+| `updateMany` and `deleteMany` publish several `UpdateDocumentEvent` or `DeleteDocumentEvent` if they change more than 100 documents or about 4 MiB | Plugins read `oldValues` of all `parts` and count `updateResponse` or `deleteResponse` only for `part` 1. Update all instances of a cluster together, instances of 1.x cannot read these events. |
 
 ## Operation
 
