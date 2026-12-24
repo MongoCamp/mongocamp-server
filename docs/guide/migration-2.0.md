@@ -69,7 +69,7 @@ See [Lucene filters](/guide/api-behaviour#lucene-filters).
 | SVG files are a download | |
 | A `filter`, `sort` or `projection` for files that is no JSON is a `400`, 1.x ignored it and answered all files | |
 
-## Operation
+## Configuration and plugins
 
 | Change | What to do |
 |---|---|
