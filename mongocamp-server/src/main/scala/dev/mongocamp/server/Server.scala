@@ -92,14 +92,10 @@ object Server extends LazyLogging with RouteConcatenation with RestServer {
   }
 
   private def routes: Route = {
-    val internalEndPoints = serverEndpoints ++ ApiDocsRoutes.addDocsRoutes(serverEndpoints)
-    val allEndpoints = internalEndPoints.map(
-      ep => {
-        val route = HttpServer.httpServerInterpreter.toRoute(ep)
-        if (ep.endpoint.info.name.contains(DocumentImportRoutes.EndpointName)) importRoute(route) else route
-      }
-    )
-    concat(allEndpoints: _*)
+    val endpoints         = serverEndpoints
+    val (imports, others) = (endpoints ++ ApiDocsRoutes.addDocsRoutes(endpoints)).partition(_.endpoint.info.name.contains(DocumentImportRoutes.EndpointName))
+    // one route for all endpoints: every route runs all interceptors for a request, also if none of its endpoints has the path of the request
+    HttpServer.httpServerInterpreter.toRoute(others) ~ importRoute(HttpServer.httpServerInterpreter.toRoute(imports))
   }
 
   // an import is a stream that is read for as long as the client sends it: the size limit of the HTTP server (8 MB) and its request timeout (20 seconds) would

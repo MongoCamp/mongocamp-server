@@ -5,17 +5,20 @@ import dev.mongocamp.server.exception.ErrorDescription
 import dev.mongocamp.server.exception.MongoCampException
 import dev.mongocamp.server.model.auth.AuthorizedCollectionRequest
 import dev.mongocamp.server.model.ImportResponse
+import dev.mongocamp.server.route.JsonBody.jsonBody
 import dev.mongocamp.server.service.DocumentImportService
 import dev.mongocamp.server.ActorHandler
 import io.circe.generic.auto._
 import java.nio.charset.StandardCharsets
 import org.apache.pekko.actor.ActorSystem
 import org.apache.pekko.http.scaladsl.model.EntityStreamSizeException
+import org.apache.pekko.stream.scaladsl.Flow
 import org.apache.pekko.stream.scaladsl.Framing
 import org.apache.pekko.stream.scaladsl.Sink
 import org.apache.pekko.stream.scaladsl.Source
-import org.apache.pekko.stream.Materializer
+import org.apache.pekko.stream.SystemMaterializer
 import org.apache.pekko.util.ByteString
+import org.apache.pekko.NotUsed
 import scala.concurrent.blocking
 import scala.concurrent.ExecutionContext
 import scala.concurrent.Future
@@ -24,7 +27,6 @@ import sttp.capabilities.WebSockets
 import sttp.model.Method
 import sttp.model.StatusCode
 import sttp.tapir._
-import sttp.tapir.json.circe.jsonBody
 import sttp.tapir.server.ServerEndpoint
 
 /** The import of documents from a stream of lines (NDJSON). The body of the request is read as a stream, the memory of the server does not depend on its size.
@@ -53,13 +55,19 @@ object DocumentImportRoutes extends CollectionBaseRoute {
       collectionRequest => body => importDocuments(collectionRequest, body)
     )
 
+  /** The numbered lines in batches that are limited by the number of lines and by their size. */
+  private[server] val batches: Flow[(Long, String), Seq[(Long, String)], NotUsed] =
+    Flow[(Long, String)].groupedWeighted(DocumentImportService.BatchWeight)(
+      entry => DocumentImportService.lineWeight(entry._2)
+    )
+
   def importDocuments(
     authorizedCollectionRequest: AuthorizedCollectionRequest,
     body: Source[ByteString, Any]
   ): Future[Either[(StatusCode, ErrorDescription, ErrorDescription), ImportResponse]] = {
     implicit val system: ActorSystem  = ActorHandler.requestActorSystem
     implicit val ec: ExecutionContext = ActorHandler.requestExecutionContext
-    val materializer                  = Materializer(system)
+    val materializer                  = SystemMaterializer(system).materializer
     val dao                           = MongoDatabase.databaseProvider.dao(authorizedCollectionRequest.collection)
     val user                          = authorizedCollectionRequest.userInformation
     body
@@ -70,17 +78,16 @@ object DocumentImportRoutes extends CollectionBaseRoute {
         entry => (entry._2 + 1, entry._1.stripSuffix("\r"))
       )
       .filter(_._2.trim.nonEmpty)
-      .map(
-        entry => (entry._1, DocumentImportService.parseLine(entry._1, entry._2))
-      )
-      .grouped(DocumentImportService.BatchSize)
+      .via(batches)
       // the database is asked in blocking calls, one batch at a time: the body is only read as fast as the batches are stored
-      .via(
-        org.apache.pekko.stream.scaladsl
-          .Flow[Seq[(Long, Either[dev.mongocamp.server.model.InsertError, org.mongodb.scala.bson.collection.immutable.Document])]]
-          .foldAsync(DocumentImportService.State())(
-            (state, batch) => Future(blocking(DocumentImportService.importBatch(dao, user, batch, state)))
-          )
+      .foldAsync(DocumentImportService.State())(
+        (state, lines) =>
+          Future(blocking {
+            val batch = lines.map(
+              entry => (entry._1, DocumentImportService.parseLine(entry._1, entry._2))
+            )
+            DocumentImportService.importBatch(dao, user, batch, state)
+          })
       )
       .runWith(Sink.headOption)(materializer)
       .map(

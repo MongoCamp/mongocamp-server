@@ -14,6 +14,7 @@ import dev.mongocamp.server.exception.MongoCampException
 import dev.mongocamp.server.model.auth._
 import dev.mongocamp.server.model.JsonValue
 import dev.mongocamp.server.plugin.RoutesPlugin
+import dev.mongocamp.server.route.JsonBody.jsonBody
 import dev.mongocamp.server.route.parameter.paging.Paging
 import dev.mongocamp.server.route.parameter.paging.PagingFunctions
 import dev.mongocamp.server.service.ExistingResourceService
@@ -24,7 +25,6 @@ import sttp.capabilities.pekko.PekkoStreams
 import sttp.capabilities.WebSockets
 import sttp.model.Method
 import sttp.model.StatusCode
-import sttp.tapir.json.circe.jsonBody
 import sttp.tapir.path
 import sttp.tapir.query
 import sttp.tapir.server.ServerEndpoint

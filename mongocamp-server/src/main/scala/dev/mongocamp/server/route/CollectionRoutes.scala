@@ -39,6 +39,7 @@ import dev.mongocamp.server.model.RenameRequest
 import dev.mongocamp.server.model.RenameResponse
 import dev.mongocamp.server.model.SchemaAnalysis
 import dev.mongocamp.server.plugin.RoutesPlugin
+import dev.mongocamp.server.route.JsonBody.jsonBody
 import dev.mongocamp.server.route.parameter.paging.Paging
 import dev.mongocamp.server.route.parameter.paging.PagingFunctions
 import dev.mongocamp.server.route.parameter.ExtendedJsonFunctions
@@ -58,7 +59,6 @@ import sttp.capabilities.pekko.PekkoStreams
 import sttp.model.Method
 import sttp.model.StatusCode
 import sttp.tapir._
-import sttp.tapir.json.circe.jsonBody
 import sttp.tapir.server.ServerEndpoint
 
 object CollectionRoutes extends CollectionBaseRoute with RoutesPlugin {
@@ -237,6 +237,12 @@ object CollectionRoutes extends CollectionBaseRoute with RoutesPlugin {
         s"Number of documents that are analysed, $DefaultSampleSize by default, 0 for all documents. A greater sample is more exact and slower on big collections."
       )
 
+  // the pipeline of the analysis doubles with every level
+  private val MaxDepth = 8
+
+  private val depthParameter: EndpointInput.Query[Int] =
+    query[Int]("depth").default(3).validate(Validator.max(MaxDepth)).description(s"How deep should the objects extracted, $MaxDepth at most")
+
   /** The sample for the database, none for all documents. */
   private def sampleOf(size: Int): Option[Int] = {
     if (size < 0) throw MongoCampException.badRequestException("sampleSize has to be 0 (every document) or greater")
@@ -270,7 +276,7 @@ object CollectionRoutes extends CollectionBaseRoute with RoutesPlugin {
   val getSchemaEndpoint = readCollectionEndpoint
     .in("schema")
     .in(sampleSize)
-    .in(query[Int]("depth").default(3).description("How deep should the objects extracted"))
+    .in(depthParameter)
     .out(jsonBody[JsonSchema])
     .summary("Collection Fields")
     .description("List the Fields in a given collection")
@@ -297,7 +303,7 @@ object CollectionRoutes extends CollectionBaseRoute with RoutesPlugin {
     .in("fields")
     .in("detail")
     .in(sampleSize)
-    .in(query[Int]("depth").default(3).description("How deep should the objects extracted"))
+    .in(depthParameter)
     .out(jsonBody[List[FieldInfo]])
     .summary("Fields of a Collection with types")
     .description(
@@ -324,7 +330,7 @@ object CollectionRoutes extends CollectionBaseRoute with RoutesPlugin {
     .in("schema")
     .in("analysis")
     .in(sampleSize)
-    .in(query[Int]("depth").default(3).description("How deep should the objects extracted"))
+    .in(depthParameter)
     .out(jsonBody[SchemaAnalysis])
     .summary("Collection Fields")
     .description("List the Fields in a given collection")
@@ -555,7 +561,14 @@ object CollectionRoutes extends CollectionBaseRoute with RoutesPlugin {
           throw GrantDenied.exception("user not authorized for collection")
         }
       }
-      val result = CollectionCopyService.copy(source, target, LuceneQueryTools.toFilterMap(filter, authorizedCollectionRequest.collection), request.withIndexes.getOrElse(true), targetExists, prefix)
+      val result = CollectionCopyService.copy(
+        source,
+        target,
+        LuceneQueryTools.toFilterMap(filter, authorizedCollectionRequest.collection),
+        request.withIndexes.getOrElse(true),
+        targetExists,
+        prefix
+      )
       EventSystem.publish(CopyCollectionEvent(user, source.full, target.full))
       CopyResponse(target.full, result.count, result.indexes)
     })
@@ -611,7 +624,9 @@ object CollectionRoutes extends CollectionBaseRoute with RoutesPlugin {
     )
     .in(PagingFunctions.pagingParameter)
     .in(
-      LuceneQueryTools.filterInput("Filter Query like on the list of documents, applied as the first stage of the pipeline. Not possible for a pipeline that starts with $geoNear, $search or $vectorSearch.")
+      LuceneQueryTools.filterInput(
+        "Filter Query like on the list of documents, applied as the first stage of the pipeline. Not possible for a pipeline that starts with $geoNear, $search or $vectorSearch."
+      )
     )
     .in(ExtendedJsonFunctions.extendedJsonParameter)
     .out(jsonBody[List[Map[String, Any]]])

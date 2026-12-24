@@ -64,6 +64,14 @@ See [Lucene filters](/guide/api-behaviour#lucene-filters).
 | The parameter `sample size` is `sampleSize` on `/fields` | Rename it, the old name is ignored |
 | An `ObjectId` is a `string` with a `pattern`, 1.x answered the type `objectId`, which JSON schema does not know | |
 | 1000 documents are analysed by default, 1.x read the whole collection | Send `sampleSize=0` for all documents |
+| `depth` is at most 8, a greater one answers `400` | |
+
+## Paging and events
+
+| Change | What to do |
+|---|---|
+| `rowsPerPage` is at most 5000, a greater one answers `400` | Read page by page, use the [export](/guide/api-behaviour#export), or change `PAGING_MAX_ROWS` |
+| `UpdateDocumentEvent` and `DeleteDocumentEvent` of update and delete many carry at most 100 `oldValues` | Plugins check `oldValuesTruncated`. Update all instances of a cluster together, instances of 1.x cannot read these events. |
 
 ## Jobs
 
