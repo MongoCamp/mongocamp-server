@@ -32,3 +32,17 @@ buildInfoOptions += BuildInfoOption.BuildTime
 Test / testOptions += Tests.Cleanup(
   (loader: java.lang.ClassLoader) => CleanUpPlugin.cleanup(loader, name.value)
 )
+
+lazy val stageJars = taskKey[File]("Collects the jars of the server for the docker image, numbered in the order of the class path")
+
+stageJars := Def.uncached {
+  val converter = fileConverter.value
+  val target    = baseDirectory.value / "target" / "docker" / "jars"
+  IO.delete(target)
+  val jars = (Runtime / fullClasspathAsJars).value.map(entry => converter.toPath(entry.data).toFile)
+  jars.zipWithIndex.foreach { case (jar, index) =>
+    IO.copyFile(jar, target / f"$index%03d-${jar.getName}")
+  }
+  streams.value.log.info(s"${jars.size} jars in $target")
+  target
+}

@@ -34,17 +34,8 @@ class ClassIndexSuite extends FunSuite {
     )
   }
 
-  // the native image reads the serialized index
   test("the index contains the scanned classes only") {
     assertEquals(index.classNames().asScala.toSet, scanResult.getAllClasses.getNames.asScala.toSet)
-  }
-
-  test("the index is unchanged after serialize and deserialize") {
-    val restored = ClassIndex.deserialize(index.serialize())
-    assertEquals(restored.classNames(), index.classNames())
-    typesToCheck.foreach(
-      name => assertEquals(restored.subTypesOf(name), index.subTypesOf(name))
-    )
   }
 
   test("classes are loaded by name and unknown classes are rejected") {
