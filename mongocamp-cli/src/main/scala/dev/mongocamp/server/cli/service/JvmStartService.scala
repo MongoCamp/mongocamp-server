@@ -8,9 +8,10 @@ object JvmStartService extends LazyLogging {
 
   def startServer(): scala.sys.process.Process = {
     val jars       = CoursierModuleService.loadServerWithAllDependencies()
-    val runCommand = s"${JvmService.javaHome}/bin/java -cp ${jars.mkString(":")} ${BuildInfo.mainClass}"
-    logger.error(s"Command to execute: $runCommand")
-    ProcessExecutorService.stoutProcessBuilder(runCommand)
+    val arguments = s"-cp ${jars.mkString(":")} ${BuildInfo.mainClass}"
+    // without the options, they can hold secrets
+    logger.error(s"Command to execute: ${JvmService.javaHome}/bin/java $arguments")
+    ProcessExecutorService.stoutProcessBuilder(s"${JvmService.javaHome}/bin/java ${ProcessExecutorService.serverOptions} $arguments")
   }
 
   def startServerWithAgent(path: String): Int = {

@@ -83,8 +83,8 @@ object JobPlugin extends ServerPlugin with LazyLogging {
     var priority: Int                = Int.MaxValue
     var triggerCron: String          = ""
     if (schedulerTriggerList.nonEmpty) {
-      nextFireTime = Option(schedulerTriggerList.map(_.getNextFireTime).min)
-      lastFireTime = Option(schedulerTriggerList.map(_.getPreviousFireTime).max)
+      nextFireTime = schedulerTriggerList.flatMap(trigger => Option(trigger.getNextFireTime)).minOption
+      lastFireTime = schedulerTriggerList.flatMap(trigger => Option(trigger.getPreviousFireTime)).maxOption
       priority = schedulerTriggerList.map(_.getPriority).min
       // the description is the expression as it was sent, triggers written before 2.0 have none
       triggerCron = schedulerTriggerList

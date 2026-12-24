@@ -95,7 +95,10 @@ object MongoDbMetricsPlugin extends ServerPlugin with LazyLogging {
         registerFunctionsList.foreach(
           f => f()
         )
-        MongoDatabase.createNewDatabaseProvider()
+        // only a new client has the listeners
+        if (registerFunctionsList.nonEmpty) {
+          MongoDatabase.createNewDatabaseProvider()
+        }
       }
     )
   }

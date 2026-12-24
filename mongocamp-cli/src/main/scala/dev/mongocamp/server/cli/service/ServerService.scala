@@ -82,10 +82,10 @@ object ServerService {
           )
         if (pluginUrls.nonEmpty) {
           Main.commandLine.execute(List("buildNative"): _*)
-          processOption = Some(ProcessExecutorService.stoutProcessBuilder("./server-with-plugins"))
+          processOption = Some(ProcessExecutorService.stoutProcessBuilder(s"./server-with-plugins ${ProcessExecutorService.serverOptions}"))
         }
         else {
-          processOption = Some(ProcessExecutorService.stoutProcessBuilder("./server-raw"))
+          processOption = Some(ProcessExecutorService.stoutProcessBuilder(s"./server-raw ${ProcessExecutorService.serverOptions}"))
         }
 
       case s: String if s.equalsIgnoreCase("default") =>
@@ -99,7 +99,7 @@ object ServerService {
           processOption = Some(JvmStartService.startServer())
         }
         else {
-          processOption = Some(ProcessExecutorService.stoutProcessBuilder("./server-raw"))
+          processOption = Some(ProcessExecutorService.stoutProcessBuilder(s"./server-raw ${ProcessExecutorService.serverOptions}"))
         }
 
       case _ =>

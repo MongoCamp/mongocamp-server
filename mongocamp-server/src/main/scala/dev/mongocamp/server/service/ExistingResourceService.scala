@@ -1,5 +1,6 @@
 package dev.mongocamp.server.service
 
+import dev.mongocamp.driver.mongodb._
 import dev.mongocamp.server.database.MongoDatabase
 import dev.mongocamp.server.exception.MongoCampException
 import dev.mongocamp.server.model.BucketInformation.BucketCollectionSuffix
@@ -18,7 +19,12 @@ object ExistingResourceService {
   private def collectionExists(collection: String): Boolean = {
     val provider = MongoDatabase.databaseProvider
     val name     = CollectionNameService.parse(collection)
-    provider.collectionNames(name.database.getOrElse(provider.DefaultDatabaseName)).contains(name.name)
+    provider
+      .database(name.database.getOrElse(provider.DefaultDatabaseName))
+      .listCollections()
+      .filter(Map("name" -> name.name))
+      .resultOption()
+      .isDefined
   }
 
   def requireCollection(collection: String): Unit =

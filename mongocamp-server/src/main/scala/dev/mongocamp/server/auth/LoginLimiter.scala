@@ -129,8 +129,9 @@ object LoginLimiter extends LazyLogging {
     case Some(LoginLimit(count, windowMillis)) =>
       // hashed: a client chooses the length of the name; the same key as in nuxt-mongocamp-server
       val key     = s"login:${SecretHash.sha256(userId.toLowerCase).take(24)}:$address"
-      val counter = this.counter
-      if (counter.count(key, windowMillis) >= count) {
+      val counter  = this.counter
+      val failures = counter.count(key, windowMillis)
+      if (failures >= count) {
         throw MongoCampException(
           "too many failed logins, try again later",
           StatusCode.TooManyRequests,
@@ -140,7 +141,7 @@ object LoginLimiter extends LazyLogging {
       }
       try {
         val user = AuthHolder.handler.findUser(userId, password)
-        counter.reset(key)
+        if (failures > 0) counter.reset(key)
         user
       }
       catch {

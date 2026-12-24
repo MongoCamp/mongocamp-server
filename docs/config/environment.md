@@ -2,6 +2,11 @@
 
 The configuration settings for the applications are loaded from docker container by environment variables and in normal cases you have to override this.
 
+## Server process
+| Configuration | Description | Default | Type |
+|---|---|:---:|:---:|
+| SERVER_OPTS | Options for the JVM or the native server, separated by spaces, for example `-Xmx2g`. Only as environment variable of the container. | | String |
+
 ## MongoDb Connection
 | Configuration       |  Default  |      Type      |
 |---------------------|:---------:|:--------------:|

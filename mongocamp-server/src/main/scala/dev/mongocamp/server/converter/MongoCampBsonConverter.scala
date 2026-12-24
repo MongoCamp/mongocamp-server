@@ -57,7 +57,9 @@ object MongoCampBsonConverter {
 
     val document = mutable.Map[String, Any]()
 
-    convertFields(conversionMap).foreach(
+    // the operators first, the plain fields are added to them
+    val (operators, fields) = convertFields(conversionMap).toList.partition(_._1.startsWith("$"))
+    (operators ++ fields).foreach(
       element => {
         if (element._1.startsWith("$")) {
           document.put(element._1, element._2)
@@ -88,8 +90,8 @@ object MongoCampBsonConverter {
       case value: mutable.Map[String, Any] =>
         value
       case map: Map[String, Any] =>
-        val mutableMap = mutable.Map[String, Any]()
-        mutableMap ++ map
+        val mutableMap = mutable.Map.from(map)
+        document.put("$" + operationType, mutableMap)
         mutableMap
     }
     map.put(element._1, element._2)

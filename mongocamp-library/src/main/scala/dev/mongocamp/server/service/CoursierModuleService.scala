@@ -69,12 +69,14 @@ object CoursierModuleService extends LazyLogging {
     fetchMavenDependencies(dependencies, Some(resolutionParams), true)
   }
 
+  private val MaxAttempts = 3
+
   def loadServerWithAllDependencies(): List[File] = {
     val dependency = Dependency(Module(Organization(BuildInfo.organization), serverModuleName), BuildInfo.version)
     CoursierModuleService.fetchMavenDependencies(List(dependency), None, useCustomMavenRepos = false)
   }
 
-  private def fetchMavenDependencies(dependencies: List[Dependency], resolutionParams: Option[ResolutionParams], useCustomMavenRepos: Boolean): List[File] = {
+  private def fetchMavenDependencies(dependencies: List[Dependency], resolutionParams: Option[ResolutionParams], useCustomMavenRepos: Boolean, attempt: Int = 1): List[File] = {
     try {
       var fetchCommand = Fetch().withDependencies(dependencies).addRepositories(defaultRepositories: _*)
 
@@ -90,8 +92,13 @@ object CoursierModuleService extends LazyLogging {
       )
     }
     catch {
-      case _: Exception =>
-        fetchMavenDependencies(checkMavenDependencies(dependencies, useCustomMavenRepos), resolutionParams, useCustomMavenRepos)
+      case e: Exception if attempt < MaxAttempts =>
+        logger.warn(s"could not load the maven dependencies (attempt $attempt of $MaxAttempts): ${e.getMessage}")
+        Thread.sleep(attempt * 1000L)
+        // the plugins that can be loaded, without the others. The server itself is never left out
+        val isLastForPlugins = useCustomMavenRepos && attempt + 1 == MaxAttempts
+        val nextDependencies = if (isLastForPlugins) checkMavenDependencies(dependencies, useCustomMavenRepos) else dependencies
+        fetchMavenDependencies(nextDependencies, resolutionParams, useCustomMavenRepos, attempt + 1)
     }
   }
 
