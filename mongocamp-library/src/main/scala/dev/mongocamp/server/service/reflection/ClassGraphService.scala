@@ -16,14 +16,14 @@ class ClassGraphService extends LazyLogging {
     finally scanResult.close()
   }
 
-  private def getClassIndex(): ClassIndex = {
+  private def getClassIndex(): ClassIndex = synchronized {
     if (classIndex == null) {
       scanClassPath()
     }
     classIndex
   }
 
-  def scanClassPath(): Unit = {
+  def scanClassPath(): Unit = synchronized {
     classIndex = scan()
   }
 
@@ -77,15 +77,19 @@ class ClassGraphService extends LazyLogging {
     registerClassLoaders(clazz.getClassLoader)
   }
 
-  def registerClassLoaders(classLoader: ClassLoader): Unit = {
-    if (!registeredClassLoaders.contains(classLoader)) {
-      registeredClassLoaders = registeredClassLoaders :+ classLoader
-    }
-    if (classLoader.getParent != null) {
-      registerClassLoaders(classLoader.getParent)
-      scanClassPath()
+  /** Registers the class loader and its parents. A scan takes about a second: it is only done again, with the next lookup, if there is a class loader that is not
+    * part of the index yet. The system class loader and its parents are part of every scan.
+    */
+  def registerClassLoaders(classLoader: ClassLoader): Unit = synchronized {
+    val known           = withParents(ClassLoader.getSystemClassLoader) ++ registeredClassLoaders
+    val newClassLoaders = withParents(classLoader).filterNot(known.contains)
+    if (newClassLoaders.nonEmpty) {
+      registeredClassLoaders = registeredClassLoaders ++ newClassLoaders
+      classIndex = null
     }
   }
+
+  private def withParents(classLoader: ClassLoader): List[ClassLoader] = List.unfold(Option(classLoader))(_.map(c => (c, Option(c.getParent))))
 
   def getClassListByInterfaceName(className: String): List[Class[_]] = {
     getClassIndex().subTypesOf(className).asScala.toList.map(loadClass)
