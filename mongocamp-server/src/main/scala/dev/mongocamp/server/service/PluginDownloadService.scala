@@ -13,13 +13,16 @@ class PluginDownloadService extends LazyLogging {
     if (pluginDirectory.notExists) {
       pluginDirectory.toJava.mkdirs()
     }
-    if (pluginDirectory.isWritable) {
-      val managedPluginDirectory = pluginDirectory.createChild("managed", asDirectory = true, createParents = true)
+    val managedPluginDirectory = pluginDirectory / "managed"
+    if (managedPluginDirectory.notExists && pluginDirectory.isWritable) {
+      managedPluginDirectory.createDirectory()
+    }
+    if (managedPluginDirectory.isWritable) {
       val pluginsToDownload      = ConfigurationRead.noPublishReader.getConfigValue[List[String]](DefaultConfigurations.ConfigKeyPluginsUrls)
       replacePlugins(managedPluginDirectory, pluginsToDownload, HttpClientService.downloadToFile)
     }
     else {
-      logger.error(s"could not manage plugins from server side. ${pluginDirectory.toString()} is not writeable.")
+      logger.error(s"could not manage plugins from server side. $managedPluginDirectory is not writeable.")
     }
   }
 
@@ -46,7 +49,14 @@ class PluginDownloadService extends LazyLogging {
       .filter(
         file => file.exists && !urls.map(prefixOf).exists(file.name.startsWith)
       )
-      .foreach(_.delete())
+      .foreach(
+        file =>
+          // a folder of another user, for example of an older image that ran as root, must not stop the server
+          try file.delete()
+          catch {
+            case NonFatal(e) => logger.error(s"could not delete the plugin $file, the folder needs to be writable: $e")
+          }
+      )
   }
 
   private def prefixOf(url: String): String = SecretHash.sha256(url).take(12) + "_"

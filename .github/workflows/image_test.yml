@@ -45,6 +45,19 @@ jobs:
         env:
           MONGOCAMP_TEST_SERVER_URL: http://localhost:8080
         run: sbt mongocamp-server/testFull
+      - name: AOT cache, restart and stop of the image
+        run: |
+          docker run --rm --entrypoint bash mongocamp-server:test -c 'IFS=:; java -Xmx512m -XX:+UseG1GC -XX:+UseCompactObjectHeaders -XX:AOTMode=on -XX:AOTCache=/opt/mongocamp/server.aot -cp "$(printf "%s\n" /opt/mongocamp/jars/*.jar | paste -sd:)" -version'
+          docker run -d --name image-restart --network host -e SERVER_PORT=8081 -e CONNECTION_HOST=localhost -e CONNECTION_PORT=4711 -e CONNECTION_DATABASE=restart mongocamp-server:test
+          up() { timeout 60 bash -c 'until curl -fs http://localhost:8081/version; do sleep 1; done'; }
+          up
+          PASSWORD="$(docker logs image-restart 2>&1 | sed -n 's/^\* Password: //p')"
+          TOKEN="$(curl -fs -H 'Content-Type: application/json' -d "{\"userId\":\"admin\",\"password\":\"$PASSWORD\"}" http://localhost:8081/auth/login | jq -r .authToken)"
+          curl -fs -X DELETE -H "Authorization: Bearer $TOKEN" http://localhost:8081/system
+          sleep 3; up
+          docker logs image-restart 2>&1 | grep -F '[start.sh] restart'
+          docker stop -t 30 image-restart
+          test "$(docker inspect image-restart --format '{{.State.ExitCode}}')" = 143
       - name: Log of the server of the image
         if: always()
         run: docker logs mongocamp-image
