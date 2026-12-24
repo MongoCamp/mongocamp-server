@@ -12,12 +12,8 @@ import java.util.TreeSet;
 
 /**
  * Names of all scanned classes with the names of all their superclasses and interfaces.
- * The native image can not scan a classpath, MongoCampFeature writes the index as resource while the image is built.
- * No static state: the class is used while the native image is built and at runtime.
  */
 public final class ClassIndex {
-
-    public static final String RESOURCE_NAME = "mongocamp-classes.txt";
 
     private final Map<String, Set<String>> superTypesByClassName;
 
@@ -34,34 +30,6 @@ public final class ClassIndex {
                 superTypes.addAll(classInfo.getAllSuperclasses().getNames());
                 superTypes.addAll(classInfo.getAllSuperinterfaces().getNames());
                 index.put(classInfo.getName(), superTypes);
-            }
-        }
-        return new ClassIndex(index);
-    }
-
-    /** One line per class: the class name followed by its super types, separated by tabs. */
-    public String serialize() {
-        StringBuilder builder = new StringBuilder();
-        for (Map.Entry<String, Set<String>> entry : superTypesByClassName.entrySet()) {
-            builder.append(entry.getKey());
-            for (String superType : entry.getValue()) {
-                builder.append('\t').append(superType);
-            }
-            builder.append('\n');
-        }
-        return builder.toString();
-    }
-
-    public static ClassIndex deserialize(String content) {
-        Map<String, Set<String>> index = new TreeMap<>();
-        for (String line : content.split("\n")) {
-            if (!line.isEmpty()) {
-                String[] names = line.split("\t");
-                Set<String> superTypes = new TreeSet<>();
-                for (int i = 1; i < names.length; i++) {
-                    superTypes.add(names[i]);
-                }
-                index.put(names[0], superTypes);
             }
         }
         return new ClassIndex(index);

@@ -1,0 +1,8 @@
+.git
+.idea
+.superpowers
+.codegraph
+**/node_modules
+**/target
+docs
+design

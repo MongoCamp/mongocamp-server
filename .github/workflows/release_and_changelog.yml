@@ -43,7 +43,7 @@ jobs:
       - name: Set up JDK
         uses: coursier/setup-action@main
         with:
-          jvm: graalvm-java25:25.0.2
+          jvm: temurin:25
           apps: sbt scala scalac
 
       - name: Set up Node
