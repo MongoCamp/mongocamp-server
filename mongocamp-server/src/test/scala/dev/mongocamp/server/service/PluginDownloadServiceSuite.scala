@@ -26,4 +26,19 @@ class PluginDownloadServiceSuite extends munit.FunSuite {
     }
     finally directory.delete()
   }
+
+  // for example the volume of an older image, that ran as root
+  test("a folder that is not writable keeps its plugins and does not stop the server") {
+    val directory = File.newTemporaryDirectory()
+    try {
+      directory.createChild("old-plugin.jar").overwrite("old")
+      directory.toJava.setWritable(false)
+      run(directory, List("http://a/new.jar"), "new")
+      assertEquals(directory.children.map(_.name).toList, List("old-plugin.jar"))
+    }
+    finally {
+      directory.toJava.setWritable(true)
+      directory.delete()
+    }
+  }
 }

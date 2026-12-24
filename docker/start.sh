@@ -40,18 +40,39 @@ export MALLOC_ARENA_MAX="${MALLOC_ARENA_MAX:-2}"
 USER_OPTS=" $SERVER_OPTS ${JAVA_TOOL_OPTIONS:-} ${JDK_JAVA_OPTIONS:-} "
 OPTS=()
 
+# digits with k, m, g or without a unit (bytes) in MB
+to_mb() {
+  case "$1" in
+    *[gG]) echo $((${1%?} * 1024)) ;;
+    *[mM]) echo "${1%?}" ;;
+    *[kK]) echo $((${1%?} / 1024)) ;;
+    *) echo $(($1 / 1024 / 1024)) ;;
+  esac
+}
+
+LIMIT_MB="$(container_limit_mb)"
+if [ -n "$LIMIT_MB" ] && [ "$LIMIT_MB" -lt 768 ]; then
+  log "the memory limit of $LIMIT_MB MB is small, the server needs about 300 MB besides the heap: 768 MB or more are recommended"
+fi
+
 # half of the limit: classes, compiled code, threads and buffers need about 300 MB besides the heap
-case "$USER_OPTS" in
-  *-Xmx* | *MaxHeapSize* | *MaxRAMPercentage* | *MaxRAMFraction*) ;;
-  *)
-    HEAP_MB="${SERVER_HEAP_MAX_MB:-512}"
-    LIMIT_MB="$(container_limit_mb)"
-    if [ -n "$LIMIT_MB" ] && [ $((LIMIT_MB / 2)) -lt "$HEAP_MB" ]; then
-      HEAP_MB=$((LIMIT_MB / 2))
-    fi
-    OPTS+=("-Xmx${HEAP_MB}m")
-    ;;
-esac
+if ! [[ "$USER_OPTS" =~ [[:space:]](-Xmx|-XX:MaxHeapSize|-XX:MaxRAMPercentage|-XX:MaxRAMFraction) ]]; then
+  HEAP_MB="${SERVER_HEAP_MAX_MB:-512}"
+  if [[ "$HEAP_MB" == *[!0-9]* || "$HEAP_MB" == 0* ]]; then
+    log "SERVER_HEAP_MAX_MB has to be a number of MB, 512 is used"
+    HEAP_MB=512
+  fi
+  if [ -n "$LIMIT_MB" ] && [ $((LIMIT_MB / 2)) -lt "$HEAP_MB" ]; then
+    HEAP_MB=$((LIMIT_MB / 2))
+  fi
+  # the JVM does not start with an initial heap above the upper limit
+  if [[ "$USER_OPTS" =~ [[:space:]](-Xms|-XX:InitialHeapSize=|-XX:MinHeapSize=)([0-9]+[kKmMgG]?)[[:space:]] ]]; then
+    INITIAL="${BASH_REMATCH[2]}"
+    INITIAL_MB="$(to_mb "$INITIAL")"
+    [ "${INITIAL_MB:-0}" -le "$HEAP_MB" ] || HEAP="$INITIAL"
+  fi
+  OPTS+=("-Xmx${HEAP:-${HEAP_MB}m}")
+fi
 
 # without a choice the JVM takes the serial GC in small containers
 if ! [[ "$USER_OPTS" =~ -XX:\+Use[A-Za-z0-9]*GC[[:space:]] ]]; then
@@ -66,6 +87,9 @@ if [[ "$USER_OPTS" != *UseCompactObjectHeaders* ]]; then
 fi
 # gives freed memory outside of the heap back to the system
 [[ "$USER_OPTS" == *TrimNativeHeapInterval* ]] || OPTS+=("-XX:TrimNativeHeapInterval=5000")
+
+# a server without memory can hang in parts, the restart policy of the container starts it again
+[[ "$USER_OPTS" == *ExitOnOutOfMemoryError* ]] || OPTS+=("-XX:+ExitOnOutOfMemoryError")
 
 [ -z "${MODE:-}" ] || log "MODE has no effect anymore, the server always runs on the JVM"
 log "options: ${OPTS[*]}"
