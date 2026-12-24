@@ -307,6 +307,11 @@
     "allDeclaredFields": true
   },
   {
+    "name": "com.github.benmanes.caffeine.cache.SSSMSW",
+    "allDeclaredConstructors": true,
+    "allDeclaredFields": true
+  },
+  {
     "name": "com.github.benmanes.caffeine.cache.SSSW",
     "fields": [
       {
