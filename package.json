@@ -26,10 +26,10 @@
   "homepage" : "https://mongodb-server.mongocamp.dev",
   "packageManager" : "pnpm@12.15.0",
   "engines" : {
-    "node" : "^20.19.0 || >=22.12.0"
+    "node" : ">=22.12.0"
   },
   "devDependencies" : {
-    "@openapitools/openapi-generator-cli" : "^2.18.4",
+    "@openapitools/openapi-generator-cli" : "^2.44.1",
     "vitepress" : "2.0.0-alpha.21"
   }
 }
