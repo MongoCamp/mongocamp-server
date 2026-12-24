@@ -2,6 +2,7 @@ package dev.mongocamp.server.tests
 
 import dev.mongocamp.driver.mongodb._
 import dev.mongocamp.server.auth.AuthHolder
+import dev.mongocamp.server.converter.MongoCampBsonConverter
 import dev.mongocamp.server.database.MongoDatabase
 import dev.mongocamp.server.database.TestAdditions
 import dev.mongocamp.server.model.auth.AuthorizedCollectionRequest
@@ -11,6 +12,7 @@ import dev.mongocamp.server.test.client.api.AuthApi
 import dev.mongocamp.server.test.client.api.CollectionApi
 import dev.mongocamp.server.test.MongoCampBaseServerSuite
 import org.mongodb.scala.bson.collection.immutable.Document
+import scala.collection.immutable.ListMap
 
 /** What a request and the server itself use: connections, queries, files and the size of an answer. */
 class ResourceUsageSuite extends MongoCampBaseServerSuite {
@@ -51,6 +53,24 @@ class ResourceUsageSuite extends MongoCampBaseServerSuite {
     // the collection, `orders` and every order
     assertEquals(schema.definitions.size, 502)
     assert(schema.definitions.keySet.forall(_.matches("[A-Za-z]+(_[0-9]+)?")), schema.definitions.keySet.take(5).toString)
+  }
+
+  test("plain fields are added to the operator of an update, whatever comes first") {
+    val expected = Map("$set" -> Map("a" -> 1, "b" -> 2))
+    List(List("$set" -> Map("a" -> 1), "b" -> 2), List("b" -> 2, "$set" -> Map("a" -> 1))).foreach {
+      fields =>
+        val operations = MongoCampBsonConverter.convertToOperationMap(ListMap.from(fields))
+        assertEquals(operations.view.mapValues(_.asInstanceOf[scala.collection.Map[String, Any]].toMap).toMap, expected)
+    }
+  }
+
+  test("the values of distinct are sorted, no value is on two pages") {
+    def page(number: Long) = executeRequestToResponse(
+      CollectionApi().distinct("", "", adminBearerToken, "")("users", "email", rowsPerPage = Some(50), page = Some(number))
+    ).map(_.toString)
+    val values = page(1) ++ page(2) ++ page(3)
+    assertEquals(values, values.sorted)
+    assertEquals(values.distinct.size, 150)
   }
 
   test("the roles are read a few times for a list, not for every collection".tag(ServerInProcess)) {

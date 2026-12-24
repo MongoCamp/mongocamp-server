@@ -219,6 +219,16 @@ trait ConfigurationRead extends LazyLogging {
     document
   }
 
+  /** A duration is stored as its text: `15s` and `15 seconds` are the same. */
+  private def toStoredValue(value: Any, configType: String): Any = value match {
+    case duration: Duration => duration.toString
+    case text: String if configType.toLowerCase.contains(MongoCampConfiguration.confTypeDuration.toLowerCase) =>
+      Try(Duration(text).toString).getOrElse(text)
+    case list: List[_]      => list.map(toStoredValue(_, configType))
+    case option: Option[_]  => option.map(toStoredValue(_, configType))
+    case other              => other
+  }
+
   private[service] def checkAndUpdateWithEnv(key: String): Unit = {
     getConfigFromDatabase(key).foreach(
       dbConfig => {
@@ -228,8 +238,9 @@ trait ConfigurationRead extends LazyLogging {
           )
           .map(
             envConfigValue => {
-              if (dbConfig.value == null || !dbConfig.value.equals(envConfigValue)) {
-                val mongoCampConfiguration = dbConfig.copy(value = envConfigValue, comment = "updated by env")
+              val storedValue = toStoredValue(envConfigValue, dbConfig.configType)
+              if (dbConfig.value == null || toStoredValue(dbConfig.value, dbConfig.configType) != storedValue) {
+                val mongoCampConfiguration = dbConfig.copy(value = storedValue, comment = "updated by env")
                 val replaceResult          = ConfigDao().replaceOne(Map("key" -> key), configurationToDocument(mongoCampConfiguration)).result()
                 configCache.invalidate(key)
                 publishConfigUpdateEvent(key, envConfigValue, dbConfig.value, "checkAndUpdateWithEnv")

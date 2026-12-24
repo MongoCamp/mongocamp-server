@@ -695,7 +695,11 @@ object CollectionRoutes extends CollectionBaseRoute with RoutesPlugin {
       val response = MongoPaginatedAggregation(
         dao = mongoDao,
         allowDiskUse = true,
-        aggregationPipeline = List(Map("$group" -> Map("_id" -> fieldName, "field" -> Map("$first" -> fieldName))))
+        aggregationPipeline = List(
+          Map("$group" -> Map("_id" -> fieldName, "field" -> Map("$first" -> fieldName))),
+          // without an order a value can be on two pages or on none
+          Map("$sort" -> Map("_id" -> 1))
+        )
       ).paginate(rowsPerPage, page)
 
       (
