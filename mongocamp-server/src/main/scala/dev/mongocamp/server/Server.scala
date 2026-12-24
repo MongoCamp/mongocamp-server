@@ -51,6 +51,7 @@ import org.apache.pekko.http.scaladsl.server.RouteConcatenation
 import org.apache.pekko.http.scaladsl.Http
 import scala.collection.mutable.ArrayBuffer
 import scala.concurrent.duration.Duration
+import scala.concurrent.duration.DurationInt
 import scala.concurrent.ExecutionContext
 import scala.concurrent.Future
 import sttp.capabilities.pekko.PekkoStreams
@@ -69,7 +70,10 @@ object Server extends LazyLogging with RouteConcatenation with RestServer {
   private lazy val afterLoadedRoutes: ArrayBuffer[Route]              = ArrayBuffer()
   private lazy val afterServerStartCallBacks: ArrayBuffer[() => Unit] = ArrayBuffer()
   private lazy val serverShutdownCallBacks: ArrayBuffer[() => Unit]   = ArrayBuffer()
-  private var shutdownStarted: Boolean                                = false
+  @volatile private var shutdownStarted: Boolean                      = false
+  @volatile private var binding: Option[Http.ServerBinding]           = None
+  private lazy val runningRequests                                    = new RunningRequests()
+  private val MaxWaitForRequests                                      = 10.seconds
   private var routesPluginList: List[RoutesPlugin]                    = List()
 
   private def initializeRoutesPlugin: List[RoutesPlugin] = {
@@ -206,9 +210,14 @@ object Server extends LazyLogging with RouteConcatenation with RestServer {
       .newServerAt(interface, port)
       // the address of the client, for the limit of the failed logins
       .adaptSettings(_.withRemoteAddressAttribute(true))
-      .bindFlow(routeHandler(routes))
+      .bindFlow(runningRequests.count(routeHandler(routes)))
       .map(
         serverBinding => {
+          binding = Some(serverBinding)
+          // stopped during the start: the shutdown did not know the binding yet
+          if (shutdownStarted) {
+            serverBinding.unbind()
+          }
           AuthHolder.handler
           logger.warn("init server with interface: %s at port: %s".format(interface, port))
           logMongoDbVersion()
@@ -274,6 +283,8 @@ object Server extends LazyLogging with RouteConcatenation with RestServer {
   override def shutdown(): Unit = synchronized {
     if (!shutdownStarted) {
       shutdownStarted = true
+      // first of all: a running request still needs the event system and the request log
+      runningRequests.finish(() => binding, MaxWaitForRequests)
       // the last one first: the event system was the first to start and is used by the others
       serverShutdownCallBacks.reverse.foreach(
         f =>

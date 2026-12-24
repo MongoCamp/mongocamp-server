@@ -81,7 +81,7 @@ See [Lucene filters](/guide/api-behaviour#lucene-filters).
 |---|---|
 | The request logging plugin deletes entries that are older than 30 days, also the ones of 1.x | Set `REQUESTLOGGING_RETENTION` before the first start, `Inf` keeps all entries |
 | The request logging plugin writes a request when it is completed, 1.x wrote it at the start with `duration` and `responseCode` -1 | |
-| The server waits up to 30 seconds for running jobs when it is stopped, 1.x ended at once | Give Docker the time: `docker stop -t 60` or `stop_grace_period: 60s` |
+| When it is stopped, the server refuses new requests, waits up to 10 seconds for running requests and downloads and up to 30 seconds for running jobs, 1.x ended at once | Give Docker the time: `docker stop -t 90` or `stop_grace_period: 90s` |
 | A connection without any traffic for 10 minutes is closed | |
 | A download is sent while it is read from the database: an incomplete file ends the connection, 1.x answered an error status | Compare the size with `Content-Length` |
 | Events hold no password, password hash or api key of a user | Plugins read the user from the database |
