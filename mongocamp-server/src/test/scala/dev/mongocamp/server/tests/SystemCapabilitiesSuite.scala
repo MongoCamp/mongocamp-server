@@ -30,6 +30,7 @@ class SystemCapabilitiesSuite extends MongoCampBaseServerSuite {
         assertEquals(result.limits.grantDeniedStatus, 403)
         assert(result.aggregationStagesDenied.contains("$function"), result.aggregationStagesDenied.toString)
         assert(result.aggregationStagesDenied.contains("$out"), result.aggregationStagesDenied.toString)
+        assertEquals(result.filterOperatorsDenied, List("$accumulator", "$function", "$where"))
       }
     )
   }

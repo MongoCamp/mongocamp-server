@@ -82,14 +82,14 @@ object AggregationPipelineGuard {
       pipeline.foreach(
         stage => {
           refuseIfDenied(normalize(stage.stage), denied)
-          scan(stage.value, denied)
+          scan(stage.value)(refuseIfDenied(_, denied))
         }
       )
     }
   }
 
   // the stage name is accepted with and without `$`, like in the conversion to bson
-  private def normalize(name: String): String = if (name.startsWith("$")) name else "$" + name
+  private[service] def normalize(name: String): String = if (name.startsWith("$")) name else "$" + name
 
   private def refuseIfDenied(operator: String, denied: Set[String]): Unit = {
     if (denied.contains(operator)) {
@@ -97,25 +97,26 @@ object AggregationPipelineGuard {
     }
   }
 
-  private def scan(value: Any, denied: Set[String]): Unit = {
+  /** Calls `check` with every key of the maps in the value. */
+  private[service] def scan(value: Any)(check: String => Unit): Unit = {
     value match {
       case map: collection.Map[_, _] =>
         map.foreach(
           entry => {
-            refuseIfDenied(entry._1.toString, denied)
-            scan(entry._2, denied)
+            check(entry._1.toString)
+            scan(entry._2)(check)
           }
         )
-      case iterable: Iterable[_] => iterable.foreach(scan(_, denied))
-      case array: Array[_]       => array.foreach(scan(_, denied))
+      case iterable: Iterable[_] => iterable.foreach(scan(_)(check))
+      case array: Array[_]       => array.foreach(scan(_)(check))
       case javaMap: java.util.Map[_, _] =>
         javaMap.forEach(
           (key, v) => {
-            refuseIfDenied(key.toString, denied)
-            scan(v, denied)
+            check(key.toString)
+            scan(v)(check)
           }
         )
-      case javaCollection: java.util.Collection[_] => javaCollection.forEach(scan(_, denied))
+      case javaCollection: java.util.Collection[_] => javaCollection.forEach(scan(_)(check))
       case _                                       =>
     }
   }

@@ -25,6 +25,7 @@ import dev.mongocamp.server.route.file.FileResult
 import dev.mongocamp.server.route.JsonBody.jsonBody
 import dev.mongocamp.server.route.parameter.paging.Paging
 import dev.mongocamp.server.route.parameter.paging.PagingFunctions
+import dev.mongocamp.server.service.FilterOperatorGuard
 import dev.mongocamp.server.service.ExistingResourceService
 import io.circe.parser.decode
 import java.util.Date
@@ -114,6 +115,7 @@ object BucketFileRoutes extends BucketBaseRoute with RoutesPlugin {
       val rowsPerPage   = pagingInfo.rowsPerPage.getOrElse(PagingFunctions.DefaultRowsPerPage)
       val page          = pagingInfo.page.getOrElse(1L)
 
+      FilterOperatorGuard.check(searchRequest.filter, searchRequest.projection)
       val mongoPaginatedFilter = MongoPaginatedFilter(
         FileInformationDao(authorizedCollectionRequest.collection),
         convertFields(searchRequest.filter),

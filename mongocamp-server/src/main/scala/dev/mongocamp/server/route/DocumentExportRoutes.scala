@@ -7,6 +7,7 @@ import dev.mongocamp.server.converter.LuceneQueryTools
 import dev.mongocamp.server.converter.MongoCampBsonConverter
 import dev.mongocamp.server.converter.MongoCampBsonConverter.convertFields
 import dev.mongocamp.server.database.MongoDatabase
+import dev.mongocamp.server.database.QueryTime
 import dev.mongocamp.server.exception.ErrorDescription
 import dev.mongocamp.server.exception.MongoCampException
 import dev.mongocamp.server.model.auth.AuthorizedCollectionRequest
@@ -93,7 +94,7 @@ object DocumentExportRoutes extends CollectionBaseRoute {
       // the observable of the driver is a reactive streams publisher: the documents are requested as fast as the client reads them, the cursor is closed when the stream ends or the client is gone
       val documents = Source
         .fromPublisher(
-          dao.collection.find(filter).sort(sort).projection(projection).limit(limit.getOrElse(0)).batchSize(ExportBatchSize)
+          dao.collection.find(filter).sort(sort).projection(projection).limit(limit.getOrElse(0)).batchSize(ExportBatchSize).maxTime(QueryTime.exporting)
         )
         .map(
           document => SecretFieldService.without(collection, MongoCampBsonConverter.documentToMap(document, mode))

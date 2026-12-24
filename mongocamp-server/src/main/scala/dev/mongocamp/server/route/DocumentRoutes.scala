@@ -12,7 +12,9 @@ import dev.mongocamp.server.converter.MongoCampBsonConverter.idToString
 import dev.mongocamp.server.converter.MongoCampBsonConverter.pathIdFilter
 import dev.mongocamp.server.database.paging.MongoPaginatedFilter
 import dev.mongocamp.server.database.paging.PaginationInfo
+import dev.mongocamp.server.database.DocumentCount
 import dev.mongocamp.server.database.MongoDatabase
+import dev.mongocamp.server.database.QueryTime
 import dev.mongocamp.server.event.document.CreateDocumentEvent
 import dev.mongocamp.server.event.document.DeleteDocumentEvent
 import dev.mongocamp.server.event.document.UpdateDocumentEvent
@@ -32,8 +34,10 @@ import dev.mongocamp.server.route.parameter.paging.Paging
 import dev.mongocamp.server.route.parameter.paging.PagingFunctions
 import dev.mongocamp.server.route.parameter.ExtendedJsonFunctions
 import dev.mongocamp.server.service.ExistingResourceService
+import dev.mongocamp.server.service.FilterOperatorGuard
 import dev.mongocamp.server.service.SecretFieldService
 import java.util.Date
+import scala.concurrent.Await
 import scala.concurrent.Future
 import sttp.capabilities
 import sttp.capabilities.pekko.PekkoStreams
@@ -148,7 +152,9 @@ object DocumentRoutes extends CollectionBaseRoute with RoutesPlugin {
     Future.successful(Right {
       val mongoFilter = convertFields(LuceneQueryTools.toFilterMap(filter, authorizedCollectionRequest.collection))
       SecretFieldService.checkFilter(authorizedCollectionRequest.collection, mongoFilter)
-      CountResponse(MongoDatabase.databaseProvider.dao(authorizedCollectionRequest.collection).count(mongoFilter).result())
+      val maxTime = QueryTime.query
+      val count   = DocumentCount.count(MongoDatabase.databaseProvider.dao(authorizedCollectionRequest.collection), mongoFilter, maxTime)
+      CountResponse(Await.result(count, QueryTime.waitFor(maxTime)))
     })
 
   val findPostEndpoint = readCollectionEndpoint
@@ -191,6 +197,7 @@ object DocumentRoutes extends CollectionBaseRoute with RoutesPlugin {
       SecretFieldService.checkFilter(collection, searchRequest.filter)
       SecretFieldService.checkSort(collection, searchRequest.sort)
       SecretFieldService.checkProjection(collection, searchRequest.projection)
+      FilterOperatorGuard.check(searchRequest.filter, searchRequest.projection)
 
       val mongoPaginatedFilter = MongoPaginatedFilter(
         MongoDatabase.databaseProvider.dao(collection),
