@@ -7,5 +7,6 @@ case class Capabilities(
   mongoDbMajor: Option[Int] = None,
   features: Seq[String],
   limits: CapabilityLimits,
-  aggregationStagesDenied: Seq[String]
+  aggregationStagesDenied: Seq[String],
+  filterOperatorsDenied: Seq[String]
 )

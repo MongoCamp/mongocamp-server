@@ -15,6 +15,7 @@ object ErrorCodes {
 
   val authMethodNotImplemented: Int          = 5001
   val mvnRepositoryConfigurationInvalid: Int = 5002
+  val queryTimeLimit: Int                    = 5033
 
   val unauthorizedUser: Int             = 4011
   val unauthorizedUserForOtherUser: Int = 4012

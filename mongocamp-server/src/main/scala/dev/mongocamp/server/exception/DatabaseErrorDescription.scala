@@ -43,6 +43,12 @@ object DatabaseErrorDescription {
 
   private val duplicateKeyCode = 11000
 
+  // MaxTimeMSExpired
+  private val maxTimeExpiredCode = 50
+
+  private val QueryTimeLimitMessage =
+    "the request took longer than its time limit (QUERY_MAX_TIME, EXPORT_MAX_TIME) and was stopped: ask for less, add an index, or raise the limit"
+
   // Error codes of the database for requests that the client got wrong. Everything else stays an internal error, because it is not known to be the fault of the
   // client (a shutdown, a lost primary, a resource limit).
   private val notFoundCodes = Set(
@@ -97,12 +103,14 @@ object DatabaseErrorDescription {
     }
     if (bulkDuplicate || conflictCodes.contains(code)) StatusCode.Conflict
     else if (notFoundCodes.contains(code)) StatusCode.NotFound
+    else if (code == maxTimeExpiredCode) StatusCode.ServiceUnavailable
     else if (isBadRequest(code, codeName)) StatusCode.BadRequest
     else StatusCode.InternalServerError
   }
 
   def describe(exception: MongoException): ErrorDescription = {
     exception match {
+      case limited if limited.getCode == maxTimeExpiredCode => ErrorDescription(ErrorCodes.queryTimeLimit, QueryTimeLimitMessage)
       case command: MongoCommandException =>
         ErrorDescription(command.getErrorCode, removeInternalNames(command.getErrorMessage))
       case _: MongoTimeoutException | _: MongoSocketException | _: MongoConfigurationException =>

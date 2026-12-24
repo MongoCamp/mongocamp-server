@@ -3,6 +3,7 @@ package dev.mongocamp.server.database.paging
 import com.mongodb.client.model.Facet
 import dev.mongocamp.driver.mongodb._
 import dev.mongocamp.driver.mongodb.MongoDAO
+import dev.mongocamp.server.database.QueryTime
 import org.mongodb.scala.bson.conversions.Bson
 import org.mongodb.scala.bson.Document
 import org.mongodb.scala.model.Aggregates
@@ -25,6 +26,11 @@ case class MongoPaginatedAggregation[A <: Any](dao: MongoDAO[A], allowDiskUse: B
     }
   }
 
+  private def aggregate(pipeline: List[Bson]): Document = {
+    val maxTime = QueryTime.query
+    dao.collection.aggregate[Document](pipeline).allowDiskUse(allowDiskUse).maxTime(maxTime).result(QueryTime.waitFor(maxTime))
+  }
+
   def paginate(rows: Long, page: Long): PaginationResult[org.bson.BsonDocument] = {
     PagingCheck.check(rows, page)
 
@@ -38,7 +44,7 @@ case class MongoPaginatedAggregation[A <: Any](dao: MongoDAO[A], allowDiskUse: B
         Aggregates.facet(new Facet(AggregationKeyMetaData, listOfMetaData.asJava), new Facet(AggregationKeyData, listOfPaging.asJava))
       )
 
-    val dbResponse = dao.findAggregated(pipeline, allowDiskUse).result().asInstanceOf[Document]
+    val dbResponse = aggregate(pipeline)
 
     val count: Long = totalCount(dbResponse)
     val list        = dbResponse.get("data").get.asArray().asScala.map(_.asDocument())
@@ -52,7 +58,7 @@ case class MongoPaginatedAggregation[A <: Any](dao: MongoDAO[A], allowDiskUse: B
     val pipeline = aggregationPipeline ++ List(
       Aggregates.facet(new Facet(AggregationKeyMetaData, listOfMetaData.asJava), new Facet(AggregationKeyData, listOfPaging.asJava))
     )
-    val dbResponse = dao.findAggregated(pipeline, allowDiskUse).result().asInstanceOf[Document]
+    val dbResponse = aggregate(pipeline)
     totalCount(dbResponse)
   }
 

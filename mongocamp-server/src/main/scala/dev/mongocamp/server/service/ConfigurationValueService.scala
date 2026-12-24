@@ -35,7 +35,8 @@ object ConfigurationValueService {
     if (configuration.key == DefaultConfigurations.ConfigKeyRateLimitStore && !Set[Any](LoginLimiter.StoreMemory, LoginLimiter.StoreMongo).contains(value)) {
       invalid
     }
-    if (configuration.key == DefaultConfigurations.ConfigKeyAuthRevalidateDuration && !isPeriod(value)) invalid
+    if (PeriodKeys.contains(configuration.key) && !isPeriod(value)) invalid
+    if (!ProtectiveSettings.isValid(configuration.key, value)) invalid
     if (configuration.key == DefaultConfigurations.ConfigKeyFilterTimeZone && !isTimeZone(value)) invalid
     configType match {
       case s"List[$elementType]" =>
@@ -58,6 +59,12 @@ object ConfigurationValueService {
         }
     }
   }
+
+  private lazy val PeriodKeys = Set(
+    DefaultConfigurations.ConfigKeyAuthRevalidateDuration,
+    DefaultConfigurations.ConfigKeyQueryMaxTime,
+    DefaultConfigurations.ConfigKeyExportMaxTime
+  )
 
   // an empty text switches the limit off
   private def isLoginLimit(value: Any): Boolean = value match {

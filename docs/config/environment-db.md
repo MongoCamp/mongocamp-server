@@ -52,6 +52,21 @@ The configurations can also change by using the configuration routes.
 | FILE_HANDLER   | Default only supported `gridfs`. Possible to extend with Plugin. | gridfs  |
 | FILE_CACHE_AGE | Used at File Header `cache-control` with value `max-age=`        | 7776000 |
 
+## Filters and time limits
+::: info
+A filter or a projection of a client that contains one of the denied operators, at any depth, is refused with `403` (code `4031`). That applies to the lists and the search of documents and files and to the update and the delete of many documents.
+By default these are the operators that run JavaScript on the database server: they run for every document, use no index, and every user with the read grant could keep the database busy with them. `FILTER_OPERATORS_DENIED='[]'` allows every operator that MongoDB supports. The value is a JSON list, the `$` has to be quoted for the shell (`'["$where"]'`) and doubled in a compose file (`["$$where"]`). The list applies to the operators that a Lucene filter results in as well, for example `$regex` for a wildcard.
+
+The server refuses a wrong value of these settings and of `AGGREGATION_STAGES_DENIED` instead of working without the protection.
+A connection without data ends after 10 minutes, so a longer `QUERY_MAX_TIME` ends without an answer. Reading the fields and the schema of a collection and copying a collection have no time limit.
+:::
+
+| Configuration           | Description                                                                                                                                                                                      |                  Default                  |
+|-------------------------|--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|:-----------------------------------------:|
+| FILTER_OPERATORS_DENIED | List of operators that are refused in the filters and projections of clients.                                                                                                                    | `["$where", "$function", "$accumulator"]` |
+| QUERY_MAX_TIME          | The database stops the read of a list, a search, a count or an aggregation after this time, the answer is `503` (code `5033`). `0s` is no limit.                                                  |                   `60s`                   |
+| EXPORT_MAX_TIME         | The same for the read of an export. The time counts only while the database works, not while a slow client downloads. The status is already sent then, the download ends incomplete. `0s` is no limit. |                   `1h`                    |
+
 ## Aggregation
 ::: info
 The aggregation endpoint refuses a pipeline that contains one of the denied operators, anywhere in the pipeline (also inside `$project`, `$addFields`, `$group`, `$match`, `$lookup` and `$facet`), with `403`.

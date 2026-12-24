@@ -2,6 +2,7 @@ package dev.mongocamp.server.converter
 
 import dev.mongocamp.driver.mongodb.lucene.LuceneQueryConverter
 import dev.mongocamp.driver.mongodb.lucene.LuceneQueryOptions
+import dev.mongocamp.server.service.FilterOperatorGuard
 import dev.mongocamp.server.service.FilterTimeZone
 import dev.mongocamp.server.service.SecretFieldService
 import java.util.TimeZone
@@ -65,7 +66,9 @@ object LuceneQueryTools {
       .map(
         f => {
           val converted = LuceneQueryConverter.toDocument(f.query, options(f.caseInsensitive, SecretFieldService.hasSecrets(collection), FilterTimeZone.current))
-          MongoCampBsonConverter.documentToMap(converted.toBsonDocument)
+          val filterMap = MongoCampBsonConverter.documentToMap(converted.toBsonDocument)
+          FilterOperatorGuard.check(filterMap)
+          filterMap
         }
       )
       .getOrElse(Map())

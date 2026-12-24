@@ -130,6 +130,9 @@ trait ConfigurationRead extends LazyLogging {
     registerConfig(ConfigKeyFileUploadMaxBytes, MongoCampConfiguration.confTypeLong)
     registerConfig(ConfigKeyImportMaxBytes, MongoCampConfiguration.confTypeLong)
     registerConfig(ConfigKeyPagingMaxRows, MongoCampConfiguration.confTypeLong)
+    registerConfig(ConfigKeyFilterOperatorsDenied, MongoCampConfiguration.confTypeStringList)
+    registerConfig(ConfigKeyQueryMaxTime, MongoCampConfiguration.confTypeDuration)
+    registerConfig(ConfigKeyExportMaxTime, MongoCampConfiguration.confTypeDuration)
 
     registerConfig(ConfigKeyAuthBearer, MongoCampConfiguration.confTypeBoolean, needsRestartForActivation = true)
     registerConfig(ConfigKeyAuthBasic, MongoCampConfiguration.confTypeBoolean, needsRestartForActivation = true)
@@ -186,6 +189,7 @@ trait ConfigurationRead extends LazyLogging {
     comment: String = "",
     needsRestartForActivation: Boolean = false
   ): Boolean = {
+    checkEnv(configKey)
     if (getConfigFromDatabase(configKey).isEmpty) {
       val dbConfiguration: MongoCampConfiguration = convertToDbConfiguration(configKey, configType, value, comment, needsRestartForActivation)
       val configToInsert: MongoCampConfiguration = {
@@ -250,9 +254,17 @@ trait ConfigurationRead extends LazyLogging {
     case other              => other
   }
 
+  private def checkEnv(key: String): Unit =
+    loadEnvValue(key)
+      .flatMap(ProtectiveSettings.problemOfText(key, _))
+      .foreach(
+        problem => throw MongoCampException(problem, StatusCode.PreconditionFailed)
+      )
+
   private[service] def checkAndUpdateWithEnv(key: String): Unit = {
     getConfigFromDatabase(key).foreach(
       dbConfig => {
+        checkEnv(key)
         loadEnvValue(key)
           .map(
             s => convertStringToValue(s, dbConfig.configType)
