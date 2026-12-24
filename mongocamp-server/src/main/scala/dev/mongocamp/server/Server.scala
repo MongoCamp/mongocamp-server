@@ -95,7 +95,7 @@ object Server extends LazyLogging with RouteConcatenation with RestServer {
     val endpoints         = serverEndpoints
     val (imports, others) = (endpoints ++ ApiDocsRoutes.addDocsRoutes(endpoints)).partition(_.endpoint.info.name.contains(DocumentImportRoutes.EndpointName))
     // one route for all endpoints: every route runs all interceptors for a request, also if none of its endpoints has the path of the request
-    HttpServer.httpServerInterpreter.toRoute(others) ~ importRoute(HttpServer.httpServerInterpreter.toRoute(imports))
+    uploadLimit(HttpServer.httpServerInterpreter.toRoute(others)) ~ importRoute(HttpServer.httpServerInterpreter.toRoute(imports))
   }
 
   // an import is a stream that is read for as long as the client sends it: the size limit of the HTTP server (8 MB) and its request timeout (20 seconds) would
@@ -111,6 +111,20 @@ object Server extends LazyLogging with RouteConcatenation with RestServer {
           }
         }
     }
+
+  // the upload of a file is written to the disk while it is read, the size limit of the HTTP server (8 MB) is for the bodies in the memory
+  private def uploadLimit(route: Route): Route =
+    extractRequest {
+      request =>
+        if (request.method == PUT && UploadPath.matches(request.uri.path.toString)) {
+          withSizeLimit(ConfigurationService.getConfigValue[Long](DefaultConfigurations.ConfigKeyFileUploadMaxBytes))(route)
+        }
+        else {
+          route
+        }
+    }
+
+  private val UploadPath = "/mongodb/buckets/[^/]+/files/?".r
 
   private def preflightRequestHandler: Route = {
     extractRequestContext {
