@@ -73,6 +73,17 @@ See [Lucene filters](/guide/api-behaviour#lucene-filters).
 | `rowsPerPage` is at most 5000, a greater one answers `400` | Read page by page, use the [export](/guide/api-behaviour#export), or change `PAGING_MAX_ROWS` |
 | `UpdateDocumentEvent` and `DeleteDocumentEvent` of update and delete many carry at most 100 `oldValues` | Plugins check `oldValuesTruncated`. Update all instances of a cluster together, instances of 1.x cannot read these events. |
 
+## Operation
+
+| Change | What to do |
+|---|---|
+| The request logging plugin deletes entries that are older than 30 days, also the ones of 1.x | Set `REQUESTLOGGING_RETENTION` before the first start, `Inf` keeps all entries |
+| The request logging plugin writes a request when it is completed, 1.x wrote it at the start with `duration` and `responseCode` -1 | |
+| The server waits up to 30 seconds for running jobs when it is stopped, 1.x ended at once | Give Docker the time: `docker stop -t 60` or `stop_grace_period: 60s` |
+| A connection without any traffic for 10 minutes is closed | |
+| A download is sent while it is read from the database: an incomplete file ends the connection, 1.x answered an error status | Compare the size with `Content-Length` |
+| Names of definitions in the JSON schema are `Name_1` instead of `Name}_1` | |
+
 ## Jobs
 
 | Change | What to do |

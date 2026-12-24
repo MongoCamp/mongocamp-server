@@ -14,27 +14,22 @@ class RunAgentCommand extends Callable[Integer] with LazyLogging with CirceSchem
   var path: String = ""
 
   def call(): Integer = {
-    sys.addShutdownHook(
-      () => {
-        logger.warn("Cleanup Reflect Config")
-        val file       = better.files.File("./mongocamp-server/src/main/resources/META-INF/native-image/dev.mongocamp/mongocamp-server/reflect-config.json")
-        val jsonString = file.contentAsString
-        val jsonMapParseResult = decode[List[Map[String, Any]]](jsonString)
-        val jsonMap            = jsonMapParseResult.getOrElse(throw new Exception(s"Could not parse file ${file.toString()}"))
-        val ignoreClasses = List(
-          "jdk.internal.loader.BuiltinClassLoader",
-          "jdk.internal.loader.ClassLoaders$AppClassLoader",
-          "jdk.internal.loader.ClassLoaders$PlatformClassLoader"
-        )
-        val filtered = jsonMap.filter(
-          map => {
-            val name = map.get("name")
-            ignoreClasses.contains(name)
-          }
-        )
-        file.write(encodeAnyToJson(filtered).toString())
-      }
-    )
+    sys.addShutdownHook {
+      logger.warn("Cleanup Reflect Config")
+      val file       = better.files.File("./mongocamp-server/src/main/resources/META-INF/native-image/dev.mongocamp/mongocamp-server/reflect-config.json")
+      val jsonString = file.contentAsString
+      val jsonMapParseResult = decode[List[Map[String, Any]]](jsonString)
+      val jsonMap            = jsonMapParseResult.getOrElse(throw new Exception(s"Could not parse file ${file.toString()}"))
+      val ignoreClasses = List(
+        "jdk.internal.loader.BuiltinClassLoader",
+        "jdk.internal.loader.ClassLoaders$AppClassLoader",
+        "jdk.internal.loader.ClassLoaders$PlatformClassLoader"
+      )
+      val filtered = jsonMap.filterNot(
+        map => map.get("name").exists(ignoreClasses.contains)
+      )
+      file.write(encodeAnyToJson(filtered).toString())
+    }
     JvmStartService.startServerWithAgent(path)
   }
 

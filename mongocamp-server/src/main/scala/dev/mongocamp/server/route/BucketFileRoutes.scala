@@ -236,8 +236,7 @@ object BucketFileRoutes extends BucketBaseRoute with RoutesPlugin {
   ): Future[Either[(StatusCode, ErrorDescription, ErrorDescription), FileResult]] = {
     Future.successful(Right {
       val fileInformation = getFileInformation(authorizedCollectionRequest.collection, parameter)
-      val file            = FileAdapterHolder.handler.getFile(authorizedCollectionRequest.collection, parameter)
-      FileResult(file, Some(fileInformation.filename))
+      FileResult(FileAdapterHolder.handler.getFileContent(authorizedCollectionRequest.collection, fileInformation), fileInformation.filename)
     })
   }
 

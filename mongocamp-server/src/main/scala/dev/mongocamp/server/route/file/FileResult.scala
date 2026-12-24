@@ -1,17 +1,15 @@
 package dev.mongocamp.server.route.file
 
-case class FileResult(file: java.io.File, contentLength: Long, contentDisposition: String, contentType: String)
+import dev.mongocamp.server.plugin.FileContent
+import org.apache.pekko.stream.scaladsl.Source
+import org.apache.pekko.util.ByteString
+
+case class FileResult(file: Source[ByteString, Any], contentLength: Long, contentDisposition: String, contentType: String)
 
 object FileResult {
-  def apply(file: better.files.File, fileName: Option[String] = None): FileResult = {
-    val contentType = file.contentType.getOrElse("application/octet-stream")
-    val contentDisposition = if (contentType.startsWith("image")) {
-      "inline; "
-    }
-    else {
-      "attachment; "
-    }
-    FileResult(file.toJava, file.size, contentDisposition + "filename=\"%s\"".format(fileName.getOrElse(file.name)), contentType)
+  def apply(content: FileContent, fileName: String): FileResult = {
+    val contentDisposition = if (content.contentType.startsWith("image")) "inline; " else "attachment; "
+    FileResult(content.source, content.length, contentDisposition + "filename=\"%s\"".format(fileName), content.contentType)
   }
 
 }

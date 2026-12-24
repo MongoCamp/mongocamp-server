@@ -5,6 +5,7 @@ import dev.mongocamp.driver.mongodb._
 import dev.mongocamp.driver.mongodb.MongoDAO
 import dev.mongocamp.server.converter.CirceSchema
 import dev.mongocamp.server.converter.MongoCampBsonConverter
+import dev.mongocamp.server.database.LongOperation
 import dev.mongocamp.server.event.document.CreateDocumentEvent
 import dev.mongocamp.server.event.EventSystem
 import dev.mongocamp.server.exception.DatabaseErrorDescription
@@ -76,7 +77,7 @@ object DocumentImportService extends CirceSchema {
       if (valid.isEmpty) Seq()
       else
         try {
-          dao.insertMany(valid.map(_._2), new InsertManyOptions().ordered(false)).result()
+          dao.insertMany(valid.map(_._2), new InsertManyOptions().ordered(false)).result(LongOperation.MaxWait)
           Seq()
         }
         catch {

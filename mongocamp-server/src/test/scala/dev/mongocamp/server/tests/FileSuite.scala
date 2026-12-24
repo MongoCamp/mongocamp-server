@@ -105,6 +105,9 @@ class FileSuite extends MongoCampBaseServerSuite {
 
     assertEquals(response.size(), geoFile.size())
     assertEquals(response.sha512, geoFile.sha512)
+    assertEquals(responseResult.header("content-length"), Some(geoFile.size().toString))
+    assertEquals(responseResult.header("content-type"), Some("application/octet-stream"))
+    assert(responseResult.header("content-disposition").exists(_.startsWith("attachment; filename=")))
   }
 
   test("update file information just filename of fileId as admin") {

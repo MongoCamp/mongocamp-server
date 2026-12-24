@@ -33,6 +33,7 @@ These limits protect the memory of the server, a request above them answers `400
 - `depth` of `/schema`, `/schema/analysis` and `/fields/detail` is at most 8.
 - A JSON body has at most 200 nested levels.
 - A Lucene filter has at most 1000 opening parentheses.
+- The server ends a connection on which nothing was sent for 10 minutes, also while a request is still running. A write that takes longer than that goes on in the database.
 
 The events of an update or delete of many documents carry the first 100 former documents in `oldValues`, `oldValuesTruncated` is `true` if there were more.
 

@@ -11,6 +11,8 @@ import org.jgroups.JChannel
 import org.jgroups.Message
 import org.jgroups.ObjectMessage
 import scala.collection.mutable.ArrayBuffer
+import scala.concurrent.Await
+import scala.concurrent.duration.DurationInt
 import scala.jdk.CollectionConverters._
 import scala.util.Try
 
@@ -48,7 +50,8 @@ object EventSystem extends LazyLogging {
       channel.close()
     }
     channel.disconnect()
-    Try { eventBusActorSystem.terminate() }
+    // the actors write what they still hold when they are stopped
+    Try { Await.ready(eventBusActorSystem.terminate(), 10.seconds) }
   }
 
   private lazy val eventBusActorSystem: ActorSystem = {

@@ -278,24 +278,27 @@ object SchemaService extends TapirSchema {
     flattenFields(analyzeSchema(authorizedCollectionRequest, depth, sample).fields)
 
   def detectSchema(authorizedCollectionRequest: AuthorizedCollectionRequest, depth: Int, sample: Option[Int]): JsonSchema = {
-    val objectName = camelCaseObjectName(authorizedCollectionRequest.collection)
+    val names      = mutable.Map[String, Int]()
+    val objectName = uniqueObjectName(authorizedCollectionRequest.collection, names)
     val analysis   = analyzeSchema(authorizedCollectionRequest, depth, sample)
     val map        = mutable.Map[String, JsonSchemaDefinition]()
-    fieldsToJsonSchemaDefinition(map, objectName, analysis.fields.toList)
+    fieldsToJsonSchemaDefinition(map, names, objectName, analysis.fields.toList)
     JsonSchema(objectName, map.toMap)
   }
 
-  def fieldsToJsonSchemaDefinition(map: mutable.Map[String, JsonSchemaDefinition], objectName: String, fields: List[SchemaAnalysisField]): Unit = {
-    map.put(objectName, null)
+  private def fieldsToJsonSchemaDefinition(
+    map: mutable.Map[String, JsonSchemaDefinition],
+    names: mutable.Map[String, Int],
+    objectName: String,
+    fields: List[SchemaAnalysisField]
+  ): Unit = {
     val requiredFields = ArrayBuffer[String]()
     val properties     = mutable.Map[String, Map[String, Any]]()
     fields.foreach(
       field => {
-        val fieldMap        = mutable.Map[String, Any]()
-        val fieldObjectName = getObjectName(camelCaseObjectName(field.name), map)
-        if (field.fieldTypes.exists(_.fieldType.equalsIgnoreCase("object"))) {
-          fieldsToJsonSchemaDefinition(map, fieldObjectName, field.subFields.toList)
-        }
+        val fieldMap = mutable.Map[String, Any]()
+        // only a field with an object gets a definition and uses up a name
+        lazy val fieldObjectName = uniqueObjectName(field.name, names)
         if (field.percentageOfParent == 1.0) {
           requiredFields.addOne(field.name)
         }
@@ -314,7 +317,7 @@ object SchemaService extends TapirSchema {
               val subField = field.subFields.head
               if (subField.fieldTypes.size == 1) {
                 if (subField.fieldTypes.head.fieldType.equalsIgnoreCase("object")) {
-                  fieldsToJsonSchemaDefinition(map, fieldObjectName, subField.subFields.toList)
+                  fieldsToJsonSchemaDefinition(map, names, fieldObjectName, subField.subFields.toList)
                   Map("$ref" -> s"#/definitions/$fieldObjectName")
                 }
                 else {
@@ -331,13 +334,13 @@ object SchemaService extends TapirSchema {
                 }
               }
               else {
-                Map("oneOf" -> getOneOfMapping(field, fieldObjectName, map))
+                Map("oneOf" -> getOneOfMapping(field, fieldObjectName, map, names))
               }
             }
             Map("type" -> "array", "items" -> items)
           }
           else if (t.fieldType.equalsIgnoreCase("object")) {
-            fieldsToJsonSchemaDefinition(map, fieldObjectName, field.subFields.toList)
+            fieldsToJsonSchemaDefinition(map, names, fieldObjectName, field.subFields.toList)
             Map("$ref" -> s"#/definitions/$fieldObjectName")
           }
           else {
@@ -357,7 +360,7 @@ object SchemaService extends TapirSchema {
           )
         }
         else {
-          fieldMap.put("oneOf", getOneOfMapping(field, fieldObjectName, map))
+          fieldMap.put("oneOf", getOneOfMapping(field, fieldObjectName, map, names))
         }
         properties.put(field.name, fieldMap.toMap)
       }
@@ -388,13 +391,18 @@ object SchemaService extends TapirSchema {
     }
   }
 
-  private def getOneOfMapping(field: SchemaAnalysisField, fieldObjectName: String, map: mutable.Map[String, JsonSchemaDefinition]) = {
+  private def getOneOfMapping(
+    field: SchemaAnalysisField,
+    fieldObjectName: => String,
+    map: mutable.Map[String, JsonSchemaDefinition],
+    names: mutable.Map[String, Int]
+  ) = {
     field.fieldTypes
       .map(
         t => {
           if (t.fieldType.equalsIgnoreCase("array")) {
             if (t.fieldType.equalsIgnoreCase("object")) {
-              fieldsToJsonSchemaDefinition(map, fieldObjectName, field.subFields.toList)
+              fieldsToJsonSchemaDefinition(map, names, fieldObjectName, field.subFields.toList)
               Map("type" -> "array", "items" -> Map("$ref" -> s"#/definitions/$fieldObjectName"))
             }
             else {
@@ -412,7 +420,7 @@ object SchemaService extends TapirSchema {
             }
           }
           else if (t.fieldType.equalsIgnoreCase("object")) {
-            fieldsToJsonSchemaDefinition(map, fieldObjectName, field.subFields.toList)
+            fieldsToJsonSchemaDefinition(map, names, fieldObjectName, field.subFields.toList)
             Map("$ref" -> s"#/definitions/$fieldObjectName")
           }
           else {
@@ -432,26 +440,13 @@ object SchemaService extends TapirSchema {
       .distinct
   }
 
-  private def getObjectName(objectName: String, map: mutable.Map[String, JsonSchemaDefinition]): String = {
-    val name = if (map.exists(_._1.equals(objectName))) {
-      val nameCounterString = objectName.split("_").last
-      val count =
-        try nameCounterString.toLong
-        catch {
-          case nF: NumberFormatException => 0
-        }
-      val nameCounter: Long = if (count.toString.equalsIgnoreCase(nameCounterString)) {
-        count + 1
-      }
-      else {
-        1
-      }
-      getObjectName(s"$objectName}_$nameCounter", map)
-    }
-    else {
-      objectName
-    }
-    name
+  /** The name of a definition: letters only, `_1`, `_2`, … for a name that is already used. `names` counts the uses. */
+  private def uniqueObjectName(fieldName: String, names: mutable.Map[String, Int]): String = {
+    // nothing is left of a name of digits, for example the keys of a map by id
+    val objectName = Option(camelCaseObjectName(fieldName)).filter(_.nonEmpty).getOrElse("Object")
+    val uses       = names.getOrElse(objectName, 0)
+    names.put(objectName, uses + 1)
+    if (uses == 0) objectName else s"${objectName}_$uses"
   }
 
   private def camelCaseObjectName(objectName: String) = {
