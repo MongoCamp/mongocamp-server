@@ -1,10 +1,10 @@
 package dev.mongocamp.server.exception
 
 import dev.mongocamp.server.converter.TapirSchema
+import dev.mongocamp.server.route.JsonBody.jsonBody
 import io.circe.generic.auto._
 import sttp.tapir.generic.auto._
 import sttp.tapir.header
-import sttp.tapir.json.circe.jsonBody
 import sttp.tapir.statusCode
 
 object ErrorDefinition extends TapirSchema {

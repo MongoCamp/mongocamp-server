@@ -53,6 +53,7 @@ object ConfigurationValueService {
         convert(configType, value).getOrElse(invalid) match {
           case count: Long if configuration.key == DefaultConfigurations.ConfigKeyRateLimitTrustedProxyCount && (count < 0 || count > 100)    => invalid
           case count: Long if configuration.key == DefaultConfigurations.ConfigKeyAuthTokensMaxPerUser && (count < 0 || count > Int.MaxValue) => invalid
+          case count: Long if configuration.key == DefaultConfigurations.ConfigKeyPagingMaxRows && (count < 1 || count > Int.MaxValue)        => invalid
           case converted                                                                                                                      => converted
         }
     }

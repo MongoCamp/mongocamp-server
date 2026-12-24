@@ -33,8 +33,16 @@ object LuceneQueryTools {
   /** A filter that cannot be parsed or that the driver cannot convert (for example open ranges, which fail with a NullPointerException there). */
   case class InvalidFilterException(reason: String) extends RuntimeException(reason)
 
+  /** The parser is recursive for every parenthesis. All of them are counted, not the nested levels: a parenthesis in a text or in a regular expression cannot be
+    * told apart without the parser.
+    */
+  private val MaxParentheses = 1000
+
   /** Parses a filter string. The conversion is part of the check, it is run again for the request. Every failure is an [[InvalidFilterException]]. */
-  def parseFilter(input: String): Query =
+  def parseFilter(input: String): Query = {
+    if (input.count(_ == '(') > MaxParentheses) {
+      throw InvalidFilterException(s"the filter has more than $MaxParentheses opening parentheses")
+    }
     try {
       val query = LuceneQueryConverter.parse(input, "")
       LuceneQueryConverter.toDocument(query)
@@ -47,6 +55,7 @@ object LuceneQueryTools {
         val reason = Option(e.getMessage).flatMap(_.linesIterator.map(_.trim).find(_.nonEmpty)).getOrElse("the filter syntax is not supported")
         throw InvalidFilterException(reason)
     }
+  }
 
   /** The filter of a parsed query as a map for the database, an empty map without a query. The `_id` and date conversion of the document routes is applied
     * afterwards by `MongoCampBsonConverter.convertFields`, as for every other filter.

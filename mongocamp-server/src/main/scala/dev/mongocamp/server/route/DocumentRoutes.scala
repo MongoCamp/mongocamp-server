@@ -27,6 +27,7 @@ import dev.mongocamp.server.model.MongoFindRequest
 import dev.mongocamp.server.model.SearchRequest
 import dev.mongocamp.server.model.UpdateResponse
 import dev.mongocamp.server.plugin.RoutesPlugin
+import dev.mongocamp.server.route.JsonBody.jsonBody
 import dev.mongocamp.server.route.parameter.paging.Paging
 import dev.mongocamp.server.route.parameter.paging.PagingFunctions
 import dev.mongocamp.server.route.parameter.ExtendedJsonFunctions
@@ -39,7 +40,6 @@ import sttp.capabilities.pekko.PekkoStreams
 import sttp.model.Method
 import sttp.model.StatusCode
 import sttp.tapir._
-import sttp.tapir.json.circe.jsonBody
 import sttp.tapir.server.ServerEndpoint
 
 object DocumentRoutes extends CollectionBaseRoute with RoutesPlugin {

@@ -56,6 +56,11 @@ class ConfigurationValueSuite extends MongoCampBaseServerSuite {
     assertEquals(update("AUTH_SECRET", s"\"$mask\"")._1, 400)
   }
 
+  test("the most rows of a page are a number from 1 to the greatest Int") {
+    List("0", "-1", "2147483648").foreach(assertRefused("PAGING_MAX_ROWS", _))
+    assertStored("PAGING_MAX_ROWS", "200")
+  }
+
   test("a value of another type is refused") {
     assertRefused("AUTH_APIKEYLENGTH", "\"abc\"")
     assertRefused("AUTH_APIKEYLENGTH", "1.5")

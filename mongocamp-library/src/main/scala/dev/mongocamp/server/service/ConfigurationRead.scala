@@ -11,9 +11,9 @@ import dev.mongocamp.server.exception.MongoCampException
 import dev.mongocamp.server.model.MongoCampConfiguration
 import dev.mongocamp.server.model.MongoCampConfigurationExtensions._
 import dev.mongocamp.server.service.ConfigurationRead.configCache
-import dev.mongocamp.server.service.ConfigurationRead.CachedConfiguration
 import dev.mongocamp.server.service.ConfigurationRead.isDefaultConfigsRegistered
 import dev.mongocamp.server.service.ConfigurationRead.nonPersistentConfigs
+import dev.mongocamp.server.service.ConfigurationRead.CachedConfiguration
 import io.circe.parser.decode
 import org.mongodb.scala.bson.Document
 import org.mongodb.scala.documentToUntypedDocument
@@ -48,7 +48,9 @@ trait ConfigurationRead extends LazyLogging {
       else {
         checkAndUpdateWithEnv(key)
         val stored = getConfigFromDatabase(key)
-        stored.foreach(configuration => configCache.put(key, CachedConfiguration(envValue, configuration)))
+        stored.foreach(
+          configuration => configCache.put(key, CachedConfiguration(envValue, configuration))
+        )
         stored
       }
     }
@@ -106,6 +108,7 @@ trait ConfigurationRead extends LazyLogging {
     registerConfig(ConfigKeyRateLimitTrustedProxies, MongoCampConfiguration.confTypeStringList)
     registerConfig(ConfigKeyFilterTimeZone, MongoCampConfiguration.confTypeString)
     registerConfig(ConfigKeyImportMaxBytes, MongoCampConfiguration.confTypeLong)
+    registerConfig(ConfigKeyPagingMaxRows, MongoCampConfiguration.confTypeLong)
 
     registerConfig(ConfigKeyAuthBearer, MongoCampConfiguration.confTypeBoolean, needsRestartForActivation = true)
     registerConfig(ConfigKeyAuthBasic, MongoCampConfiguration.confTypeBoolean, needsRestartForActivation = true)

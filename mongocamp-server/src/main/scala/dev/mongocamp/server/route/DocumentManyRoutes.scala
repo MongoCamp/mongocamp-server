@@ -23,6 +23,7 @@ import dev.mongocamp.server.model.InsertError
 import dev.mongocamp.server.model.InsertResponse
 import dev.mongocamp.server.model.UpdateRequest
 import dev.mongocamp.server.model.UpdateResponse
+import dev.mongocamp.server.route.JsonBody.jsonBody
 import org.bson.types.ObjectId
 import org.mongodb.scala.bson.Document
 import org.mongodb.scala.model.InsertManyOptions
@@ -32,7 +33,6 @@ import sttp.capabilities.pekko.PekkoStreams
 import sttp.capabilities.WebSockets
 import sttp.model.Method
 import sttp.model.StatusCode
-import sttp.tapir.json.circe.jsonBody
 import sttp.tapir.query
 import sttp.tapir.server.ServerEndpoint
 import sttp.tapir.stringToPath
@@ -140,6 +140,15 @@ object DocumentManyRoutes extends CollectionBaseRoute {
     if (luceneFilter.isDefined) LuceneQueryTools.toFilterMap(luceneFilter, collection) else bodyFilter
   }
 
+  /** The most documents in the event of an update or delete of many documents: they are in the memory as a whole and are sent to all instances. */
+  private[server] val MaxOldValues = 100
+
+  // the former documents for the event, and whether there are more of them
+  private def oldValuesForEvent(dao: MongoDAO[Document], filter: Map[String, Any]): (List[Document], Boolean) = {
+    val documents = dao.find(filter, Map(), Map(), MaxOldValues + 1).resultList()
+    (documents.take(MaxOldValues), documents.size > MaxOldValues)
+  }
+
   val updateManyEndpoint = writeCollectionEndpoint
     .in("documents")
     .in("many")
@@ -168,9 +177,8 @@ object DocumentManyRoutes extends CollectionBaseRoute {
       val documentMap = parameter.document
       val filter      = convertFields(effectiveFilter(authorizedCollectionRequest.collection, parameter.filter, luceneFilter))
       rejectEmptyFilter(filter, matchAll)
-      // on a match all operation this loads every document for the event
-      val oldValues = dao.find(filter).resultList()
-      val result    = dao.updateMany(filter, documentFromScalaMap(convertToOperationMap(convertFields(documentMap)))).result()
+      val (oldValues, truncated) = oldValuesForEvent(dao, filter)
+      val result                 = dao.updateMany(filter, documentFromScalaMap(convertToOperationMap(convertFields(documentMap)))).result()
       val updateResponse = UpdateResponse(
         result.wasAcknowledged(),
         Option(result.getUpsertedId)
@@ -181,7 +189,7 @@ object DocumentManyRoutes extends CollectionBaseRoute {
         result.getModifiedCount,
         result.getMatchedCount
       )
-      EventSystem.publish(UpdateDocumentEvent(authorizedCollectionRequest.userInformation, updateResponse, oldValues))
+      EventSystem.publish(UpdateDocumentEvent(authorizedCollectionRequest.userInformation, updateResponse, oldValues, truncated))
       updateResponse
     })
   }
@@ -213,11 +221,10 @@ object DocumentManyRoutes extends CollectionBaseRoute {
       val dao          = MongoDatabase.databaseProvider.dao(authorizedCollectionRequest.collection)
       val deleteFilter = convertFields(effectiveFilter(authorizedCollectionRequest.collection, parameter, luceneFilter))
       rejectEmptyFilter(deleteFilter, matchAll)
-      // on a match all operation this loads every document for the event
-      val oldValues      = dao.find(deleteFilter).resultList()
-      val result         = dao.deleteMany(deleteFilter).result()
-      val deleteResponse = DeleteResponse(result.wasAcknowledged(), result.getDeletedCount)
-      EventSystem.publish(DeleteDocumentEvent(authorizedCollectionRequest.userInformation, deleteResponse, oldValues))
+      val (oldValues, truncated) = oldValuesForEvent(dao, deleteFilter)
+      val result                 = dao.deleteMany(deleteFilter).result()
+      val deleteResponse         = DeleteResponse(result.wasAcknowledged(), result.getDeletedCount)
+      EventSystem.publish(DeleteDocumentEvent(authorizedCollectionRequest.userInformation, deleteResponse, oldValues, truncated))
       deleteResponse
     })
   }

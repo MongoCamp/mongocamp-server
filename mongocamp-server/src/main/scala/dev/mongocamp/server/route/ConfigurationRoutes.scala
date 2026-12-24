@@ -12,6 +12,7 @@ import dev.mongocamp.server.model.MongoCampConfiguration
 import dev.mongocamp.server.model.MongoCampConfigurationExtensions._
 import dev.mongocamp.server.model.SettingsResponse
 import dev.mongocamp.server.plugin.RoutesPlugin
+import dev.mongocamp.server.route.JsonBody.jsonBody
 import dev.mongocamp.server.service.ConfigurationService
 import dev.mongocamp.server.service.ConfigurationValueService
 import dev.mongocamp.server.Server
@@ -25,7 +26,6 @@ import sttp.capabilities.WebSockets
 import sttp.model.Method
 import sttp.model.StatusCode
 import sttp.tapir._
-import sttp.tapir.json.circe.jsonBody
 import sttp.tapir.server.ServerEndpoint
 
 object ConfigurationRoutes extends BaseRoute with RoutesPlugin with LazyLogging {

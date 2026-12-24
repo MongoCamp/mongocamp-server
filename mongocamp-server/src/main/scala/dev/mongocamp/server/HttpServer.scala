@@ -28,6 +28,8 @@ object HttpServer extends LazyLogging {
       })
       // the exception handler is added as the last (innermost) interceptor, so that its responses also get the headers of the other interceptors (cors, server, request id)
       .exceptionHandler(None)
+      // no 405 for a known path with another method: the import and the routes of the plugins come after, then the handler for unknown routes of the server
+      .rejectHandler(None)
       .decodeFailureHandler(MongoCampDefaultDecodeFailureHandler.handler)
       .serverLog(MongoCampHttpServerLog.serverLog())
       .addInterceptor(new CorsInterceptor())

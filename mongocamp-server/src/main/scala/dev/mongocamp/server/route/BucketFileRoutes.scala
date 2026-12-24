@@ -2,6 +2,7 @@ package dev.mongocamp.server.route
 
 import better.files.File
 import dev.mongocamp.driver.mongodb._
+import dev.mongocamp.server.converter.CirceSchema
 import dev.mongocamp.server.converter.MongoCampBsonConverter.convertFields
 import dev.mongocamp.server.converter.MongoCampBsonConverter.convertIdField
 import dev.mongocamp.server.database.paging.MongoPaginatedFilter
@@ -20,6 +21,7 @@ import dev.mongocamp.server.model.auth.AuthorizedCollectionRequest
 import dev.mongocamp.server.plugin.RoutesPlugin
 import dev.mongocamp.server.route.file.FileFunctions.fileResult
 import dev.mongocamp.server.route.file.FileResult
+import dev.mongocamp.server.route.JsonBody.jsonBody
 import dev.mongocamp.server.route.parameter.paging.Paging
 import dev.mongocamp.server.route.parameter.paging.PagingFunctions
 import dev.mongocamp.server.service.ExistingResourceService
@@ -33,7 +35,6 @@ import sttp.model.Method
 import sttp.model.Part
 import sttp.model.StatusCode
 import sttp.tapir._
-import sttp.tapir.json.circe.jsonBody
 import sttp.tapir.server.ServerEndpoint
 
 object BucketFileRoutes extends BucketBaseRoute with RoutesPlugin {
@@ -56,23 +57,28 @@ object BucketFileRoutes extends BucketBaseRoute with RoutesPlugin {
       bucketRequest => parameter => findAllInBucket(bucketRequest, parameter)
     )
 
+  private def readJsonMap(text: String): Map[String, Any] = {
+    if (CirceSchema.isTooDeep(text)) throw MongoCampException.badRequestException(s"the JSON has more than ${CirceSchema.MaxJsonDepth} nested levels")
+    decode[Map[String, Any]](text).getOrElse(Map[String, Any]())
+  }
+
   def findAllInBucket(
     authorizedCollectionRequest: AuthorizedCollectionRequest,
     parameter: (Option[String], Option[String], Option[String], Paging)
   ): Future[Either[(StatusCode, ErrorDescription, ErrorDescription), (List[FileInformation], PaginationInfo)]] = {
     val filter: Map[String, Any] = parameter._1
       .map(
-        value => decode[Map[String, Any]](value).getOrElse(Map[String, Any]())
+        value => readJsonMap(value)
       )
       .getOrElse(Map[String, Any]())
     val sort: Map[String, Any] = parameter._2
       .map(
-        value => decode[Map[String, Any]](value).getOrElse(Map[String, Any]())
+        value => readJsonMap(value)
       )
       .getOrElse(Map[String, Any]())
     val projection: Map[String, Any] = parameter._3
       .map(
-        value => decode[Map[String, Any]](value).getOrElse(Map[String, Any]())
+        value => readJsonMap(value)
       )
       .getOrElse(Map[String, Any]())
     findInBucket(authorizedCollectionRequest, (MongoFindRequest(filter, sort, projection), parameter._4))
@@ -147,7 +153,7 @@ object BucketFileRoutes extends BucketBaseRoute with RoutesPlugin {
     parameter: (FileUploadForm, Option[String])
   ): Future[Either[(StatusCode, ErrorDescription, ErrorDescription), InsertResponse]] = {
     Future.successful(Right {
-      val metadata: Map[String, Any] = convertFields(decode[Map[String, Any]](parameter._1.metaData).getOrElse(Map[String, Any]()))
+      val metadata: Map[String, Any] = convertFields(readJsonMap(parameter._1.metaData))
       val uploadedFile               = better.files.File(parameter._1.file.body.getPath)
       val fileName                   = parameter._2.getOrElse(parameter._1.file.otherDispositionParams.getOrElse("filename", uploadedFile.name))
       if (FileAdapterHolder.isGridfsHolder) {

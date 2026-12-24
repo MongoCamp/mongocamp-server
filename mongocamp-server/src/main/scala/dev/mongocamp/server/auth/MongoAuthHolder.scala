@@ -1,5 +1,6 @@
 package dev.mongocamp.server.auth
 
+import com.typesafe.scalalogging.LazyLogging
 import dev.mongocamp.driver.mongodb._
 import dev.mongocamp.server.config.DefaultConfigurations
 import dev.mongocamp.server.database.paging.MongoPaginatedFilter
@@ -21,15 +22,16 @@ import dev.mongocamp.server.service.ConfigurationService
 import org.mongodb.scala.model.Filters
 import org.mongodb.scala.result.UpdateResult
 import scala.util.Random
+import scala.util.Try
 import sttp.model.StatusCode
 
-class MongoAuthHolder extends AuthHolder {
+class MongoAuthHolder extends AuthHolder with LazyLogging {
 
-  private val KeyUserId   = "userId"
-  private val KeyApiKey   = "apiKey"
+  private val KeyUserId     = "userId"
+  private val KeyApiKey     = "apiKey"
   private val KeyApiKeyHash = "apiKeyHash"
-  private val KeyPassword = "password"
-  private val KeyRoles    = "roles"
+  private val KeyPassword   = "password"
+  private val KeyRoles      = "roles"
 
   private val KeyName = "name"
 
@@ -66,6 +68,7 @@ class MongoAuthHolder extends AuthHolder {
         println(s"* Password: $newPassword")
         println("****************************************")
       }
+      createApiKeyIndices()
       hashApiKeys()
       true
     }
@@ -73,6 +76,15 @@ class MongoAuthHolder extends AuthHolder {
       case _: Exception => false
     }
   }
+
+  /** At every start: the users of an older version or of a restored backup have no index, and every request with an api key looks for its user. */
+  private def createApiKeyIndices(): Unit =
+    List(KeyApiKeyHash, KeyApiKey).foreach(
+      key =>
+        Try(userDao.createIndexForField(key).result()).failed.foreach(
+          e => logger.warn(s"could not create the index for $key: ${e.getMessage}")
+        )
+    )
 
   /** Stores the plain api keys of an older version as their hash. The keys stay valid, but they cannot be read any more. */
   def hashApiKeys(): Unit = {
@@ -174,7 +186,9 @@ class MongoAuthHolder extends AuthHolder {
       userDao.find(Map(KeyApiKeyHash -> SecretHash.sha256(apiKey))).resultOption().orElse {
         // a plain key of an older version that was not replaced at the start (a restored backup)
         val user = userDao.find(Map(KeyApiKey -> apiKey)).resultOption()
-        user.foreach(_ => replacePlainApiKey(apiKey))
+        user.foreach(
+          _ => replacePlainApiKey(apiKey)
+        )
         user.map(_.copy(apiKey = None))
       }
     }

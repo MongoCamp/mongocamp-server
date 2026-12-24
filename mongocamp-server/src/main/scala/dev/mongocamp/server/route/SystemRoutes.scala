@@ -8,6 +8,7 @@ import dev.mongocamp.server.model.ClusterInformation
 import dev.mongocamp.server.model.SystemInfo
 import dev.mongocamp.server.model.SystemStats
 import dev.mongocamp.server.plugin.RoutesPlugin
+import dev.mongocamp.server.route.JsonBody.jsonBody
 import dev.mongocamp.server.service.CapabilitiesService
 import dev.mongocamp.server.service.MongoDbInfoService
 import dev.mongocamp.server.service.SystemStatsService
@@ -18,7 +19,6 @@ import sttp.capabilities.pekko.PekkoStreams
 import sttp.model.Method
 import sttp.model.StatusCode
 import sttp.tapir._
-import sttp.tapir.json.circe.jsonBody
 import sttp.tapir.server.ServerEndpoint
 
 object SystemRoutes extends BaseRoute with RoutesPlugin {
