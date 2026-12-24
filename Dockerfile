@@ -29,4 +29,5 @@ WORKDIR /opt/bin/
 RUN echo 'debconf debconf/frontend select Noninteractive' | debconf-set-selections; apt-get update; apt-get install -y snappy-dev zlib-dev bash; apt-get -y upgrade;
 RUN mkdir -p /opt/mongocamp/plugins; chmod -R 777 /opt/mongocamp/plugins; chmod +x /opt/bin/mongocamp-cli; chmod +x /opt/bin/server-raw; apt-get update;
 RUN mkdir -p $PLUGINS_DIRECTORY; chmod -R 777 $PLUGINS_DIRECTORY; chmod +x /opt/bin/mongocamp-cli;
-ENTRYPOINT ./mongocamp-cli run $MODE
+# exec: the CLI gets the signal of docker stop, not the shell
+ENTRYPOINT exec ./mongocamp-cli run $MODE

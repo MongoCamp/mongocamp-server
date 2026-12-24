@@ -1,8 +1,6 @@
 package dev.mongocamp.server.model.auth
 
 import dev.mongocamp.server.auth.AuthHolder
-import dev.mongocamp.server.model.BucketInformation.BucketCollectionSuffix
-import dev.mongocamp.server.model.ModelConstants
 
 /** @param disabled
   *   a disabled user neither logs in nor sends requests, also with a token or an api key
@@ -11,72 +9,50 @@ case class UserInformation(userId: String, password: String, apiKey: Option[Stri
 
   def getRoles: List[Role] = AuthHolder.handler.findRoles(this)
 
-  def getGrants: List[Grant] = {
-    val roleGrants = getRoles
-      .flatMap(_.collectionGrants)
-      .groupBy[(String, String)](
-        grant => (grant.name, grant.grantType)
-      )
-    roleGrants
-      .map(
-        roleGroup => Grant(roleGroup._1._1, roleGroup._2.exists(_.read), roleGroup._2.exists(_.write), roleGroup._2.exists(_.administrate), roleGroup._1._2)
-      )
-      .toList
-  }
+  /** The rights of the user, read from the roles now. Every call reads the roles, so use one result for all checks of a request, and never keep it longer: a right
+    * that is taken away has to be gone with the next request.
+    */
+  def resolvePermissions: UserPermissions = UserPermissions(getRoles)
 
-  def getCollectionGrants: List[Grant] = {
-    val allGrands = getGrants
-    allGrands.filter(_.grantType.equalsIgnoreCase(ModelConstants.grantTypeCollection)) ++ allGrands
-      .filter(
-        grant => grant.grantType.equalsIgnoreCase(ModelConstants.grantTypeBucketMeta)
-      )
-      .map(
-        grant => grant.copy(name = s"${grant.name}$BucketCollectionSuffix")
-      )
-  }
+  def getGrants: List[Grant] = resolvePermissions.grants
 
-  private def hasCollectionGrant(collection: String, right: Grant => Boolean): Boolean = {
-    isAdmin || getCollectionGrants.exists(
-      collectionGrant => {
-        val grantName         = collectionGrant.name
-        val isCollectionGrant = grantName.equalsIgnoreCase(collection) || grantName.equalsIgnoreCase(AuthorizedCollectionRequest.all)
-        // a bucket meta grant for all buckets ("*.files") covers every bucket meta collection
-        val isBucketMetaGrant =
-          grantName.equalsIgnoreCase(s"${AuthorizedCollectionRequest.all}$BucketCollectionSuffix") && collection.endsWith(BucketCollectionSuffix)
-        (isCollectionGrant || isBucketMetaGrant) && right(collectionGrant)
-      }
-    )
-  }
+  def getCollectionGrants: List[Grant] = resolvePermissions.collectionGrants
 
-  def permissionsFor(collection: String): CollectionPermission =
-    CollectionPermission(collection, canRead(collection), canWrite(collection), canAdministrate(collection))
+  def permissionsFor(collection: String): CollectionPermission = resolvePermissions.permissionsFor(collection)
 
   /** Every given collection the user may use in some way, with the resolved rights. */
-  def permissionsFor(collections: List[String]): List[CollectionPermission] =
-    collections
-      .map(permissionsFor)
-      .filter(
-        p => p.read || p.write || p.administrate
+  def permissionsFor(collections: List[String]): List[CollectionPermission] = resolvePermissions.permissionsFor(collections)
+
+  def canRead(collection: String): Boolean = resolvePermissions.canRead(collection)
+
+  def canWrite(collection: String): Boolean = resolvePermissions.canWrite(collection)
+
+  def canAdministrate(collection: String): Boolean = resolvePermissions.canAdministrate(collection)
+
+  def getBucketGrants: List[Grant] = resolvePermissions.bucketGrants
+
+  def isAdmin: Boolean = resolvePermissions.isAdmin
+
+  def toResultUser: UserProfile = toResultUser(resolvePermissions)
+
+  def toResultUser(permissions: UserPermissions): UserProfile = UserProfile(userId, permissions.isAdmin, apiKey, roles, permissions.grants, disabled)
+
+}
+
+object UserInformation {
+
+  /** The profiles of many users, the roles are read once for all users with the same roles. */
+  def toResultUsers(users: List[UserInformation]): List[UserProfile] = {
+    val permissions = users
+      .map(_.roles)
+      .distinct
+      .map(
+        roles => roles -> UserPermissions(AuthHolder.handler.findRoles(roles))
       )
-
-  def canRead(collection: String): Boolean = hasCollectionGrant(collection, _.read)
-
-  def canWrite(collection: String): Boolean = hasCollectionGrant(collection, _.write)
-
-  def canAdministrate(collection: String): Boolean = hasCollectionGrant(collection, _.administrate)
-
-  def getBucketGrants: List[Grant] = {
-    getGrants.filter(
-      grant => grant.grantType.equalsIgnoreCase(ModelConstants.grantTypeBucketMeta) || grant.grantType.equalsIgnoreCase(ModelConstants.grantTypeBucket)
+      .toMap
+    users.map(
+      user => user.toResultUser(permissions(user.roles))
     )
-  }
-
-  def isAdmin: Boolean = {
-    getRoles.exists(_.isAdmin)
-  }
-
-  def toResultUser: UserProfile = {
-    UserProfile(userId, isAdmin, apiKey, roles, getGrants, disabled)
   }
 
 }

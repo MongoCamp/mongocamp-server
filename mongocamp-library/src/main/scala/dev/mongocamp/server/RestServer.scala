@@ -19,7 +19,5 @@ trait RestServer extends LazyLogging {
 
   def shutdown(): Unit
 
-  sys.addShutdownHook(
-    () => shutdown()
-  )
+  sys.addShutdownHook(shutdown())
 }

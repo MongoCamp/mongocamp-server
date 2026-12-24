@@ -8,6 +8,7 @@ import dev.mongocamp.server.converter.LuceneQueryTools
 import dev.mongocamp.server.converter.MongoCampBsonConverter.convertFields
 import dev.mongocamp.server.converter.MongoCampBsonConverter.convertToOperationMap
 import dev.mongocamp.server.converter.MongoCampBsonConverter.idToString
+import dev.mongocamp.server.database.LongOperation
 import dev.mongocamp.server.database.MongoDatabase
 import dev.mongocamp.server.event.document.CreateDocumentEvent
 import dev.mongocamp.server.event.document.DeleteDocumentEvent
@@ -81,7 +82,7 @@ object DocumentManyRoutes extends CollectionBaseRoute {
   }
 
   private def insertOrdered(dao: MongoDAO[Document], documents: List[Document]): InsertResponse = {
-    val result    = dao.insertMany(documents).result()
+    val result    = dao.insertMany(documents).result(LongOperation.MaxWait)
     val listOfIds = result.getInsertedIds.values().asScala.map(idToString).toList
     InsertResponse(result.wasAcknowledged(), listOfIds, Some(listOfIds.size.toLong), Some(List()))
   }
@@ -92,7 +93,7 @@ object DocumentManyRoutes extends CollectionBaseRoute {
       document => if (document.contains("_id")) document else document + ("_id" -> new ObjectId())
     )
     try {
-      dao.insertMany(withIds, new InsertManyOptions().ordered(false)).result()
+      dao.insertMany(withIds, new InsertManyOptions().ordered(false)).result(LongOperation.MaxWait)
       val ids = withIds.map(
         document => idToString(document.get("_id").get)
       )
@@ -145,7 +146,7 @@ object DocumentManyRoutes extends CollectionBaseRoute {
 
   // the former documents for the event, and whether there are more of them
   private def oldValuesForEvent(dao: MongoDAO[Document], filter: Map[String, Any]): (List[Document], Boolean) = {
-    val documents = dao.find(filter, Map(), Map(), MaxOldValues + 1).resultList()
+    val documents = dao.find(filter, Map(), Map(), MaxOldValues + 1).resultList(LongOperation.MaxWait)
     (documents.take(MaxOldValues), documents.size > MaxOldValues)
   }
 
@@ -178,7 +179,7 @@ object DocumentManyRoutes extends CollectionBaseRoute {
       val filter      = convertFields(effectiveFilter(authorizedCollectionRequest.collection, parameter.filter, luceneFilter))
       rejectEmptyFilter(filter, matchAll)
       val (oldValues, truncated) = oldValuesForEvent(dao, filter)
-      val result                 = dao.updateMany(filter, documentFromScalaMap(convertToOperationMap(convertFields(documentMap)))).result()
+      val result                 = dao.updateMany(filter, documentFromScalaMap(convertToOperationMap(convertFields(documentMap)))).result(LongOperation.MaxWait)
       val updateResponse = UpdateResponse(
         result.wasAcknowledged(),
         Option(result.getUpsertedId)
@@ -222,7 +223,7 @@ object DocumentManyRoutes extends CollectionBaseRoute {
       val deleteFilter = convertFields(effectiveFilter(authorizedCollectionRequest.collection, parameter, luceneFilter))
       rejectEmptyFilter(deleteFilter, matchAll)
       val (oldValues, truncated) = oldValuesForEvent(dao, deleteFilter)
-      val result                 = dao.deleteMany(deleteFilter).result()
+      val result                 = dao.deleteMany(deleteFilter).result(LongOperation.MaxWait)
       val deleteResponse         = DeleteResponse(result.wasAcknowledged(), result.getDeletedCount)
       EventSystem.publish(DeleteDocumentEvent(authorizedCollectionRequest.userInformation, deleteResponse, oldValues, truncated))
       deleteResponse

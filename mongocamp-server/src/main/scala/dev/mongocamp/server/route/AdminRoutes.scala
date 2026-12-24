@@ -62,7 +62,7 @@ object AdminRoutes extends BaseRoute with RoutesPlugin {
   def listUsers(parameter: (Option[String], Paging)): Future[Either[(StatusCode, ErrorDescription, ErrorDescription), (List[UserProfile], PaginationInfo)]] = {
     Future.successful {
       val users = AuthHolder.handler.allUsers(parameter._1, parameter._2)
-      Right(users._1.map(_.toResultUser), users._2)
+      Right(UserInformation.toResultUsers(users._1), users._2)
     }
   }
 
