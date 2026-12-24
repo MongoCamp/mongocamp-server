@@ -40,6 +40,7 @@ import org.apache.pekko.http.scaladsl.server.Directives.extractRequestContext
 import org.apache.pekko.http.scaladsl.server.Directives.handleRejections
 import org.apache.pekko.http.scaladsl.server.Directives.options
 import org.apache.pekko.http.scaladsl.server.Directives.reject
+import org.apache.pekko.http.scaladsl.server.Directives.withExecutionContext
 import org.apache.pekko.http.scaladsl.server.Directives.withRequestTimeout
 import org.apache.pekko.http.scaladsl.server.Directives.withSizeLimit
 import org.apache.pekko.http.scaladsl.server.MethodRejection
@@ -172,7 +173,10 @@ object Server extends LazyLogging with RouteConcatenation with RestServer {
     }
 
   private def routeHandler(r: Route): Route = handleRejections(unknownRouteHandler) {
-    preflightRequestHandler ~ preLoadedRoutes.foldLeft[Route](reject)(_ ~ _) ~ r ~ afterLoadedRoutes.foldLeft[Route](reject)(_ ~ _)
+    // tapir runs the endpoints with the execution context of the route
+    withExecutionContext(ActorHandler.requestExecutionContext) {
+      preflightRequestHandler ~ preLoadedRoutes.foldLeft[Route](reject)(_ ~ _) ~ r ~ afterLoadedRoutes.foldLeft[Route](reject)(_ ~ _)
+    }
   }
 
   private def activateServerPlugins(): Unit = {

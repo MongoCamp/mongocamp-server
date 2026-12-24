@@ -6,6 +6,7 @@ import java.nio.charset.StandardCharsets.UTF_8
 import java.security.MessageDigest
 import java.security.SecureRandom
 import java.util.Base64
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Semaphore
 import java.util.concurrent.TimeUnit
 import java.util.HexFormat
@@ -13,7 +14,10 @@ import javax.crypto.spec.SecretKeySpec
 import javax.crypto.Mac
 import org.bouncycastle.crypto.generators.SCrypt
 import scala.concurrent.blocking
+import scala.concurrent.duration.Duration
 import scala.concurrent.duration.DurationInt
+import scala.concurrent.Await
+import scala.concurrent.Promise
 import scala.util.Try
 import sttp.model.StatusCode
 
@@ -69,17 +73,37 @@ object SecretHash {
   def verifyPassword(password: String, stored: String): Boolean = {
     if (isScrypt(stored)) {
       val cacheKey = verifiedCacheKey(password, stored)
-      verified.getIfPresent(cacheKey).isDefined || {
-        val valid = verifyScrypt(password, stored)
-        if (valid) verified.put(cacheKey, true)
-        valid
-      }
+      verified.getIfPresent(cacheKey).isDefined || verifyOnce(cacheKey, password, stored)
     }
     else {
       val valid = MessageDigest.isEqual(sha256(password).getBytes(UTF_8), stored.toLowerCase.getBytes(UTF_8))
       // the answer must not be faster than the one for a user with a new hash
       if (!valid) verifyNothing(password)
       valid
+    }
+  }
+
+  // the requests of a client with Basic auth come at the same time: one of them calculates, the other ones take its result
+  private val calculating = new ConcurrentHashMap[String, Promise[Boolean]]()
+
+  private def verifyOnce(cacheKey: String, password: String, stored: String): Boolean = {
+    val own     = Promise[Boolean]()
+    val started = calculating.putIfAbsent(cacheKey, own)
+    if (started != null) {
+      Await.result(started.future, Duration.Inf)
+    }
+    else {
+      try {
+        // another one can have finished between the look into the cache and here
+        val result = Try(verified.getIfPresent(cacheKey).isDefined || verifyScrypt(password, stored))
+        if (result.getOrElse(false)) verified.put(cacheKey, true)
+        own.complete(result)
+        result.get
+      }
+      finally {
+        calculating.remove(cacheKey)
+        own.tryFailure(new IllegalStateException("the check of the password was stopped"))
+      }
     }
   }
 

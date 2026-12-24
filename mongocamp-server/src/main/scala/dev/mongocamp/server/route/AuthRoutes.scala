@@ -12,6 +12,7 @@ import dev.mongocamp.server.event.user.UpdateApiKeyEvent
 import dev.mongocamp.server.event.user.UpdatePasswordEvent
 import dev.mongocamp.server.event.EventSystem
 import dev.mongocamp.server.exception.ErrorDescription
+import dev.mongocamp.server.exception.MongoCampException
 import dev.mongocamp.server.model.auth._
 import dev.mongocamp.server.model.JsonValue
 import dev.mongocamp.server.route.JsonBody.jsonBody
@@ -53,6 +54,11 @@ object AuthRoutes extends BaseRoute {
     Future.successful {
       val user                     = AuthHolder.requireEnabled(LoginLimiter.findUser(loginInformation.userId, loginInformation.password, address))
       val loginResult: LoginResult = AuthHolder.handler.generateLoginResult(user)
+      // a password that was changed while this one was checked has ended the tokens before this token was there
+      if (!AuthHolder.handler.findUserOption(user.userId).exists(_.password == user.password)) {
+        TokenCache.invalidateToken(loginResult.authToken)
+        throw MongoCampException.userOrPasswordException
+      }
       EventSystem.publish(LoginEvent(user))
       Right(loginResult)
     }
