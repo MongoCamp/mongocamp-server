@@ -61,6 +61,15 @@
       "name":"java.math.BigInteger"
     },
     {
+      "name":"scala.math.BigDecimal"
+    },
+    {
+      "name":"scala.math.BigInt"
+    },
+    {
+      "name":"scala.math.ScalaNumber"
+    },
+    {
       "name":"java.util.ArrayList"
     },
     {
