@@ -41,9 +41,8 @@ case class MongoPaginatedAggregation[A <: Any](dao: MongoDAO[A], allowDiskUse: B
     val dbResponse = dao.findAggregated(pipeline, allowDiskUse).result().asInstanceOf[Document]
 
     val count: Long = totalCount(dbResponse)
-    val allPages    = Math.ceil(count.toDouble / rows).toInt
     val list        = dbResponse.get("data").get.asArray().asScala.map(_.asDocument())
-    PaginationResult(list.toList, PaginationInfo(count, rows, page, allPages))
+    PaginationResult(list.toList, PaginationInfo(count, rows, page))
   }
 
   def countResult: Long = {
