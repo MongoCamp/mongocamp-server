@@ -61,6 +61,15 @@
       "name":"java.math.BigInteger"
     },
     {
+      "name":"java.math.MathContext"
+    },
+    {
+      "name":"java.math.RoundingMode"
+    },
+    {
+      "name":"java.lang.Enum"
+    },
+    {
       "name":"scala.math.BigDecimal"
     },
     {
