@@ -2,10 +2,12 @@ package dev.mongocamp.server.tests
 
 import better.files.File
 import dev.mongocamp.driver.mongodb.GenericObservable
+import dev.mongocamp.server.config.DefaultConfigurations
 import dev.mongocamp.server.database.MongoDatabase
 import dev.mongocamp.server.database.TestAdditions
 import dev.mongocamp.server.database.TestAdditions.copyResourceFileToTempDir
 import dev.mongocamp.server.model.BucketInformation.BucketCollectionSuffix
+import dev.mongocamp.server.service.ConfigurationService
 import dev.mongocamp.server.test.client.api.FileApi
 import dev.mongocamp.server.test.client.model.MongoFindRequest
 import dev.mongocamp.server.test.client.model.UpdateFileInformationRequest
@@ -108,6 +110,28 @@ class FileSuite extends MongoCampBaseServerSuite {
     assertEquals(responseResult.header("content-length"), Some(geoFile.size().toString))
     assertEquals(responseResult.header("content-type"), Some("application/octet-stream"))
     assert(responseResult.header("content-disposition").exists(_.startsWith("attachment; filename=")))
+  }
+
+  test("a file of more than 8 MB is stored, FILE_UPLOAD_MAX_BYTES is the limit".tag(ServerInProcess)) {
+    val key  = DefaultConfigurations.ConfigKeyFileUploadMaxBytes
+    val file = File.newTemporaryFile().writeByteArray(new Array[Byte](9000000))
+    def upload(metaData: String = "{}") = executeRequest(api.insertFile("", "", adminBearerToken, "")("upload-limit", file.toJava, metaData, Some("big.bin")))
+    try {
+      val stored = upload()
+      assertEquals(stored.code.code, 200)
+      val id = stored.body.toOption.get.insertedIds.head
+      assertEquals(executeRequestToResponse(api.getFileInformation("", "", adminBearerToken, "")("upload-limit", id)).length, 9000000L)
+      assertEquals(upload("\"" + "x" * (17 * 1024 * 1024) + "\"").code.code, 400)
+      ConfigurationService.updateConfig(key, 8000000L)
+      assertEquals(upload().code.code, 413)
+    }
+    finally {
+      ConfigurationService.updateConfig(key, 4294967296L)
+      file.delete()
+      List("files", "chunks").foreach(
+        name => MongoDatabase.databaseProvider.dao(s"upload-limit.$name").drop().result()
+      )
+    }
   }
 
   test("update file information just filename of fileId as admin") {

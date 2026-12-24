@@ -5,6 +5,7 @@ import dev.mongocamp.driver.mongodb._
 import dev.mongocamp.server.converter.CirceSchema
 import dev.mongocamp.server.converter.MongoCampBsonConverter.convertFields
 import dev.mongocamp.server.converter.MongoCampBsonConverter.convertIdField
+import dev.mongocamp.server.database.LongOperation
 import dev.mongocamp.server.database.paging.MongoPaginatedFilter
 import dev.mongocamp.server.database.paging.PaginationInfo
 import dev.mongocamp.server.database.FileInformationDao
@@ -133,7 +134,7 @@ object BucketFileRoutes extends BucketBaseRoute with RoutesPlugin {
   val insertEndpoint = writeBucketEndpoint
     .in("files")
     .in(
-      multipartBody[FileUploadForm]
+      multipartBody(using FileUploadForm.codec)
         .example(FileUploadForm(Part("testFile", File.newTemporaryFile("prefix", "suffix").toJava), "{\"metakey\":\"value1\"}"))
         .description("Request um neue Einträge mittels einer Datei anzulegen")
     )
@@ -158,7 +159,7 @@ object BucketFileRoutes extends BucketBaseRoute with RoutesPlugin {
       val fileName                   = parameter._2.getOrElse(parameter._1.file.otherDispositionParams.getOrElse("filename", uploadedFile.name))
       if (FileAdapterHolder.isGridfsHolder) {
         object FilesDAO extends GridFSDAO(MongoDatabase.databaseProvider, authorizedCollectionRequest.collection)
-        val result         = FilesDAO.uploadFile(fileName, uploadedFile, documentFromScalaMap(convertFields(metadata))).result()
+        val result         = FilesDAO.uploadFile(fileName, uploadedFile, documentFromScalaMap(convertFields(metadata))).result(LongOperation.MaxWait)
         val insertedResult = InsertResponse(wasAcknowledged = true, List(result.toHexString))
         EventSystem.publish(CreateFileEvent(authorizedCollectionRequest.userInformation, insertedResult))
         insertedResult
