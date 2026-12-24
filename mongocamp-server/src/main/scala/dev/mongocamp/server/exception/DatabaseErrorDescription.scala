@@ -67,6 +67,8 @@ object DatabaseErrorDescription {
     67, // CannotCreateIndex
     72, // InvalidOptions
     73, // InvalidNamespace
+    139, // JSInterpreterFailure
+    291, // NoQueryExecutionPlans: $near without an index
     121 // DocumentValidationFailure: a document that the validator of the collection refuses
   )
   // the server reports the checks of a stage or an expression ("a group specification must include an _id") with a code of the form Location<number>

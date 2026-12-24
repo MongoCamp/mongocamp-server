@@ -52,10 +52,10 @@ object DocumentRoutes extends CollectionBaseRoute with RoutesPlugin {
     )
     .in(query[List[String]]("sort").description("MongoDB sorting").default(List.empty).example(List.empty))
     .in(query[List[String]]("projection").description("MongoDB projection").default(List.empty).example(List.empty))
-    .in(PagingFunctions.pagingParameter)
+    .in(PagingFunctions.pagingWithCountParameter)
     .in(ExtendedJsonFunctions.extendedJsonParameter)
     .out(jsonBody[List[Map[String, Any]]])
-    .out(PagingFunctions.pagingHeaderOutput)
+    .out(PagingFunctions.pagingOptionalCountOutput)
     .summary("Documents in Collection")
     .description("Get Documents paginated from given Collection")
     .tag(apiName)
@@ -99,10 +99,10 @@ object DocumentRoutes extends CollectionBaseRoute with RoutesPlugin {
     .in("search")
     .in(jsonBody[SearchRequest].example(SearchRequest(Some("name:John AND age:[18 TO 65]"), Some(List("-age")), Some(List("name", "age")))))
     .in(LuceneQueryTools.caseInsensitiveInput)
-    .in(PagingFunctions.pagingParameter)
+    .in(PagingFunctions.pagingWithCountParameter)
     .in(ExtendedJsonFunctions.extendedJsonParameter)
     .out(jsonBody[List[Map[String, Any]]])
-    .out(PagingFunctions.pagingHeaderOutput)
+    .out(PagingFunctions.pagingOptionalCountOutput)
     .summary("Search Documents in Collection")
     .description(
       "The list of documents with the parameters in the request body: for filters that are too long for the URL (a URL of more than 2048 characters is refused by the server before the request is handled, without CORS headers). The filter is a Lucene query like in the list, the answer and the pagination headers are the same."
@@ -162,10 +162,10 @@ object DocumentRoutes extends CollectionBaseRoute with RoutesPlugin {
         )
       )
     )
-    .in(PagingFunctions.pagingParameter)
+    .in(PagingFunctions.pagingWithCountParameter)
     .in(ExtendedJsonFunctions.extendedJsonParameter)
     .out(jsonBody[List[Map[String, Any]]])
-    .out(PagingFunctions.pagingHeaderOutput)
+    .out(PagingFunctions.pagingOptionalCountOutput)
     .summary("Documents in Collection")
     .description("Alternative to GET Route for more complex queries and URL max. Length")
     .tag(apiName)
@@ -199,7 +199,7 @@ object DocumentRoutes extends CollectionBaseRoute with RoutesPlugin {
         searchRequest.projection
       )
 
-      val findResult = mongoPaginatedFilter.paginate(rowsPerPage, page)
+      val findResult = mongoPaginatedFilter.paginate(rowsPerPage, page, pagingInfo.count)
       val documents = findResult.databaseObjects.map(
         document => SecretFieldService.without(collection, MongoCampBsonConverter.documentToMap(document, mode))
       )

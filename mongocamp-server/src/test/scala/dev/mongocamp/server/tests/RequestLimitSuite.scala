@@ -190,6 +190,28 @@ class RequestLimitSuite extends MongoCampBaseServerSuite {
     dao.drop().result()
   }
 
+  test("count=none leaves out the number of all documents") {
+    val path = "requestLimitCount/documents"
+    (1 to 3).foreach(
+      i => assertEquals(send(Method.PUT, path, s"""{"i": $i}""").code.code, 200)
+    )
+    List("x-pagination-count-rows" -> "3", "x-pagination-count-pages" -> "2").foreach {
+      (header, value) =>
+        assertEquals(send(Method.GET, s"$path?rowsPerPage=2").header(header), Some(value))
+        assertEquals(send(Method.GET, s"$path?rowsPerPage=2&count=exact").header(header), Some(value))
+        assertEquals(send(Method.GET, s"$path?rowsPerPage=2&count=none").header(header), None)
+        assertEquals(send(Method.POST, s"$path?rowsPerPage=2&count=none", """{"filter": {}, "sort": {}, "projection": {}}""").header(header), None)
+    }
+    val response = send(Method.GET, s"$path?rowsPerPage=2&page=2&count=none")
+    assertEquals((response.code.code, response.header("x-pagination-current-page"), response.header("x-pagination-rows-per-page")), (200, Some("2"), Some("2")))
+    assert(response.body.exists(_.contains("\"i\"")), response.body.toString)
+    assertEquals(send(Method.GET, s"$path?count=some").code.code, 400)
+    // a filter that the database refuses is a 400 with and without the count
+    for (count <- List("exact", "none"); filter <- List("""{"loc": {"$near": [1, 2]}}""", """{"$where": "true"}""", """{"$or": [{"$where": "x("}]}""", """{"a": {"$foo": 1}}"""))
+      assertEquals(send(Method.POST, s"$path?count=$count", s"""{"filter": $filter, "sort": {}, "projection": {}}""").code.code, 400, s"$count $filter")
+    assertEquals(send(Method.DELETE, "requestLimitCount").code.code, 200)
+  }
+
   test("a request with an api key looks for the user with an index and not once per route".tag(ServerInProcess)) {
     val apiKey   = executeRequestToResponse(AdminApi().gnerateNewApiKeyForUser("", "", adminBearerToken, "")(TestAdditions.testUser)).value
     val database = MongoDatabase.databaseProvider.database()

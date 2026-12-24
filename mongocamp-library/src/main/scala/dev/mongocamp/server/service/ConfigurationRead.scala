@@ -46,13 +46,33 @@ trait ConfigurationRead extends LazyLogging {
         cachedOption
       }
       else {
-        checkAndUpdateWithEnv(key)
-        val stored = getConfigFromDatabase(key)
-        stored.foreach(
-          configuration => configCache.put(key, CachedConfiguration(envValue, configuration))
-        )
-        stored
+        if (envValue.isDefined) checkAndUpdateWithEnv(key)
+        loadIntoCache(key, envValue)
       }
+    }
+  }
+
+  // The values expire at about the same time, so one query reads all of them again. The ones that the environment sets are compared with it, one by one.
+  private def loadIntoCache(key: String, envValue: Option[String]): Option[MongoCampConfiguration] = {
+    val generation = ConfigurationRead.cacheGeneration
+    if (envValue.isDefined) {
+      val stored = getConfigFromDatabase(key)
+      ConfigurationRead.cacheUnlessChanged(generation, stored.map(CachedConfiguration(envValue, _)).toList)
+      stored
+    }
+    else {
+      val documents = ConfigDao().find().resultList()
+      val stored    = documents.find(_.getStringValue("key") == key).map(convertDocumentToConfiguration)
+      // a broken entry must not affect the other ones
+      val others = documents
+        .flatMap(
+          document => Try(convertDocumentToConfiguration(document)).toOption
+        )
+        .filter(
+          configuration => configuration.key != key && loadEnvValue(configuration.key).isEmpty
+        )
+      ConfigurationRead.cacheUnlessChanged(generation, (stored.toList ++ others).map(CachedConfiguration(None, _)))
+      stored
     }
   }
 
@@ -203,7 +223,7 @@ trait ConfigurationRead extends LazyLogging {
       val currentDefault = conf.getValue(configKey.toLowerCase().replace("_", ".")).unwrapped()
       val filter         = Map("key" -> configKey, "value" -> formerDefault, ConfigurationRead.ChangedAtField -> Map("$exists" -> false))
       ConfigDao().updateOne(documentFromScalaMap(filter), documentFromScalaMap(Map("$set" -> Map("value" -> currentDefault)))).result()
-      configCache.invalidate(configKey)
+      ConfigurationRead.invalidate(configKey)
     }
   }
 
@@ -243,7 +263,7 @@ trait ConfigurationRead extends LazyLogging {
               if (dbConfig.value == null || toStoredValue(dbConfig.value, dbConfig.configType) != storedValue) {
                 val mongoCampConfiguration = dbConfig.copy(value = storedValue, comment = "updated by env")
                 val replaceResult          = ConfigDao().replaceOne(Map("key" -> key), configurationToDocument(mongoCampConfiguration)).result()
-                configCache.invalidate(key)
+                ConfigurationRead.invalidate(key)
                 publishConfigUpdateEvent(key, envConfigValue, dbConfig.value, "checkAndUpdateWithEnv")
                 replaceResult.wasAcknowledged()
               }
@@ -508,6 +528,23 @@ object ConfigurationRead {
   private[service] val CacheDuration = 15.seconds
 
   private[service] val configCache = Scaffeine().recordStats().expireAfterWrite(CacheDuration).build[String, CachedConfiguration]()
+
+  private var generation = 0L
+
+  private[service] def cacheGeneration: Long = synchronized(generation)
+
+  private[service] def invalidate(key: String): Unit = synchronized {
+    generation += 1
+    configCache.invalidate(key)
+  }
+
+  // a value that was read before a change must not get into the cache after it
+  private[service] def cacheUnlessChanged(readAt: Long, configurations: List[CachedConfiguration]): Unit = synchronized {
+    if (readAt == generation)
+      configurations.foreach(
+        cached => configCache.put(cached.configuration.key, cached)
+      )
+  }
 
   private var isDefaultConfigsRegistered: Boolean = false
 

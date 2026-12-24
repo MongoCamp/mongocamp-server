@@ -47,6 +47,34 @@ class ConfigurationCacheSuite extends MongoCampBaseServerSuite {
     }
   }
 
+  test("one query reads all configurations again, a value that was read before a change is not used") {
+    val other       = DefaultConfigurations.ConfigKeyAuthTokensMaxPerUser
+    val before      = value
+    val otherBefore = ConfigurationService.getConfigValue[Long](other)
+    try {
+      ConfigurationRead.configCache.invalidateAll()
+      value
+      assert(ConfigurationRead.configCache.getIfPresent(other).isDefined)
+      val generation = ConfigurationRead.cacheGeneration
+      val former     = ConfigurationRead.configCache.getIfPresent(key).toList
+      ConfigurationService.updateConfig(key, before + 1)
+      ConfigurationRead.cacheUnlessChanged(generation, former)
+      assertEquals(value, before + 1)
+      // a broken entry does not affect the other ones, the environment comes first
+      ConfigDao().insertOne(org.mongodb.scala.bson.collection.immutable.Document("key" -> "BROKEN_CONFIGURATION")).result()
+      System.setProperty(other, "77")
+      ConfigurationRead.configCache.invalidateAll()
+      assertEquals(value, before + 1)
+      assertEquals(ConfigurationService.getConfigValue[Long](other), 77L)
+    }
+    finally {
+      System.clearProperty(other)
+      ConfigurationService.updateConfig(other, otherBefore)
+      ConfigDao().deleteMany(Map("key" -> "BROKEN_CONFIGURATION")).result()
+      ConfigurationService.updateConfig(key, before)
+    }
+  }
+
   test("a duration of the environment is written once") {
     val key = "CONFIGURATION_CACHE_DURATION"
     ConfigurationService.registerConfig(key, MongoCampConfiguration.confTypeDuration, Some("15s"))

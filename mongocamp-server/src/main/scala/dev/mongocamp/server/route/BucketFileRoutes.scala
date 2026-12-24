@@ -46,9 +46,9 @@ object BucketFileRoutes extends BucketBaseRoute with RoutesPlugin {
     .in(query[Option[String]]("filter").description("MongoDB Filter Query by Default all filter").example(Some("{}")))
     .in(query[Option[String]]("sort").description("MongoDB sorting").example(Some("{}")))
     .in(query[Option[String]]("projection").description("MongoDB projection").example(Some("{}")))
-    .in(PagingFunctions.pagingParameter)
+    .in(PagingFunctions.pagingWithCountParameter)
     .out(jsonBody[List[FileInformation]])
-    .out(PagingFunctions.pagingHeaderOutput)
+    .out(PagingFunctions.pagingOptionalCountOutput)
     .summary("Files in Bucket")
     .description("Get Files paginated from given Bucket")
     .tag(apiName)
@@ -92,9 +92,9 @@ object BucketFileRoutes extends BucketBaseRoute with RoutesPlugin {
         MongoFindRequest(Map("filename" -> "myfile.json", "uploadDate" -> Map("$gte" -> "2022-03-15T00:00:00.000Z")), Map("uploadDate" -> -1), Map())
       )
     )
-    .in(PagingFunctions.pagingParameter)
+    .in(PagingFunctions.pagingWithCountParameter)
     .out(jsonBody[List[FileInformation]])
-    .out(PagingFunctions.pagingHeaderOutput)
+    .out(PagingFunctions.pagingOptionalCountOutput)
     .summary("Files in Bucket")
     .description("Alternative to GET Route for more complex queries and URL max. Length")
     .tag(apiName)
@@ -121,7 +121,7 @@ object BucketFileRoutes extends BucketBaseRoute with RoutesPlugin {
         searchRequest.projection
       )
 
-      val findResult = mongoPaginatedFilter.paginate(rowsPerPage, page)
+      val findResult = mongoPaginatedFilter.paginate(rowsPerPage, page, pagingInfo.count)
       (
         findResult.databaseObjects.map(
           dbFile => FileInformation(dbFile)
