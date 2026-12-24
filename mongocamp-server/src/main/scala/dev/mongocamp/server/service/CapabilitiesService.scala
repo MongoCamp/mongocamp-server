@@ -33,7 +33,7 @@ object CapabilitiesService extends LazyLogging {
   )
 
   def capabilities(): Capabilities =
-    Capabilities(BuildInfo.version, mongoDbMajor(), Features, limits(), AggregationPipelineGuard.deniedOperators.toList.sorted)
+    Capabilities(BuildInfo.version, mongoDbMajor(), Features, limits(), AggregationPipelineGuard.deniedOperators.toList.sorted, FilterOperatorGuard.deniedOperators.toList.sorted)
 
   def limits(): CapabilityLimits =
     CapabilityLimits(

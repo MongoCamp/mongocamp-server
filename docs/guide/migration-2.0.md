@@ -71,6 +71,8 @@ See [Lucene filters](/guide/api-behaviour#lucene-filters).
 | Change | What to do |
 |---|---|
 | `rowsPerPage` is at most 5000, a greater one answers `400` | Read page by page, use the [export](/guide/api-behaviour#export), or change `PAGING_MAX_ROWS` |
+| `$where`, `$function` and `$accumulator` in a filter or a projection answer `403` | Use `$expr`, or allow them with `FILTER_OPERATORS_DENIED` |
+| The database stops a list, a search, a count or an aggregation after 60 seconds (`503`, code `5033`), an export after one hour | Add an index, or change `QUERY_MAX_TIME` and `EXPORT_MAX_TIME` |
 | `updateMany` and `deleteMany` publish several `UpdateDocumentEvent` or `DeleteDocumentEvent` if they change more than 100 documents or about 4 MiB | Plugins read `oldValues` of all `parts` and count `updateResponse` or `deleteResponse` only for `part` 1. Update all instances of a cluster together, instances of 1.x cannot read these events. |
 
 ## Operation

@@ -47,7 +47,7 @@ object FormerDocuments extends LazyLogging {
     val parts = new Parts
     try {
       implicit val system: ActorSystem = ActorHandler.requestActorSystem
-      val reading = Source.fromPublisher(dao.collection.find(filter).batchSize(ReadBatchSize)).runForeach(parts.add)
+      val reading = Source.fromPublisher(dao.collection.find(filter).batchSize(ReadBatchSize).maxTime(LongOperation.MaxWait)).runForeach(parts.add)
       Await.result(reading, LongOperation.MaxWait)
       parts.finish()
       val result    = write

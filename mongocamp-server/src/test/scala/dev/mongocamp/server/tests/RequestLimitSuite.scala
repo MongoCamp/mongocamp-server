@@ -1,16 +1,20 @@
 package dev.mongocamp.server.tests
 
 import dev.mongocamp.driver.mongodb._
+import dev.mongocamp.server.config.DefaultConfigurations
 import dev.mongocamp.server.converter.CirceSchema
+import dev.mongocamp.server.database.DocumentCount
 import dev.mongocamp.server.database.MongoDatabase
 import dev.mongocamp.server.database.TestAdditions
 import dev.mongocamp.server.event.document.DeleteDocumentEvent
 import dev.mongocamp.server.event.document.UpdateDocumentEvent
 import dev.mongocamp.server.event.Event
 import dev.mongocamp.server.event.EventSystem
+import dev.mongocamp.server.exception.MongoCampException
 import dev.mongocamp.server.model.auth.Login
 import dev.mongocamp.server.route.DocumentImportRoutes
 import dev.mongocamp.server.route.JsonBody
+import dev.mongocamp.server.service.ConfigurationService
 import dev.mongocamp.server.service.DocumentImportService
 import dev.mongocamp.server.service.FormerDocuments
 import dev.mongocamp.server.test.client.api.AdminApi
@@ -26,6 +30,7 @@ import org.apache.pekko.actor.Props
 import org.apache.pekko.stream.scaladsl.Sink
 import org.apache.pekko.stream.scaladsl.Source
 import org.mongodb.scala.bson.collection.immutable.Document
+import scala.concurrent.duration.Duration
 import scala.concurrent.duration.DurationInt
 import scala.concurrent.Await
 import sttp.client3._
@@ -207,9 +212,111 @@ class RequestLimitSuite extends MongoCampBaseServerSuite {
     assert(response.body.exists(_.contains("\"i\"")), response.body.toString)
     assertEquals(send(Method.GET, s"$path?count=some").code.code, 400)
     // a filter that the database refuses is a 400 with and without the count
-    for (count <- List("exact", "none"); filter <- List("""{"loc": {"$near": [1, 2]}}""", """{"$where": "true"}""", """{"$or": [{"$where": "x("}]}""", """{"a": {"$foo": 1}}"""))
+    for (count <- List("exact", "none"); filter <- List("""{"loc": {"$near": [1, 2]}}""", """{"a": {"$foo": 1}}"""))
       assertEquals(send(Method.POST, s"$path?count=$count", s"""{"filter": $filter, "sort": {}, "projection": {}}""").code.code, 400, s"$count $filter")
     assertEquals(send(Method.DELETE, "requestLimitCount").code.code, 200)
+  }
+
+  private def search(filter: String, query: String = "", projection: String = "{}") =
+    send(Method.POST, s"requestLimitFilter/documents$query", s"""{"filter": $filter, "sort": {}, "projection": $projection}""")
+
+  private def withSetting(key: String, value: Any)(test: => Unit): Unit = {
+    val before = ConfigurationService.getConfigValue[Any](key) match {
+      case duration: Duration => duration.toString
+      case other              => other
+    }
+    assert(ConfigurationService.updateConfig(key, value))
+    try test
+    finally ConfigurationService.updateConfig(key, before)
+  }
+
+  private val slowFilter = """{"$where": "sleep(300) || true"}"""
+
+  private val javaScriptFilters = List(
+    """{"$where": "this.i > 2"}""",
+    """{"$or": [{"$where": "this.i > 2"}]}""",
+    """{"$expr": {"$function": {"body": "function(i) { return i > 2 }", "args": ["$i"], "lang": "js"}}}"""
+  )
+
+  test("a filter with a denied operator is a 403 and reads and changes nothing") {
+    MongoDatabase.databaseProvider.dao("requestLimitFilter").insertMany((1 to 5).map(i => Document("i" -> i, "loc" -> List(i, i)))).result()
+    for (filter <- javaScriptFilters) {
+      List("", "?count=none").foreach(query => assertEquals(search(filter, query).code.code, 403, filter + query))
+      val change = s"""{"document": {"$$set": {"changed": true}}, "filter": $filter}"""
+      assertEquals(send(Method.PATCH, "requestLimitFilter/documents/many/update", change).code.code, 403, filter)
+      assertEquals(send(Method.DELETE, "requestLimitFilter/documents/many/delete", filter).code.code, 403, filter)
+    }
+    // the driver refuses operators as the field names of a Lucene filter
+    def lucene(method: Method, path: String, body: String = "") = {
+      val url = uri"${TestServer.serverBaseUrl + "/mongodb/collections/requestLimitFilter/documents" + path}?filter=${"$where:\"this.i > 2\""}"
+      TestAdditions.backend
+        .send(basicRequest.method(method, url).header("Authorization", s"Bearer $adminBearerToken").body(body).contentType("application/json"))
+        .code
+        .code
+    }
+    assertEquals(
+      List(
+        lucene(Method.GET, ""),
+        lucene(Method.GET, "/count"),
+        lucene(Method.GET, "/export"),
+        lucene(Method.PATCH, "/many/update", """{"document": {"$set": {"changed": true}}, "filter": {}}"""),
+        lucene(Method.DELETE, "/many/delete", "{}")
+      ),
+      List.fill(5)(400)
+    )
+    val projection = """{"x": {"$function": {"body": "function() { return 1 }", "args": [], "lang": "js"}}}"""
+    assertEquals(search("{}", projection = projection).code.code, 403)
+    assertEquals(search("""{"changed": {"$exists": false}}""").header("x-pagination-count-rows"), Some("5"))
+  }
+
+  test("the allowed JavaScript operators and $near filter and count".tag(ServerInProcess)) {
+    withSetting(DefaultConfigurations.ConfigKeyFilterOperatorsDenied, List()) {
+      for (filter <- javaScriptFilters) {
+        val response = search(filter, "?rowsPerPage=2")
+        assertEquals((response.code.code, response.header("x-pagination-count-rows"), response.header("x-pagination-count-pages")), (200, Some("3"), Some("2")), filter)
+      }
+      List("", "?count=none").foreach(query => assertEquals(search("""{"$or": [{"$where": "x("}]}""", query).code.code, 400, query))
+    }
+    MongoDatabase.databaseProvider.collection("requestLimitFilter").createIndex(Document("loc" -> "2d")).result()
+    val near = search("""{"loc": {"$near": [1, 1], "$maxDistance": 2}}""")
+    assertEquals((near.code.code, near.header("x-pagination-count-rows")), (200, Some("2")))
+    // a collection of another database
+    val other = MongoDatabase.databaseProvider.dao("requestLimitOther:places")
+    other.insertMany((1 to 3).map(i => Document("loc" -> List(i, i)))).result()
+    try {
+      other.collection.createIndex(Document("loc" -> "2d")).result()
+      val filter = Document("loc" -> Document("$near" -> List(1, 1), "$maxDistance" -> 2))
+      assertEquals(Await.result(DocumentCount.count(other, filter, 5.seconds), 10.seconds), 2L)
+    }
+    finally other.drop().result()
+  }
+
+  test("a wrong value does not switch the protection off".tag(ServerInProcess)) {
+    val operators = DefaultConfigurations.ConfigKeyFilterOperatorsDenied
+    val time      = DefaultConfigurations.ConfigKeyQueryMaxTime
+    for ((key, value) <- List(operators -> List(""), operators -> List("$"), time -> "30d", time -> "-5s", time -> "Inf", time -> "500us", time -> "60"))
+      intercept[MongoCampException](ConfigurationService.updateConfig(key, value))
+    for ((key, value) <- List(operators -> "$where,$function", operators -> "[\"\"]", time -> "60", time -> "30d")) {
+      System.setProperty(key, value)
+      try assert(intercept[MongoCampException](ConfigurationService.getConfigValue[Any](key)).getMessage.startsWith(key))
+      finally System.clearProperty(key)
+    }
+    assertEquals(ConfigurationService.getConfigValue[List[String]](operators), List("$where", "$function", "$accumulator"))
+  }
+
+  test("the database stops a read after the time limit".tag(ServerInProcess)) {
+    withSetting(DefaultConfigurations.ConfigKeyFilterOperatorsDenied, List()) {
+      withSetting(DefaultConfigurations.ConfigKeyQueryMaxTime, "200ms") {
+        List("", "?count=none").foreach(
+          query => {
+            val response = search(slowFilter, query)
+            assertEquals((response.code.code, response.header("x-error-code")), (503, Some("5033")), query)
+          }
+        )
+      }
+      withSetting(DefaultConfigurations.ConfigKeyQueryMaxTime, "0s")(assertEquals(search(slowFilter).code.code, 200))
+    }
+    assertEquals(send(Method.DELETE, "requestLimitFilter").code.code, 200)
   }
 
   test("a request with an api key looks for the user with an index and not once per route".tag(ServerInProcess)) {

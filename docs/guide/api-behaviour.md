@@ -146,6 +146,14 @@ Without a parameter only the collections of the default database with at least o
 
 The lists of documents and files have the exact number of all matching elements and pages in the headers `x-pagination-count-rows` and `x-pagination-count-pages`. With `count=none` the database does not count and the two headers are missing, that makes a page of a large collection much faster.
 
+The count works for every filter of a list, also with `$near`, `$nearSphere` and an allowed `$where`. For these three the database command `count` is used, which can count too many documents in a sharded cluster (orphaned documents).
+
+## Operators in filters
+
+A filter can use every operator that MongoDB supports, except for the denied ones: `$where`, `$function` and `$accumulator` run JavaScript on the database server and are refused with `403` (code `4031`) by default. [`FILTER_OPERATORS_DENIED`](../config/environment-db.md#filters-and-time-limits) changes the list, a client reads it from `filterOperatorsDenied` of the [system capabilities](#system-capabilities). Often `$expr` does the same without JavaScript and much faster.
+
+The database stops a read that takes longer than `QUERY_MAX_TIME` (`60s`), the answer is `503` with the code `5033`.
+
 ## Update and delete by filter string
 
 `PATCH .../documents/many/update` and `DELETE .../documents/many/delete` accept the Lucene filter of the list as query parameter `filter`, as an alternative to the MongoDB filter of the request body (send `{}` as the body of a delete). Use only one of them: both together answer 400 with code `4004`, because a filter that is silently ignored would touch more documents than intended. A filter string that matches no document changes nothing, an empty filter still needs `matchAll=true` (code `4003`). Both operations load the matching documents for the events, so very large matches use memory in proportion.
@@ -440,11 +448,11 @@ When the database user of the server is not allowed to read the server status (i
 `GET /system/capabilities` (every logged in user) tells a client what the server can do, so that it adapts to the version it talks to:
 
 ```json
-{ "serverVersion": "1.9.0", "mongoDbMajor": 7, "features": ["permissions", "count", "export", "import"], "limits": { "importMaxBytes": 1073741824, "grantDeniedStatus": 403 }, "aggregationStagesDenied": ["$accumulator", "$function", "$out"] }
+{ "serverVersion": "1.9.0", "mongoDbMajor": 7, "features": ["permissions", "count", "export", "import"], "limits": { "importMaxBytes": 1073741824, "grantDeniedStatus": 403 }, "aggregationStagesDenied": ["$accumulator", "$function", "$out"], "filterOperatorsDenied": ["$accumulator", "$function", "$where"] }
 ```
 
 `features` names the features of this server (`export`, `import`, `collectionCopy`, `collectionRename`, `fieldsDetail`, `indexDetails`, `extendedJsonRead`, `systemStats`, ...). A server that has no `/system/capabilities` route (a `404`) is an older version, a client takes the feature set of that version.
-`limits` are the settings that change what a client can do: `importMaxBytes` (`IMPORT_MAX_BYTES`) and `grantDeniedStatus`, the status of a request without the grant (`AUTH_GRANT_DENIED_STATUS`, `401` or `403`). `aggregationStagesDenied` is the list of operators that an aggregation refuses (`AGGREGATION_STAGES_DENIED`): a client that keeps its own list of dangerous stages can use this one.
+`limits` are the settings that change what a client can do: `importMaxBytes` (`IMPORT_MAX_BYTES`) and `grantDeniedStatus`, the status of a request without the grant (`AUTH_GRANT_DENIED_STATUS`, `401` or `403`). `aggregationStagesDenied` is the list of operators that an aggregation refuses (`AGGREGATION_STAGES_DENIED`): a client that keeps its own list of dangerous stages can use this one. `filterOperatorsDenied` is the same for filters (`FILTER_OPERATORS_DENIED`).
 `mongoDbMajor` is the major version of MongoDB and is not given when the database does not answer. The whole version is for administrators, see `GET /system/info`.
 
 ## Creating a collection and its options
