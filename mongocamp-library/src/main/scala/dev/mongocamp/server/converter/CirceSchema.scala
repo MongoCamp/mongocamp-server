@@ -181,24 +181,8 @@ trait CirceSchema extends LowPriorityCirceSchema {
             .toList: _*
         )
       case product: Product =>
-        val productElementNames = product.productElementNames.toList
-        val fieldMap = productElementNames
-          .map(
-            key => {
-              val index = productElementNames.indexOf(key)
-              (key, product.productElement(index))
-            }
-          )
-          .toMap
-        encodeAnyToJson(fieldMap)
+        encodeAnyToJson(product.productElementNames.zip(product.productIterator).toMap)
       case r: Document => encodeAnyToJson(r.toMap)
-      case any: Any =>
-        if (deepth < 256) {
-          encodeAnyToJson(any, deepth + 1)
-        }
-        else {
-          Json.Null
-        }
       case _ =>
         Json.Null
     }

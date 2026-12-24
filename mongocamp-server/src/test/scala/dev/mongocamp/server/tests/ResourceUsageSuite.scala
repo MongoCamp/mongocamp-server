@@ -1,16 +1,26 @@
 package dev.mongocamp.server.tests
 
+import better.files.File
 import dev.mongocamp.driver.mongodb._
 import dev.mongocamp.server.auth.AuthHolder
 import dev.mongocamp.server.converter.MongoCampBsonConverter
 import dev.mongocamp.server.database.MongoDatabase
 import dev.mongocamp.server.database.TestAdditions
+import dev.mongocamp.server.event.user.LoginEvent
+import dev.mongocamp.server.file.GridFsFileAdapter
 import dev.mongocamp.server.model.auth.AuthorizedCollectionRequest
+import dev.mongocamp.server.model.auth.UserInformation
 import dev.mongocamp.server.plugin.JobPlugin
 import dev.mongocamp.server.service.SchemaService
+import dev.mongocamp.server.test.client.api.AdminApi
 import dev.mongocamp.server.test.client.api.AuthApi
 import dev.mongocamp.server.test.client.api.CollectionApi
 import dev.mongocamp.server.test.MongoCampBaseServerSuite
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+import java.io.ObjectInputStream
+import java.io.ObjectOutputStream
+import java.io.ObjectStreamClass
 import org.mongodb.scala.bson.collection.immutable.Document
 import scala.collection.immutable.ListMap
 
@@ -71,6 +81,38 @@ class ResourceUsageSuite extends MongoCampBaseServerSuite {
     val values = page(1) ++ page(2) ++ page(3)
     assertEquals(values, values.sorted)
     assertEquals(values.distinct.size, 150)
+  }
+
+  test("an event holds no password or api key for the other instances") {
+    val user   = UserInformation("somebody", "secret", Some("key"), List("role"))
+    val buffer = new ByteArrayOutputStream()
+    new ObjectOutputStream(buffer).writeObject(LoginEvent(user))
+    val received = new ObjectInputStream(new ByteArrayInputStream(buffer.toByteArray)) {
+      override def resolveClass(description: ObjectStreamClass): Class[_] = Class.forName(description.getName, false, classOf[LoginEvent].getClassLoader)
+    }.readObject().asInstanceOf[LoginEvent]
+    assertEquals(received.userInformation, UserInformation("somebody", "", None, List("role")))
+  }
+
+  test("a deleted file with many chunks is acknowledged") {
+    val bucket = "resource-usage"
+    val dao    = new GridFSDAO(MongoDatabase.databaseProvider, bucket) {}
+    val file   = File.newTemporaryFile().writeByteArray(new Array[Byte](600000))
+    try {
+      val id = dao.uploadFile("big", file).result()
+      assertEquals(new GridFsFileAdapter().deleteFile(bucket, id.toHexString), true)
+      assertEquals(MongoDatabase.databaseProvider.dao(s"$bucket.chunks").count().result(), 0L)
+    }
+    finally {
+      file.delete()
+      dao.drop().result()
+    }
+  }
+
+  test("the search for users takes the text as it is") {
+    def found(text: String) = executeRequestToResponse(AdminApi().listUsers("", "", adminBearerToken, "")(Some(text))).map(_.user)
+    assertEquals(found("ADMI").contains("admin"), true)
+    assertEquals(found("a.min"), List())
+    assertEquals(found("("), List())
   }
 
   test("the roles are read a few times for a list, not for every collection".tag(ServerInProcess)) {

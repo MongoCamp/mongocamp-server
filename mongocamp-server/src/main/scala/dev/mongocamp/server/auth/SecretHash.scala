@@ -8,6 +8,7 @@ import java.security.SecureRandom
 import java.util.Base64
 import java.util.concurrent.Semaphore
 import java.util.concurrent.TimeUnit
+import java.util.HexFormat
 import javax.crypto.spec.SecretKeySpec
 import javax.crypto.Mac
 import org.bouncycastle.crypto.generators.SCrypt
@@ -56,7 +57,7 @@ object SecretHash {
 
   private lazy val dummyHash = hashPassword(Base64.getEncoder.encodeToString(randomBytes(SaltLength)))
 
-  def sha256(value: String): String = MessageDigest.getInstance("SHA-256").digest(value.getBytes(UTF_8)).map("%02x".format(_)).mkString
+  def sha256(value: String): String = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(value.getBytes(UTF_8)))
 
   def hashPassword(password: String): String = {
     val salt = randomBytes(SaltLength)

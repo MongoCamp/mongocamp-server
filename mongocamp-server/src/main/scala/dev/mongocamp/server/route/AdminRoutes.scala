@@ -84,7 +84,7 @@ object AdminRoutes extends BaseRoute with RoutesPlugin {
         throw MongoCampException("UserId could not be empty", StatusCode.PreconditionFailed)
       }
       val users = AuthHolder.handler.asInstanceOf[MongoAuthHolder].addUser(userInformation)
-      EventSystem.publish(CreateUserEvent(authUser, userInformation))
+      EventSystem.publish(CreateUserEvent(authUser, userInformation.withoutSecrets))
       Right(users.toResultUser)
     }
   }

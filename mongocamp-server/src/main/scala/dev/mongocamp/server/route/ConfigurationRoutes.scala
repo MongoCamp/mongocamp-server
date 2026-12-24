@@ -157,7 +157,7 @@ object ConfigurationRoutes extends BaseRoute with RoutesPlugin with LazyLogging 
             tmpFile.write("{\"event\":\"shutdown\",\"timestamp\":\"" + shutdownTimestamp + "\",\"pid\":\"" + pid + "\"}")
             tmpFile.appendLine()
             logger.trace(s"Shutdown triggered. File written. $tmpFile.")
-            while (java.lang.System.currentTimeMillis() < shutdownTimestamp) {}
+            Thread.sleep(Math.max(0, shutdownTimestamp - System.currentTimeMillis()))
           }
           java.lang.System.exit(0)
         }(scala.concurrent.ExecutionContext.global)

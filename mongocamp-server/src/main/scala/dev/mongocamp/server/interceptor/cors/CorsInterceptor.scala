@@ -1,6 +1,7 @@
 package dev.mongocamp.server.interceptor.cors
 
 import dev.mongocamp.server.interceptor.cors.Cors.KeyCorsHeaderOrigin
+import dev.mongocamp.server.interceptor.cors.Cors.KeyCorsHeaderReferer
 import dev.mongocamp.server.ActorHandler
 import scala.concurrent.ExecutionContext
 import scala.concurrent.Future
@@ -17,7 +18,7 @@ class CorsInterceptor extends EndpointInterceptor[Future] {
   private def corsHeaderFromRequest(request: ServerRequest): List[Header] = {
     val origin = request.header(KeyCorsHeaderOrigin)
     val referer = request
-      .header(KeyCorsHeaderOrigin)
+      .header(KeyCorsHeaderReferer)
       .map(
         string => if (string.endsWith("/")) string.replaceAll("/$", "") else string
       )

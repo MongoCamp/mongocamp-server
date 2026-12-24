@@ -12,6 +12,7 @@ object Cors {
   val KeyCorsHeaderReferer = "Referer"
 
   def corsHeadersFromOrigin(origin: Option[String]): List[Header] = {
+    val allowedOrigins        = this.allowedOrigins
     val allowedOrigin: String = if (origin.isDefined && allowedOrigins.contains(origin.get)) {
       origin.get
     }

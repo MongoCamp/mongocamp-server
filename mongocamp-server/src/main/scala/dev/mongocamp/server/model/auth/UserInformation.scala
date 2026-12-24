@@ -7,6 +7,11 @@ import dev.mongocamp.server.auth.AuthHolder
   */
 case class UserInformation(userId: String, password: String, apiKey: Option[String], roles: List[String], disabled: Option[Boolean] = None) {
 
+  def withoutSecrets: UserInformation = copy(password = "", apiKey = None)
+
+  // Java serialization, by which an event gets to the other instances of a cluster: neither the password (hash) nor the api key leaves this instance
+  private def writeReplace(): AnyRef = withoutSecrets
+
   def getRoles: List[Role] = AuthHolder.handler.findRoles(this)
 
   /** The rights of the user, read from the roles now. Every call reads the roles, so use one result for all checks of a request, and never keep it longer: a right

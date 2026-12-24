@@ -15,6 +15,7 @@ import java.security.MessageDigest
 import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
+import java.util.HexFormat
 import org.joda.time.DateTime
 import scala.concurrent.duration.Duration
 import scala.concurrent.duration.DurationInt
@@ -30,7 +31,7 @@ object TokenCache {
     * salt adds nothing.
     */
   def hashToken(token: String): String = {
-    MessageDigest.getInstance("SHA-256").digest(token.getBytes(StandardCharsets.UTF_8)).map("%02x".format(_)).mkString
+    HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(token.getBytes(StandardCharsets.UTF_8)))
   }
 
   // entries written before 1.9.2 hold the token itself, they are still found until they expire (AUTH_EXPIRING_DURATION)
@@ -47,7 +48,11 @@ object TokenCache {
 
   private val sequence = new AtomicLong()
 
-  private lazy val internalTokenCache = Scaffeine().recordStats().expireAfterWrite(cacheDuration).build[String, CachedToken]()
+  private lazy val internalTokenCache = {
+    val cache = Scaffeine().recordStats().expireAfterWrite(cacheDuration)
+    // a token that is pushed out is read from the database again, without the database it would be lost
+    (if (authTokenCacheDB) cache.maximumSize(100000) else cache).build[String, CachedToken]()
+  }
 
   try {
     val cleanUpJobClass = classOf[CleanUpTokenJob]

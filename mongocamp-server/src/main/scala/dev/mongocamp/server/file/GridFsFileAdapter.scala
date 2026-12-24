@@ -48,7 +48,8 @@ class GridFsFileAdapter extends FilePlugin {
 
   override def deleteFile(bucket: String, fileId: String): Boolean = {
     val deleteResult = MongoDatabase.databaseProvider.dao(s"$bucket$GridFsBucketChunksSuffix").deleteMany(Map("files_id" -> new ObjectId(fileId))).result()
-    deleteResult.wasAcknowledged() && deleteResult.getDeletedCount == 1
+    // one chunk for every 255 KB, none for an empty file
+    deleteResult.wasAcknowledged()
   }
 
 }
