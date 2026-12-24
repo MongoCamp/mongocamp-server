@@ -103,12 +103,12 @@ trait CirceSchema extends LowPriorityCirceSchema {
   }
 
   def encodeMapStringAny(a: Map[String, Any]): Json = {
-    Json.obj(
-      a.keySet
+    Json.fromFields(
+      a.iterator
         .map(
-          key => (key, encodeAnyToJson(a(key)))
+          entry => (entry._1, encodeAnyToJson(entry._2))
         )
-        .toList: _*
+        .toList
     )
   }
 

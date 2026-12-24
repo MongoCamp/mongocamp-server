@@ -92,7 +92,9 @@ object DocumentExportRoutes extends CollectionBaseRoute {
         }
       // the observable of the driver is a reactive streams publisher: the documents are requested as fast as the client reads them, the cursor is closed when the stream ends or the client is gone
       val documents = Source
-        .fromPublisher(dao.find(filter, sort, projection, limit.getOrElse(0), 0))
+        .fromPublisher(
+          dao.collection.find(filter).sort(sort).projection(projection).limit(limit.getOrElse(0)).batchSize(ExportBatchSize)
+        )
         .map(
           document => SecretFieldService.without(collection, MongoCampBsonConverter.documentToMap(document, mode))
         )
@@ -106,6 +108,9 @@ object DocumentExportRoutes extends CollectionBaseRoute {
           )
       )
     })
+
+  // without it the driver reads as many documents as the stream asks for, 8 to 16 with every call
+  private val ExportBatchSize = 1000
 
   def endpoints: List[ServerEndpoint[PekkoStreams with WebSockets, Future]] = List(exportEndpoint)
 }

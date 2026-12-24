@@ -168,7 +168,7 @@ object BucketFileRoutes extends BucketBaseRoute with RoutesPlugin {
         val insertResponse = fileInformationDao
           .insertOne(DBFileInformation(fileId, fileName, uploadedFile.size(), 0, new Date(), Some(documentFromScalaMap(convertFields(metadata)))))
           .result()
-        if (insertResponse.wasAcknowledged() && insertResponse.getInsertedId.asArray().size() == 1) {
+        if (insertResponse.wasAcknowledged()) {
           FileAdapterHolder.handler.putFile(authorizedCollectionRequest.collection, fileId.toHexString, uploadedFile)
         }
         val insertedResult = InsertResponse(wasAcknowledged = true, List(fileId.toHexString))
@@ -236,8 +236,7 @@ object BucketFileRoutes extends BucketBaseRoute with RoutesPlugin {
   ): Future[Either[(StatusCode, ErrorDescription, ErrorDescription), FileResult]] = {
     Future.successful(Right {
       val fileInformation = getFileInformation(authorizedCollectionRequest.collection, parameter)
-      val file            = FileAdapterHolder.handler.getFile(authorizedCollectionRequest.collection, parameter)
-      FileResult(file, Some(fileInformation.filename))
+      FileResult(FileAdapterHolder.handler.getFileContent(authorizedCollectionRequest.collection, fileInformation), fileInformation.filename)
     })
   }
 

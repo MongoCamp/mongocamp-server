@@ -16,7 +16,9 @@ import scala.sys.process
 import scala.sys.process.Process
 
 object ServerService {
-  private var processOption: Option[process.Process] = None
+  @volatile private var processOption: Option[process.Process] = None
+  @volatile private var stopping: Boolean = false
+  private val MaxWaitForExit = 60.seconds
   private var monitoredSystemMode: String            = "default"
   val eventDirectory                                 = File(File.temp.pathAsString + s"/mongocamp_${BuildInfo.version}")
 
@@ -32,9 +34,16 @@ object ServerService {
           val jsonString         = file.contentAsString
           val jsonMapParseResult = decode[Map[String, String]](jsonString)
           val jsonMap            = jsonMapParseResult.getOrElse(throw new Exception(s"Could not parse file ${file.toString()}"))
-          while (System.currentTimeMillis() < jsonMap("timestamp").toLong)
-            "wait"
-          bootServer(monitoredSystemMode)
+          Thread.sleep(Math.max(0, jsonMap("timestamp").toLong - System.currentTimeMillis()))
+          // the port is in use until the old process has ended
+          processOption.foreach(waitForExit)
+          if (!stopping) {
+            bootServer(monitoredSystemMode)
+            // stopped while the server was started
+            if (stopping) {
+              processOption.foreach(_.destroy())
+            }
+          }
         case EventType.ENTRY_MODIFY =>
         case EventType.ENTRY_DELETE =>
       }
@@ -45,6 +54,8 @@ object ServerService {
   def startServer(mode: String): Int = {
     monitoredSystemMode = mode
     println(Ansi.AUTO.string(s"@|yellow Start MongoCamp Server with $mode|@"))
+    // docker stop sends its signal only to this process
+    sys.addShutdownHook(stopServer())
     bootServer(mode)
 
     while (processOption.exists(_.isAlive()) || eventDirectory.children.nonEmpty)
@@ -71,10 +82,10 @@ object ServerService {
           )
         if (pluginUrls.nonEmpty) {
           Main.commandLine.execute(List("buildNative"): _*)
-          processOption = Some(ProcessExecutorService.stoutProcessBuilder("./server-with-plugins"))
+          processOption = Some(ProcessExecutorService.stoutProcessBuilder(s"./server-with-plugins ${ProcessExecutorService.serverOptions}"))
         }
         else {
-          processOption = Some(ProcessExecutorService.stoutProcessBuilder("./server-raw"))
+          processOption = Some(ProcessExecutorService.stoutProcessBuilder(s"./server-raw ${ProcessExecutorService.serverOptions}"))
         }
 
       case s: String if s.equalsIgnoreCase("default") =>
@@ -88,7 +99,7 @@ object ServerService {
           processOption = Some(JvmStartService.startServer())
         }
         else {
-          processOption = Some(ProcessExecutorService.stoutProcessBuilder("./server-raw"))
+          processOption = Some(ProcessExecutorService.stoutProcessBuilder(s"./server-raw ${ProcessExecutorService.serverOptions}"))
         }
 
       case _ =>
@@ -98,10 +109,24 @@ object ServerService {
   }
 
   def stopServer(): Unit = {
-    processOption match {
-      case Some(process) =>
+    stopping = true
+    processOption.foreach(
+      process => {
         process.destroy()
-      case None =>
+        waitForExit(process)
+      }
+    )
+  }
+
+  private def waitForExit(process: Process): Unit = {
+    val end = System.currentTimeMillis() + MaxWaitForExit.toMillis
+    while (process.isAlive() && System.currentTimeMillis() < end)
+      Thread.sleep(100)
+    if (process.isAlive()) {
+      println(Ansi.AUTO.string(s"@|red The server did not end within $MaxWaitForExit and is killed|@"))
+      ProcessHandle.current().children().forEach(_.destroyForcibly())
+      while (process.isAlive())
+        Thread.sleep(100)
     }
   }
 

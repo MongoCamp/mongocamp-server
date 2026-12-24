@@ -1,15 +1,20 @@
 package dev.mongocamp.server.auth
 
 import com.github.blemale.scaffeine.Scaffeine
+import dev.mongocamp.server.exception.MongoCampException
 import java.nio.charset.StandardCharsets.UTF_8
 import java.security.MessageDigest
 import java.security.SecureRandom
 import java.util.Base64
+import java.util.concurrent.Semaphore
+import java.util.concurrent.TimeUnit
 import javax.crypto.spec.SecretKeySpec
 import javax.crypto.Mac
 import org.bouncycastle.crypto.generators.SCrypt
+import scala.concurrent.blocking
 import scala.concurrent.duration.DurationInt
 import scala.util.Try
+import sttp.model.StatusCode
 
 /** The stored form of passwords and api keys, the same as in the nuxt server, so that both can use one database.
   *
@@ -29,6 +34,21 @@ object SecretHash {
 
   private val random = new SecureRandom()
 
+  // every calculation takes a core and 16 MB: a flood of logins must leave cores for the other requests
+  private val parallelCalculations = new Semaphore(Math.max(1, Runtime.getRuntime.availableProcessors() / 2), true)
+
+  private val MaxWaiting = 200
+
+  private def scrypt(password: String, salt: Array[Byte], cost: Int, blockSize: Int, parallelization: Int, keyLength: Int): Array[Byte] = {
+    // every waiting login holds a thread
+    val allowed = parallelCalculations.getQueueLength < MaxWaiting && blocking(parallelCalculations.tryAcquire(10, TimeUnit.SECONDS))
+    if (!allowed) {
+      throw MongoCampException("too many logins at the same time, try again later", StatusCode.ServiceUnavailable)
+    }
+    try SCrypt.generate(password.getBytes(UTF_8), salt, cost, blockSize, parallelization, keyLength)
+    finally parallelCalculations.release()
+  }
+
   // Basic auth sends the password with every request and scrypt is slow on purpose. The key contains the stored hash, so a new password counts at once, and it is
   // made with a random key of this process, so the cache holds nothing that helps to guess a password.
   private val verified    = Scaffeine().expireAfterWrite(1.minute).maximumSize(10000).build[String, Boolean]()
@@ -40,7 +60,7 @@ object SecretHash {
 
   def hashPassword(password: String): String = {
     val salt = randomBytes(SaltLength)
-    val key  = SCrypt.generate(password.getBytes(UTF_8), salt, Cost, BlockSize, Parallelization, KeyLength)
+    val key  = scrypt(password, salt, Cost, BlockSize, Parallelization, KeyLength)
     List(Prefix, Cost, BlockSize, Parallelization, Base64.getEncoder.encodeToString(salt), Base64.getEncoder.encodeToString(key)).mkString("$")
   }
 
@@ -76,8 +96,12 @@ object SecretHash {
         val (n, r, p) = (cost.toInt, blockSize.toInt, parallelization.toInt)
         require(n > 0 && r > 0 && p > 0 && p <= 16 && 128L * n * r <= MaxMemory)
         val expected = Base64.getDecoder.decode(key)
-        MessageDigest.isEqual(SCrypt.generate(password.getBytes(UTF_8), Base64.getDecoder.decode(salt), n, r, p, expected.length), expected)
-      }.getOrElse(false)
+        MessageDigest.isEqual(scrypt(password, Base64.getDecoder.decode(salt), n, r, p, expected.length), expected)
+      }.recover {
+        // no wrong password: it must not count as a failed login
+        case e: MongoCampException => throw e
+        case _                     => false
+      }.get
     case _ => false
   }
 

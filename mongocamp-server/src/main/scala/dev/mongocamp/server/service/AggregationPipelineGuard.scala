@@ -23,7 +23,8 @@ object AggregationPipelineGuard {
     */
   def check(authorizedCollectionRequest: AuthorizedCollectionRequest, pipeline: List[PipelineStage]): Unit = {
     check(pipeline)
-    val user = authorizedCollectionRequest.userInformation
+    // read only when a stage names another collection
+    lazy val permissions = authorizedCollectionRequest.userInformation.resolvePermissions
     // a collection of a stage is in the database of the collection of the request: `geodata:locations` + `accounts` is `geodata:accounts`
     val collection = authorizedCollectionRequest.collection
     val prefix     = if (collection.contains(":")) collection.substring(0, collection.indexOf(':') + 1) else ""
@@ -33,7 +34,7 @@ object AggregationPipelineGuard {
       )
       .foreach {
         case Right(name) =>
-          if (!user.canRead(prefix + name)) {
+          if (!permissions.canRead(prefix + name)) {
             throw MongoCampException.forbiddenException(
               s"the user is not allowed to read the collection $name in an aggregation",
               ErrorCodes.forbiddenCollectionInStage

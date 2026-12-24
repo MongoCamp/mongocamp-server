@@ -2,6 +2,7 @@ package dev.mongocamp.server.route
 
 import dev.mongocamp.driver.mongodb._
 import dev.mongocamp.driver.mongodb.database.MongoIndex
+import dev.mongocamp.server.database.LongOperation
 import dev.mongocamp.server.database.MongoDatabase
 import dev.mongocamp.server.exception.ErrorDescription
 import dev.mongocamp.server.model.auth.AuthorizedCollectionRequest
@@ -160,7 +161,7 @@ object IndexRoutes extends CollectionBaseRoute with RoutesPlugin {
     Future.successful(Right {
       val dao      = MongoDatabase.databaseProvider.dao(authorizedCollectionRequest.collection)
       val keys     = IndexCreateService.keysDocument(parameter.keys, parameter.orderedKeys)
-      val response = dao.createIndex(keys, requestToDBIndexOptions(parameter.indexOptionsRequest)).result()
+      val response = dao.createIndex(keys, requestToDBIndexOptions(parameter.indexOptionsRequest)).result(LongOperation.MaxWait)
       IndexCreateResponse(response)
     })
   }
@@ -187,7 +188,7 @@ object IndexRoutes extends CollectionBaseRoute with RoutesPlugin {
   ): Future[Either[(StatusCode, ErrorDescription, ErrorDescription), IndexCreateResponse]] = {
     Future.successful(Right {
       val dao      = MongoDatabase.databaseProvider.dao(authorizedCollectionRequest.collection)
-      val response = dao.createIndexForField(parameter._1, parameter._2, requestToDBIndexOptions(parameter._3)).result()
+      val response = dao.createIndexForField(parameter._1, parameter._2, requestToDBIndexOptions(parameter._3)).result(LongOperation.MaxWait)
       IndexCreateResponse(response)
     })
   }
@@ -215,7 +216,7 @@ object IndexRoutes extends CollectionBaseRoute with RoutesPlugin {
   ): Future[Either[(StatusCode, ErrorDescription, ErrorDescription), IndexCreateResponse]] = {
     Future.successful(Right {
       val dao      = MongoDatabase.databaseProvider.dao(authorizedCollectionRequest.collection)
-      val response = dao.createUniqueIndexForField(parameter._1, parameter._2, parameter._3).result()
+      val response = dao.createUniqueIndexForField(parameter._1, parameter._2, parameter._3).result(LongOperation.MaxWait)
       IndexCreateResponse(response)
     })
   }
@@ -248,7 +249,7 @@ object IndexRoutes extends CollectionBaseRoute with RoutesPlugin {
   ): Future[Either[(StatusCode, ErrorDescription, ErrorDescription), IndexCreateResponse]] = {
     Future.successful(Right {
       val dao      = MongoDatabase.databaseProvider.dao(authorizedCollectionRequest.collection)
-      val response = dao.createExpiringIndexForField(parameter._1, IndexCreateService.parseExpireAfter(parameter._2), parameter._3, parameter._4).result()
+      val response = dao.createExpiringIndexForField(parameter._1, IndexCreateService.parseExpireAfter(parameter._2), parameter._3, parameter._4).result(LongOperation.MaxWait)
       IndexCreateResponse(response)
     })
   }
@@ -275,7 +276,7 @@ object IndexRoutes extends CollectionBaseRoute with RoutesPlugin {
   ): Future[Either[(StatusCode, ErrorDescription, ErrorDescription), IndexCreateResponse]] = {
     Future.successful(Right {
       val dao      = MongoDatabase.databaseProvider.dao(authorizedCollectionRequest.collection)
-      val response = dao.createTextIndexForField(parameter._1, requestToDBIndexOptions(parameter._2)).result()
+      val response = dao.createTextIndexForField(parameter._1, requestToDBIndexOptions(parameter._2)).result(LongOperation.MaxWait)
       IndexCreateResponse(response)
     })
   }

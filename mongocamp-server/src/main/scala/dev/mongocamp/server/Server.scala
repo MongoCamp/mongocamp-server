@@ -253,11 +253,17 @@ object Server extends LazyLogging with RouteConcatenation with RestServer {
 
   override def registerMongoCampServerDefaultConfigs(): Unit = ConfigurationService.registerMongoCampServerDefaultConfigs()
 
-  override def shutdown(): Unit = {
+  override def shutdown(): Unit = synchronized {
     if (!shutdownStarted) {
       shutdownStarted = true
-      serverShutdownCallBacks.foreach(
-        f => f()
+      // the last one first: the event system was the first to start and is used by the others
+      serverShutdownCallBacks.reverse.foreach(
+        f =>
+          // the others have to run too
+          try f()
+          catch {
+            case e: Throwable => logger.warn(s"a shutdown callback failed: ${e.getMessage}", e)
+          }
       )
       ActorHandler.requestActorSystem.terminate()
       actorSystem.terminate()

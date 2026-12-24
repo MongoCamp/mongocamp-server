@@ -10,6 +10,7 @@ import dev.mongocamp.server.config.DefaultConfigurations
 import dev.mongocamp.server.converter.ExtendedJsonWriter
 import dev.mongocamp.server.converter.LuceneFilter
 import dev.mongocamp.server.converter.LuceneQueryTools
+import dev.mongocamp.server.database.LongOperation
 import dev.mongocamp.server.database.paging.MongoPaginatedAggregation
 import dev.mongocamp.server.database.paging.PaginationInfo
 import dev.mongocamp.server.database.MongoDatabase
@@ -79,7 +80,7 @@ object CollectionRoutes extends CollectionBaseRoute with RoutesPlugin {
   def collectionList(userInformation: UserInformation): Future[Either[(StatusCode, ErrorDescription, ErrorDescription), List[String]]] = {
     Future.successful(Right {
       val result = MongoDatabase.databaseProvider.collectionNames()
-      result.filter(userInformation.canRead)
+      result.filter(userInformation.resolvePermissions.canRead)
     })
   }
 
@@ -157,10 +158,11 @@ object CollectionRoutes extends CollectionBaseRoute with RoutesPlugin {
         .map(_.trim)
         .filter(_.nonEmpty)
         .filterNot(_.equalsIgnoreCase(provider.DefaultDatabaseName))
+      val permissions = userInformation.resolvePermissions
       // an administrator may list the databases, for everybody else the existence of a database is not told: no grant is an empty list, also for a database that is not there
       otherDatabase.foreach(
         databaseName =>
-          if (userInformation.isAdmin && !provider.databaseNames.contains(databaseName)) {
+          if (permissions.isAdmin && !provider.databaseNames.contains(databaseName)) {
             throw MongoCampException("database not found", StatusCode.NotFound)
           }
       )
@@ -171,7 +173,7 @@ object CollectionRoutes extends CollectionBaseRoute with RoutesPlugin {
         )
         .getOrElse(provider.collectionNames())
         .filter(
-          collection => userInformation.canRead(prefix + collection)
+          collection => permissions.canRead(prefix + collection)
         )
       val wanted = otherDatabase match {
         case Some(databaseName) =>
@@ -505,7 +507,7 @@ object CollectionRoutes extends CollectionBaseRoute with RoutesPlugin {
       provider
         .collection(authorizedCollectionRequest.collection)
         .renameCollection(new MongoNamespace(database, target.name), new RenameCollectionOptions().dropTarget(dropTarget))
-        .result()
+        .result(LongOperation.MaxWait)
       EventSystem.publish(RenameCollectionEvent(user, source.full, target.full))
       RenameResponse(target.full)
     })
@@ -592,7 +594,7 @@ object CollectionRoutes extends CollectionBaseRoute with RoutesPlugin {
     Future.successful(Right {
       ExistingResourceService.requireCollection(authorizedCollectionRequest.collection)
       val dao    = MongoDatabase.databaseProvider.dao(authorizedCollectionRequest.collection)
-      val result = dao.deleteAll().result()
+      val result = dao.deleteAll().result(LongOperation.MaxWait)
       EventSystem.publish(ClearCollectionEvent(authorizedCollectionRequest.userInformation, authorizedCollectionRequest.collection))
       JsonValue(result.wasAcknowledged())
     })
@@ -693,7 +695,11 @@ object CollectionRoutes extends CollectionBaseRoute with RoutesPlugin {
       val response = MongoPaginatedAggregation(
         dao = mongoDao,
         allowDiskUse = true,
-        aggregationPipeline = List(Map("$group" -> Map("_id" -> fieldName, "field" -> Map("$first" -> fieldName))))
+        aggregationPipeline = List(
+          Map("$group" -> Map("_id" -> fieldName, "field" -> Map("$first" -> fieldName))),
+          // without an order a value can be on two pages or on none
+          Map("$sort" -> Map("_id" -> 1))
+        )
       ).paginate(rowsPerPage, page)
 
       (

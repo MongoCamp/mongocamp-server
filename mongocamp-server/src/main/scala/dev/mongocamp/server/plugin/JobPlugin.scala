@@ -23,12 +23,19 @@ import org.quartz.utils.DBConnectionManager
 import org.quartz.utils.HikariCpPoolingConnectionProvider
 import org.quartz.JobBuilder._
 import org.quartz.TriggerBuilder._
+import scala.concurrent.duration.DurationInt
 import scala.jdk.CollectionConverters.CollectionHasAsScala
 import scala.jdk.CollectionConverters.ListHasAsScala
 import sttp.model.StatusCode
 
 object JobPlugin extends ServerPlugin with LazyLogging {
-  private var provider: HikariCpPoolingConnectionProvider = _
+  // the 4 threads of the jobs (quartz.properties), the threads of the scheduler and of the cluster, the requests of the job routes
+  private[server] val MaxConnections = 8
+
+  // a job that does not end must not keep the server from its end
+  private val MaxWaitForJobs = 30.seconds
+
+  private[server] var provider: HikariCpPoolingConnectionProvider = _
   private lazy val scheduler = {
     val configRead         = ConfigurationRead.noPublishReader
     val connectionDatabase = configRead.getConfigValue[String](DefaultConfigurations.ConfigKeyConnectionDatabase)
@@ -38,8 +45,10 @@ object JobPlugin extends ServerPlugin with LazyLogging {
     val userName           = configRead.getConfigValue[Option[String]](DefaultConfigurations.ConfigKeyConnectionUsername).getOrElse("")
     val password           = configRead.getConfigValue[Option[String]](DefaultConfigurations.ConfigKeyConnectionPassword).getOrElse("")
 
-    provider =
-      new HikariCpPoolingConnectionProvider("dev.mongocamp.driver.mongodb.jdbc.MongoJdbcDriver", jdbcUrl, userName, password, 100, "select * from mc_users")
+    // every connection has its own MongoClient. Without a query Hikari tests a connection with isValid (a ping)
+    provider = new HikariCpPoolingConnectionProvider("dev.mongocamp.driver.mongodb.jdbc.MongoJdbcDriver", jdbcUrl, userName, password, MaxConnections, null)
+    provider.getDataSource.setMinimumIdle(1)
+    provider.getDataSource.setIdleTimeout(10.minutes.toMillis)
     DBConnectionManager.getInstance().addConnectionProvider("quartzJdbc", provider)
     StdSchedulerFactory.getDefaultScheduler
   }
@@ -48,8 +57,11 @@ object JobPlugin extends ServerPlugin with LazyLogging {
     scheduler.startDelayed(1)
     Server.registerServerShutdownCallBacks(
       () => {
-        println("Shutdown for Job Scheduler triggered. Wait fore Jobs to be completed")
-        scheduler.shutdown(true)
+        println(s"Shutdown for Job Scheduler triggered. Wait at most $MaxWaitForJobs for Jobs to be completed")
+        val waitForJobs = new Thread(() => scheduler.shutdown(true), "job-scheduler-shutdown")
+        waitForJobs.setDaemon(true)
+        waitForJobs.start()
+        waitForJobs.join(MaxWaitForJobs.toMillis)
         if (provider != null) {
           provider.shutdown()
         }
@@ -71,8 +83,8 @@ object JobPlugin extends ServerPlugin with LazyLogging {
     var priority: Int                = Int.MaxValue
     var triggerCron: String          = ""
     if (schedulerTriggerList.nonEmpty) {
-      nextFireTime = Option(schedulerTriggerList.map(_.getNextFireTime).min)
-      lastFireTime = Option(schedulerTriggerList.map(_.getPreviousFireTime).max)
+      nextFireTime = schedulerTriggerList.flatMap(trigger => Option(trigger.getNextFireTime)).minOption
+      lastFireTime = schedulerTriggerList.flatMap(trigger => Option(trigger.getPreviousFireTime)).maxOption
       priority = schedulerTriggerList.map(_.getPriority).min
       // the description is the expression as it was sent, triggers written before 2.0 have none
       triggerCron = schedulerTriggerList

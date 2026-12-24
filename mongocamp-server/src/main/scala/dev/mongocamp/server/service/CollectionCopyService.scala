@@ -2,6 +2,7 @@ package dev.mongocamp.server.service
 
 import dev.mongocamp.driver.mongodb._
 import dev.mongocamp.server.converter.MongoCampBsonConverter
+import dev.mongocamp.server.database.LongOperation
 import dev.mongocamp.server.database.MongoDatabase
 import java.util.UUID
 import org.bson.conversions.Bson
@@ -31,7 +32,7 @@ object CollectionCopyService {
       val matchStage: Seq[Bson] =
         if (filter.isEmpty) Seq() else Seq(new BsonDocument("$match", mapToBson(MongoCampBsonConverter.convertFields(filter)).toBsonDocument()))
       val pipeline: Seq[Bson] = matchStage ++ Seq(new BsonDocument("$out", new BsonString(temporary.name)))
-      provider.collection(source.full).aggregate(pipeline).allowDiskUse(true).toCollection().result()
+      provider.collection(source.full).aggregate(pipeline).allowDiskUse(true).toCollection().result(LongOperation.MaxWait)
       // $out creates no collection for an empty result in every version
       if (!provider.collectionNames(database).contains(temporary.name)) {
         provider.database(database).createCollection(temporary.name).result()
@@ -43,8 +44,8 @@ object CollectionCopyService {
           new com.mongodb.MongoNamespace(database, target.name),
           new com.mongodb.client.model.RenameCollectionOptions().dropTarget(replaceTarget)
         )
-        .result()
-      CopyResult(provider.dao(target.full).count().result(), indexCount)
+        .result(LongOperation.MaxWait)
+      CopyResult(provider.dao(target.full).count().result(LongOperation.MaxWait), indexCount)
     }
     finally {
       if (provider.collectionNames(database).contains(temporary.name)) {
@@ -61,7 +62,7 @@ object CollectionCopyService {
         provider
           .collection(temporary.full)
           .createIndex(IndexCreateService.keysFromIndexDocument(index), IndexCreateService.optionsFromIndexDocument(index))
-          .result()
+          .result(LongOperation.MaxWait)
     )
     indices.size
   }

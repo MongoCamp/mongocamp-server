@@ -2,3 +2,5 @@ ARG MONGOCAMPVERSION=NOT_SET
 FROM mongocamp/mongocamp-server:${MONGOCAMPVERSION}
 
 RUN ./mongocamp-cli prepare cache
+# with plugins the server runs in a JVM, without this every new container downloads it
+RUN ./mongocamp-cli prepare jvm

@@ -1,31 +1,25 @@
 package dev.mongocamp.server.cli.service
 
 import picocli.CommandLine.Help.Ansi
+import scala.collection.mutable.ListBuffer
 import scala.sys.process._
 
 object ProcessExecutorService {
 
-  def executeToString(executable: String): String = {
-    var completeResponse = ""
+  /** Options for the JVM or the native server, for example `-Xmx2g`. */
+  def serverOptions: String = sys.env.getOrElse("SERVER_OPTS", "").trim
 
-    def appendString(string: String, appendable: String) = {
-      completeResponse = completeResponse + "\n" + appendable
-      if (string.trim.isEmpty) {
-        appendable
-      }
-      else {
-        string + "\n" + appendable
-      }
-    }
-    var responseString = ""
-    var errorString    = ""
+  def executeToString(executable: String): String = {
+    // the output and the errors are read by one thread each
+    val response = new ListBuffer[String]()
+    val errors   = new ListBuffer[String]()
     val stringProcessLogger =
-      ProcessLogger(stout => responseString = appendString(responseString, stout), sterr => errorString = appendString(errorString, sterr))
+      ProcessLogger(stout => response.addOne(stout), sterr => errors.addOne(sterr))
     val responseCode = executable.!(stringProcessLogger)
     if (responseCode != 0) {
-      throw new RuntimeException(s"Error while executing command: $executable\n$responseString\n$errorString")
+      throw new RuntimeException(s"Error while executing command: $executable\n${response.mkString("\n")}\n${errors.mkString("\n")}")
     }
-    responseString
+    response.mkString("\n")
   }
 
   def executeToStout(executable: String): Int = {
