@@ -2,6 +2,8 @@ package dev.mongocamp.server.file
 
 import better.files.File
 import dev.mongocamp.driver.mongodb._
+import dev.mongocamp.driver.mongodb.gridfs.Base
+import dev.mongocamp.driver.mongodb.gridfs.GridFSFileInfo
 import dev.mongocamp.driver.mongodb.GenericObservable
 import dev.mongocamp.server.converter.MongoCampBsonConverter.convertIdField
 import dev.mongocamp.server.database.LongOperation
@@ -29,8 +31,10 @@ class GridFsFileAdapter extends FilePlugin {
 
   // straight from the database to the client, without a copy on the disk of the server
   override def getFileContent(bucket: String, fileInformation: FileInformation): FileContent = {
+    // the route has loaded the information already, the driver loads it only when a value is invalid
+    val knownFile = GridFSFileInfo.fromValues(fileInformation._id, fileInformation.length, fileInformation.chunkSize, fileInformation.filename)
     val content = Source
-      .fromPublisher(filesDao(bucket).downloadToObservable(fileInformation._id))
+      .fromPublisher(filesDao(bucket).downloadToObservable(fileInformation._id, knownFile, Base.DefaultDownloadChunksPerBatch))
       .map(
         // every chunk is an array of its own, no copy needed
         chunk => ByteString.fromArrayUnsafe(chunk.array(), chunk.arrayOffset() + chunk.position(), chunk.remaining())
