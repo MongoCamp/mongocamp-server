@@ -51,14 +51,20 @@ to_mb() {
 }
 
 LIMIT_MB="$(container_limit_mb)"
-if [ -n "$LIMIT_MB" ] && [ "$LIMIT_MB" -lt 768 ]; then
-  log "the memory limit of $LIMIT_MB MB is small, the server needs about 300 MB besides the heap: 768 MB or more are recommended"
+# The heap is the limit without the memory the server needs besides it, 512 MB without a limit. Measured with 20 parallel transfers of files: classes and AOT cache
+# 140 MB, compiled code 45 MB, garbage collector 40 MB, buffers and threads 20 MB. The share of the limit is for the parts that grow with heap and load.
+MIN_HEAP_MB=128
+if [ -n "$LIMIT_MB" ]; then
+  LIMIT_HEAP_MB=$((LIMIT_MB - 256 - LIMIT_MB / 10))
+  if [ "$LIMIT_HEAP_MB" -lt "$MIN_HEAP_MB" ]; then
+    log "the memory limit of $LIMIT_MB MB is too small, the server needs 512 MB or more"
+    LIMIT_HEAP_MB="$MIN_HEAP_MB"
+  fi
 fi
 
-# half of the limit, 512 MB without one: classes, compiled code, threads and buffers need about 300 MB besides the heap
 if ! [[ "$USER_OPTS" =~ [[:space:]](-Xmx|-XX:MaxHeapSize|-XX:MaxRAMPercentage|-XX:MaxRAMFraction) ]]; then
   HEAP_MB=512
-  [ -z "$LIMIT_MB" ] || HEAP_MB=$((LIMIT_MB / 2))
+  [ -z "$LIMIT_MB" ] || HEAP_MB="$LIMIT_HEAP_MB"
   MAX_MB="${SERVER_HEAP_MAX_MB:-}"
   if [[ "$MAX_MB" == *[!0-9]* || "$MAX_MB" == 0* ]]; then
     log "SERVER_HEAP_MAX_MB has to be a number of MB, it is ignored"
@@ -83,10 +89,15 @@ if [[ "$USER_OPTS" != *UseCompactObjectHeaders* ]]; then
   # classes and profiles of the build (docker/train-aot.sh) for a faster start, only valid with these object headers
   if [ -r "$SERVER_HOME/server.aot" ] && [[ "$USER_OPTS" != *-XX:AOT* ]]; then
     OPTS+=("-XX:AOTCache=$SERVER_HOME/server.aot")
+    # the cache at its own address: moved to a random one, the JVM copies all of it into the memory of the container (about 70 MB)
+    [[ "$USER_OPTS" == *ArchiveRelocationMode* ]] || OPTS+=("-XX:+UnlockDiagnosticVMOptions" "-XX:ArchiveRelocationMode=0")
   fi
 fi
 # gives freed memory outside of the heap back to the system
 [[ "$USER_OPTS" == *TrimNativeHeapInterval* ]] || OPTS+=("-XX:TrimNativeHeapInterval=5000")
+
+# every thread keeps its largest network buffer otherwise, about 100 MB with parallel transfers of files
+[[ "$USER_OPTS" == *jdk.nio.maxCachedBufferSize* ]] || OPTS+=("-Djdk.nio.maxCachedBufferSize=262144")
 
 # a server without memory can hang in parts, the restart policy of the container starts it again
 [[ "$USER_OPTS" == *ExitOnOutOfMemoryError* ]] || OPTS+=("-XX:+ExitOnOutOfMemoryError")
