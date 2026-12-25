@@ -25,6 +25,7 @@ object ProtectiveSettings {
     }
     else if (TimeLimits.contains(key) && !isTimeLimit(text)) Some(s"$key has to be a time from 1ms to 24d, for example 60s, or 0s for no limit")
     else if (key == DefaultConfigurations.ConfigKeyAuthExpiringDuration && !isLifetime(text)) Some(s"$key has to be a time greater than 0s, for example 24h")
+    else if (key == DefaultConfigurations.ConfigKeyAuthSessionMaxDuration && !isSessionTime(text)) Some(s"$key has to be a time, for example 30d, or 0s for no limit")
     else if (NumberRanges.contains(key) && !text.trim.toLongOption.exists(isInRange(key, _))) {
       val (min, max) = NumberRanges(key)
       Some(s"$key has to be a number from $min${if (max == Long.MaxValue) "" else s" to $max"}")
@@ -35,6 +36,7 @@ object ProtectiveSettings {
     case list: Iterable[?] if OperatorLists.contains(key) => areOperators(list)
     case text: String if TimeLimits.contains(key)         => isTimeLimit(text)
     case text: String if key == DefaultConfigurations.ConfigKeyAuthExpiringDuration => isLifetime(text)
+    case text: String if key == DefaultConfigurations.ConfigKeyAuthSessionMaxDuration => isSessionTime(text)
     case number: Long                                     => isInRange(key, number)
     case _                                                => true
   }
@@ -45,6 +47,10 @@ object ProtectiveSettings {
 
   private def isLifetime(text: String): Boolean = Try(Duration(text)).toOption.exists(
     duration => duration.isFinite && duration.toMillis > 0
+  )
+
+  private def isSessionTime(text: String): Boolean = Try(Duration(text)).toOption.exists(
+    duration => duration.isFinite && duration.toMillis >= 0
   )
 
   // a variable that the shell replaced leaves an empty text or a single $

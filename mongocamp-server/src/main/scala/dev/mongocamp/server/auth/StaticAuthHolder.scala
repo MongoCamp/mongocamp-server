@@ -1,5 +1,6 @@
 package dev.mongocamp.server.auth
 
+import com.typesafe.scalalogging.LazyLogging
 import dev.mongocamp.server.config.DefaultConfigurations
 import dev.mongocamp.server.database.paging.PaginationInfo
 import dev.mongocamp.server.database.paging.PaginationResult
@@ -12,16 +13,19 @@ import io.circe.generic.auto._
 import io.circe.parser._
 import java.security.MessageDigest
 
-class StaticAuthHolder extends AuthHolder {
+class StaticAuthHolder extends AuthHolder with LazyLogging {
 
   private lazy val users: List[UserInformation] = {
     ConfigurationService
       .getConfigValue[List[String]](DefaultConfigurations.ConfigKeyAuthUsers)
-      .map(
-        string => decode[Option[UserInformation]](string)
+      .flatMap(
+        string => {
+          val user = decode[Option[UserInformation]](string).toOption.flatten
+          // the default is an empty object. The text is not logged, it can contain a password
+          if (user.isEmpty && string.replaceAll("\\s", "") != "{}") logger.error(s"an entry of ${DefaultConfigurations.ConfigKeyAuthUsers} is no valid user and is ignored")
+          user
+        }
       )
-      .filter(_.isRight)
-      .map(_.getOrElse(None).get)
       // the configuration holds the plain passwords, a slow hash of them would protect nothing
       .map(
         userInfo => userInfo.copy(password = SecretHash.sha256(userInfo.password))
