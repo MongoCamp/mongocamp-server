@@ -6,7 +6,7 @@ import dev.mongocamp.server.event.config.ConfigRegisterEvent
 import dev.mongocamp.server.event.config.ConfigUpdateEvent
 import dev.mongocamp.server.event.EventSystem
 import dev.mongocamp.server.exception.MongoCampException
-import dev.mongocamp.server.service.ConfigurationRead.nonPersistentConfigs
+import dev.mongocamp.server.service.ConfigurationRegistry.nonPersistentConfigs
 
 object ConfigurationService extends ConfigurationRead {
 
