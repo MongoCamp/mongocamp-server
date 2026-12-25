@@ -127,7 +127,7 @@ object AuthRoutes extends BaseRoute {
     .out(jsonBody[LoginResult])
     .summary("Refresh User")
     .description(
-      "Refresh Token and return Login Information. A new token is issued on every call, the bearer token that was used for the call stays valid for a grace period (AUTH_REFRESH_GRACE_DURATION, default 60 seconds) and is invalid afterwards."
+      "Refresh Token and return Login Information. A new token is issued on every call, the bearer token that was used for the call stays valid for a grace period (AUTH_REFRESH_GRACE_DURATION, default 60 seconds) and is invalid afterwards. A session ends after AUTH_SESSION_MAX_DURATION (default 30 days) and needs a new login."
     )
     .method(Method.GET)
     .name("refreshToken")
@@ -140,7 +140,8 @@ object AuthRoutes extends BaseRoute {
     token: Option[String] = None
   ): Future[Either[(StatusCode, ErrorDescription, ErrorDescription), LoginResult]] = {
     Future.successful {
-      val loginResult: LoginResult = AuthHolder.handler.generateLoginResult(AuthHolder.handler.findUser(loginInformation.userId))
+      val loginResult: LoginResult = 
+        AuthHolder.handler.generateLoginResult(AuthHolder.handler.findUser(loginInformation.userId), token.flatMap(TokenCache.sessionStart))
       // only a known token is superseded (a call with basic auth or an api key has no bearer token), so that unknown values cannot fill the cache
       token
         .filter(_ != loginResult.authToken)

@@ -42,7 +42,8 @@ class MongoAuthHolder extends AuthHolder with LazyLogging {
     createUniqueIndex(rolesDao, KeyName)
     try {
 
-      val newPassword = SecureRandomText.alphanumeric(16)
+      val givenPassword = ConfigurationService.getConfigValue[Option[String]](DefaultConfigurations.ConfigKeyAuthAdminPassword).filterNot(_.isBlank)
+      val newPassword   = givenPassword.getOrElse(SecureRandomText.alphanumeric(16))
 
       if (userDao.count().result() == 0) {
         val generatedUserId = "admin"
@@ -64,10 +65,15 @@ class MongoAuthHolder extends AuthHolder with LazyLogging {
           )
           .result()
 
-        println("****************************************")
-        println(s"* user: $generatedUserId")
-        println(s"* Password: $newPassword")
-        println("****************************************")
+        if (givenPassword.isDefined) {
+          logger.info(s"user $generatedUserId created with the password of ${DefaultConfigurations.ConfigKeyAuthAdminPassword}")
+        }
+        else {
+          println("****************************************")
+          println(s"* user: $generatedUserId")
+          println(s"* Password: $newPassword")
+          println("****************************************")
+        }
       }
       createApiKeyIndices()
       hashApiKeys()
@@ -152,8 +158,11 @@ class MongoAuthHolder extends AuthHolder with LazyLogging {
     findUser(userInformation.userId)
   }
 
-  def updateUsersRoles(userId: String, roles: List[String]): UserInformation = {
+  def updateUsersRoles(userId: String, roles: List[String]): UserInformation = adminChange.synchronized {
     findUser(userId)
+    requireAdminAfter(
+      user => if (user.userId == userId) Some(user.copy(roles = roles)) else Some(user)
+    )
     setFields(Map(KeyUserId -> userId), Map(KeyRoles -> roles))
     val updatedUser = findUser(userId)
     // the tokens of the user use the new roles right away
@@ -161,7 +170,32 @@ class MongoAuthHolder extends AuthHolder with LazyLogging {
     updatedUser
   }
 
-  def deleteUser(userId: String): Boolean = {
+  // two admins who delete each other at the same time would both pass the check
+  private val adminChange = new Object()
+
+  /** Without an admin nobody could change users and roles any more, 409 if the change takes the rights from the last one.
+    *
+    * @param userAfter
+    *   the user after the change, None if it is deleted
+    * @param isAdminRole
+    *   whether a role is one of an admin after the change
+    */
+  private def requireAdminAfter(userAfter: UserInformation => Option[UserInformation], isAdminRole: Role => Boolean = _.isAdmin): Unit = {
+    val roles                                    = rolesDao.find().resultList()
+    val rolesBefore                              = roles.filter(_.isAdmin).map(_.name).toSet
+    val rolesAfter                               = roles.filter(isAdminRole).map(_.name).toSet
+    def isAdmin(user: UserInformation, names: Set[String]) = !user.disabled.contains(true) && user.roles.exists(names.contains)
+    val admins                                   = if (rolesBefore.isEmpty) Nil else userDao.find(Map(KeyRoles -> Map("$in" -> rolesBefore.toList))).resultList()
+    // a server that has none (for example with other rights in the database) can still be changed
+    val hadAdmin  = admins.exists(isAdmin(_, rolesBefore))
+    val keepsOne  = admins.flatMap(userAfter(_)).exists(isAdmin(_, rolesAfter))
+    if (hadAdmin && !keepsOne) throw MongoCampException("the last admin must stay an admin", StatusCode.Conflict)
+  }
+
+  def deleteUser(userId: String): Boolean = adminChange.synchronized {
+    requireAdminAfter(
+      user => if (user.userId == userId) None else Some(user)
+    )
     val insertResult = userDao.deleteOne(Map(KeyUserId -> userId)).result()
     val deleted      = insertResult.wasAcknowledged() && insertResult.getDeletedCount == 1
     if (deleted) {
@@ -246,19 +280,21 @@ class MongoAuthHolder extends AuthHolder with LazyLogging {
     findRole(role.name).getOrElse(throw MongoCampException("could not create UserRole", StatusCode.BadRequest))
   }
 
-  def updateRole(roleKey: String, roleUpdate: UpdateRoleRequest): Role = {
+  def updateRole(roleKey: String, roleUpdate: UpdateRoleRequest): Role = adminChange.synchronized {
     val role = findRole(roleKey)
     if (role.isEmpty) {
       throw MongoCampException("UserRole not exists.", StatusCode.NotFound)
     }
     else {
+      if (!roleUpdate.isAdmin) requireAdminAfter(Some(_), changed => changed.isAdmin && changed.name != roleKey)
       val updated = role.get.copy(isAdmin = roleUpdate.isAdmin, collectionGrants = roleUpdate.collectionGrants)
       rolesDao.replaceOne(Map(KeyName -> roleKey), updated).result()
       findRole(roleKey).getOrElse(throw MongoCampException("could not create UserRole", StatusCode.BadRequest))
     }
   }
 
-  def deleteRole(role: String): Boolean = {
+  def deleteRole(role: String): Boolean = adminChange.synchronized {
+    requireAdminAfter(Some(_), deleted => deleted.isAdmin && deleted.name != role)
     val deleteResult = rolesDao.deleteOne(Map(KeyName -> role)).result()
     deleteResult.wasAcknowledged() && deleteResult.getDeletedCount == 1
   }
