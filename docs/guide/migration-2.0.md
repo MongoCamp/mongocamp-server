@@ -120,6 +120,8 @@ See [Lucene filters](/guide/api-behaviour#lucene-filters).
 | Unexpected errors answer `internal server error` without details | Read the log |
 | The search for users and roles looks for the text, 1.x read it as regular expression | |
 | Names of definitions in the JSON schema are `Name_1` instead of `Name}_1` | |
+| A field with several types has `anyOf` in the JSON schema instead of `oneOf`, a list in it is described as a list with its elements | Read `anyOf` |
+| The JSON schema only has types of the standard, for example `boolean` instead of `bool` | |
 
 ## Jobs
 
