@@ -31,8 +31,9 @@ trait ConfigurationRead extends LazyLogging {
       println("configuration should registered")
       registerMongoCampServerDefaultConfigs()
     }
-    if (nonPersistentConfigs.contains(key)) {
-      nonPersistentConfigs.get(key)
+    val nonPersistent = nonPersistentConfigs.get(key)
+    if (nonPersistent.isDefined) {
+      nonPersistent
     }
     else {
       // the environment can change at runtime (system properties)
@@ -119,11 +120,10 @@ trait ConfigurationRead extends LazyLogging {
       }
     }
     val config = convertToDbConfiguration(configKey, configType, Option(internalValue).filterNot(_.toString.isEmpty), comment, needsRestartForActivation = true)
-    if (nonPersistentConfigs.keys.toList.contains(configKey)) {
+    if (nonPersistentConfigs.putIfAbsent(configKey, config).isDefined) {
       false
     }
     else {
-      nonPersistentConfigs.put(configKey, config)
       publishConfigRegisterEvent(persistent = false, configKey, configType, value, comment, config.needsRestartForActivation)
       true
     }
