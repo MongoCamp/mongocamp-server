@@ -1,11 +1,9 @@
 package dev.mongocamp.server.route
 
-import dev.mongocamp.server.auth.AuthHolder
 import dev.mongocamp.server.exception.ErrorDescription
 import dev.mongocamp.server.model.auth.AuthInput
 import dev.mongocamp.server.model.auth.AuthorizedCollectionRequest
 import dev.mongocamp.server.model.auth.UserInformation
-import dev.mongocamp.server.service.GrantDenied
 import scala.concurrent.Future
 import sttp.model.StatusCode
 import sttp.tapir._
@@ -39,14 +37,7 @@ abstract class CollectionBaseRoute extends BaseRoute {
   private def authorize(
     loginInformation: (AuthInput, String),
     allowed: (UserInformation, String) => Boolean
-  ): Future[Either[(StatusCode, ErrorDescription, ErrorDescription), AuthorizedCollectionRequest]] = {
-    Future.successful {
-      val userInformation = AuthHolder.findUserInformationByLoginRequest(loginInformation._1)
-      if (!allowed(userInformation, loginInformation._2)) {
-        throw GrantDenied.exception("user not authorized for collection")
-      }
-      Right(AuthorizedCollectionRequest(userInformation, loginInformation._2))
-    }
-  }
+  ): Future[Either[(StatusCode, ErrorDescription, ErrorDescription), AuthorizedCollectionRequest]] =
+    authorizeResource(loginInformation, "user not authorized for collection")(allowed)
 
 }
