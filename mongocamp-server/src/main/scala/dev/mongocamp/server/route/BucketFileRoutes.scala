@@ -5,11 +5,9 @@ import dev.mongocamp.driver.mongodb._
 import dev.mongocamp.server.converter.CirceSchema
 import dev.mongocamp.server.converter.MongoCampBsonConverter.convertFields
 import dev.mongocamp.server.converter.MongoCampBsonConverter.convertIdField
-import dev.mongocamp.server.database.LongOperation
 import dev.mongocamp.server.database.paging.MongoPaginatedFilter
 import dev.mongocamp.server.database.paging.PaginationInfo
 import dev.mongocamp.server.database.FileInformationDao
-import dev.mongocamp.server.database.MongoDatabase
 import dev.mongocamp.server.event.file.CreateFileEvent
 import dev.mongocamp.server.event.file.DeleteFileEvent
 import dev.mongocamp.server.event.file.UpdateFileEvent
@@ -22,13 +20,12 @@ import dev.mongocamp.server.model.auth.AuthorizedCollectionRequest
 import dev.mongocamp.server.plugin.RoutesPlugin
 import dev.mongocamp.server.route.file.FileFunctions.fileResult
 import dev.mongocamp.server.route.file.FileResult
-import dev.mongocamp.server.route.JsonBody.jsonBody
 import dev.mongocamp.server.route.parameter.paging.Paging
 import dev.mongocamp.server.route.parameter.paging.PagingFunctions
-import dev.mongocamp.server.service.FilterOperatorGuard
+import dev.mongocamp.server.route.JsonBody.jsonBody
 import dev.mongocamp.server.service.ExistingResourceService
+import dev.mongocamp.server.service.FilterOperatorGuard
 import io.circe.parser.decode
-import java.util.Date
 import org.bson.types.ObjectId
 import scala.concurrent.Future
 import sttp.capabilities
@@ -110,7 +107,7 @@ object BucketFileRoutes extends BucketBaseRoute with RoutesPlugin {
     authorizedCollectionRequest: AuthorizedCollectionRequest,
     parameter: (MongoFindRequest, Paging)
   ): Future[Either[(StatusCode, ErrorDescription, ErrorDescription), (List[FileInformation], PaginationInfo)]] = {
-    Future.successful(Right {
+    handle {
       val searchRequest = parameter._1
       val pagingInfo    = parameter._2
       val rowsPerPage   = pagingInfo.rowsPerPage.getOrElse(PagingFunctions.DefaultRowsPerPage)
@@ -131,14 +128,14 @@ object BucketFileRoutes extends BucketBaseRoute with RoutesPlugin {
         ),
         findResult.paginationInfo
       )
-    })
+    }
   }
 
   val insertEndpoint = writeBucketEndpoint
     .in("files")
     .in(
       multipartBody(using FileUploadForm.codec)
-        .example(FileUploadForm(Part("testFile", File.newTemporaryFile("prefix", "suffix").toJava), "{\"metakey\":\"value1\"}"))
+        .example(FileUploadForm(Part("testFile", new java.io.File("testFile.txt")), "{\"metakey\":\"value1\"}"))
         .description("Request um neue Einträge mittels einer Datei anzulegen")
     )
     .in(query[Option[String]]("fileName").description("override filename of uploaded file"))
@@ -156,32 +153,14 @@ object BucketFileRoutes extends BucketBaseRoute with RoutesPlugin {
     authorizedCollectionRequest: AuthorizedCollectionRequest,
     parameter: (FileUploadForm, Option[String])
   ): Future[Either[(StatusCode, ErrorDescription, ErrorDescription), InsertResponse]] = {
-    Future.successful(Right {
+    handle {
       val metadata: Map[String, Any] = convertFields(readJsonMap(parameter._1.metaData))
       val uploadedFile               = better.files.File(parameter._1.file.body.getPath)
       val fileName                   = parameter._2.getOrElse(parameter._1.file.otherDispositionParams.getOrElse("filename", uploadedFile.name))
-      if (FileAdapterHolder.isGridfsHolder) {
-        object FilesDAO extends GridFSDAO(MongoDatabase.databaseProvider, authorizedCollectionRequest.collection)
-        val result         = FilesDAO.uploadFile(fileName, uploadedFile, documentFromScalaMap(convertFields(metadata))).result(LongOperation.MaxWait)
-        val insertedResult = InsertResponse(wasAcknowledged = true, List(result.toHexString))
-        EventSystem.publish(CreateFileEvent(authorizedCollectionRequest.userInformation, insertedResult))
-        insertedResult
-      }
-      else {
-        val fileInformationDao = FileInformationDao(authorizedCollectionRequest.collection)
-        val fileId             = new ObjectId()
-        val insertResponse = fileInformationDao
-          .insertOne(DBFileInformation(fileId, fileName, uploadedFile.size(), 0, new Date(), Some(documentFromScalaMap(convertFields(metadata)))))
-          .result()
-        if (insertResponse.wasAcknowledged()) {
-          FileAdapterHolder.handler.putFile(authorizedCollectionRequest.collection, fileId.toHexString, uploadedFile)
-        }
-        val insertedResult = InsertResponse(wasAcknowledged = true, List(fileId.toHexString))
-        EventSystem.publish(CreateFileEvent(authorizedCollectionRequest.userInformation, insertedResult))
-
-        insertedResult
-      }
-    })
+      val insertedResult             = FileAdapterHolder.handler.storeFile(authorizedCollectionRequest.collection, fileName, uploadedFile, metadata)
+      EventSystem.publish(CreateFileEvent(authorizedCollectionRequest.userInformation, insertedResult))
+      insertedResult
+    }
   }
 
   val getFileInfosEndpoint = readBucketEndpoint
@@ -201,9 +180,9 @@ object BucketFileRoutes extends BucketBaseRoute with RoutesPlugin {
     authorizedCollectionRequest: AuthorizedCollectionRequest,
     parameter: String
   ): Future[Either[(StatusCode, ErrorDescription, ErrorDescription), FileInformation]] = {
-    Future.successful(Right {
+    handle {
       getFileInformation(authorizedCollectionRequest.collection, parameter)
-    })
+    }
   }
 
   private def checkFileId(fileId: String): Unit =
@@ -239,10 +218,10 @@ object BucketFileRoutes extends BucketBaseRoute with RoutesPlugin {
     authorizedCollectionRequest: AuthorizedCollectionRequest,
     parameter: String
   ): Future[Either[(StatusCode, ErrorDescription, ErrorDescription), FileResult]] = {
-    Future.successful(Right {
+    handle {
       val fileInformation = getFileInformation(authorizedCollectionRequest.collection, parameter)
       FileResult(FileAdapterHolder.handler.getFileContent(authorizedCollectionRequest.collection, fileInformation), fileInformation.filename)
-    })
+    }
   }
 
   val deleteFileEndpoint = writeBucketEndpoint
@@ -262,15 +241,15 @@ object BucketFileRoutes extends BucketBaseRoute with RoutesPlugin {
     authorizedCollectionRequest: AuthorizedCollectionRequest,
     parameter: String
   ): Future[Either[(StatusCode, ErrorDescription, ErrorDescription), DeleteResponse]] = {
-    Future.successful(Right {
+    handle {
       checkFileId(parameter)
       val fileCollectionDelete = FileInformationDao(authorizedCollectionRequest.collection).deleteOne(Map("_id" -> convertIdField(parameter))).result()
       if (fileCollectionDelete.getDeletedCount == 0) throw ExistingResourceService.documentNotFound
-      val fileDeleted          = FileAdapterHolder.handler.deleteFile(authorizedCollectionRequest.collection, parameter)
-      val deleteResponse       = DeleteResponse(fileCollectionDelete.wasAcknowledged() && fileDeleted, fileCollectionDelete.getDeletedCount)
+      val fileDeleted    = FileAdapterHolder.handler.deleteFile(authorizedCollectionRequest.collection, parameter)
+      val deleteResponse = DeleteResponse(fileCollectionDelete.wasAcknowledged() && fileDeleted, fileCollectionDelete.getDeletedCount)
       EventSystem.publish(DeleteFileEvent(authorizedCollectionRequest.userInformation, deleteResponse))
       deleteResponse
-    })
+    }
   }
 
   val updateFileInfosEndpoint = writeBucketEndpoint
@@ -291,7 +270,7 @@ object BucketFileRoutes extends BucketBaseRoute with RoutesPlugin {
     authorizedCollectionRequest: AuthorizedCollectionRequest,
     parameter: (String, UpdateFileInformationRequest)
   ): Future[Either[(StatusCode, ErrorDescription, ErrorDescription), UpdateResponse]] = {
-    Future.successful(Right {
+    handle {
       val fileId = parameter._1
       checkFileId(fileId)
       var fileInformation = FileInformationDao(authorizedCollectionRequest.collection)
@@ -328,7 +307,7 @@ object BucketFileRoutes extends BucketBaseRoute with RoutesPlugin {
       )
       EventSystem.publish(UpdateFileEvent(authorizedCollectionRequest.userInformation, updateResponse))
       updateResponse
-    })
+    }
   }
 
   override def endpoints: List[ServerEndpoint[PekkoStreams with capabilities.WebSockets, Future]] =

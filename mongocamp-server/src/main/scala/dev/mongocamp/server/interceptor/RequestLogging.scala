@@ -1,19 +1,62 @@
 package dev.mongocamp.server.interceptor
 
+import com.github.blemale.scaffeine.Scaffeine
 import dev.mongocamp.server.auth.AuthHolder
 import dev.mongocamp.server.auth.ClientAddress
+import dev.mongocamp.server.auth.SecretHash
 import dev.mongocamp.server.auth.TokenCache
+import dev.mongocamp.server.config.DefaultConfigurations
 import dev.mongocamp.server.event.http.HttpRequestCompletedEvent
 import dev.mongocamp.server.event.http.HttpRequestStartEvent
 import dev.mongocamp.server.event.EventSystem
 import dev.mongocamp.server.exception.MongoCampException
+import dev.mongocamp.server.service.ConfigurationService
+import java.nio.charset.StandardCharsets.UTF_8
+import java.util.Base64
 import org.joda.time.DateTime
+import scala.concurrent.duration.DurationInt
+import scala.util.Try
 import sttp.model.HeaderNames
+import sttp.model.Uri
 import sttp.tapir.server.metrics.EndpointMetric
 import sttp.tapir.server.metrics.Metric
 import sttp.tapir.server.metrics.MetricLabels
 
 object RequestLogging {
+
+  private val LoggedParameters = Set("page", "rowsPerPage", "count")
+
+  /** The address without the values of the query: a filter contains data of the documents. */
+  private[interceptor] def withoutValues(uri: Uri): String = uri
+    .copy(querySegments = uri.querySegments.map {
+      case Uri.QuerySegment.KeyValue(key, value, _, _) if !LoggedParameters.contains(key) && value.nonEmpty => Uri.QuerySegment.KeyValue(key, "***")
+      case segment: Uri.QuerySegment.KeyValue                                                               => segment
+      case _                                                                                                => Uri.QuerySegment.Value("***")
+    })
+    .toString
+
+  // only a name for the log, the request itself always checks the key in the database
+  private val apiKeyUsers = Scaffeine().expireAfterWrite(1.minute).maximumSize(10000).build[String, String]()
+
+  private def apiKeyUser(apiKey: String): Option[String] = {
+    val hash = SecretHash.sha256(apiKey)
+    apiKeyUsers.getIfPresent(hash).orElse {
+      val user = AuthHolder.handler.findUserByApiKeyOption(apiKey).map(_.userId)
+      user.foreach(apiKeyUsers.put(hash, _))
+      user
+    }
+  }
+
+  /** `basic:name`, the name is what the client sent: only a route with a login checks the password, and its status is 401 then. */
+  private[interceptor] def basicUser(header: String): Option[String] =
+    if (!header.regionMatches(true, 0, "Basic ", 0, 6)) None
+    else
+      Try(new String(Base64.getDecoder.decode(header.substring(6).trim), UTF_8)).toOption
+        .filter(_.contains(":"))
+        .map(_.takeWhile(_ != ':').filterNot(_.isControl).take(200))
+        .filter(_.nonEmpty)
+        .map("basic:" + _)
+
   def responsesDuration[F[_]](labels: MetricLabels = MetricLabels.Default): Metric[F, _] =
     Metric[F, Unit](
       RequestLogging,
@@ -33,7 +76,11 @@ object RequestLogging {
                     TokenCache.validateToken(token).map(_.userId).getOrElse("INVALID_TOKEN")
                   }
                   else {
-                    "INVALID_AUTH"
+                    basicUser(auth)
+                      .filter(
+                        _ => ConfigurationService.getConfigValue[Boolean](DefaultConfigurations.ConfigKeyAuthBasic)
+                      )
+                      .getOrElse("INVALID_AUTH")
                   }
                 }
               )
@@ -41,7 +88,7 @@ object RequestLogging {
                 request
                   .header("X-AUTH-APIKEY")
                   .map(
-                    key => AuthHolder.handler.findUserByApiKeyOption(key).map(_.userId).getOrElse("INVALID_APIKEY")
+                    key => apiKeyUser(key).getOrElse("INVALID_APIKEY")
                   )
                   .getOrElse("")
               )
@@ -57,7 +104,7 @@ object RequestLogging {
                       requestId,
                       request.method.method,
                       methodeName,
-                      request.uri.toString(),
+                      withoutValues(request.uri),
                       remoteAddress,
                       user,
                       new org.joda.time.Duration(requestStart, new DateTime()),
@@ -88,7 +135,7 @@ object RequestLogging {
                       requestId,
                       request.method.method,
                       methodeName,
-                      request.uri.toString(),
+                      withoutValues(request.uri),
                       remoteAddress,
                       user,
                       new org.joda.time.Duration(requestStart, new DateTime()),
@@ -113,7 +160,7 @@ object RequestLogging {
                         requestId,
                         request.method.method,
                         methodeName,
-                        request.uri.toString(),
+                        withoutValues(request.uri),
                         remoteAddress,
                         user,
                         controllerName,

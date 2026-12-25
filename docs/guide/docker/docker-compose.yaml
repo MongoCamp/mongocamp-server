@@ -16,4 +16,6 @@ services:
       CONNECTION_USERNAME: root
       CONNECTION_PASSWORD: mySavePassword
       CONNECTION_DATABASE: mongocamp
+    # running requests and jobs may end before the container is stopped, the default are 10 seconds
+    stop_grace_period: 90s
     restart: always

@@ -28,6 +28,24 @@ object AggregationPipelineGuard {
     // a collection of a stage is in the database of the collection of the request: `geodata:locations` + `accounts` is `geodata:accounts`
     val collection = authorizedCollectionRequest.collection
     val prefix     = if (collection.contains(":")) collection.substring(0, collection.indexOf(':') + 1) else ""
+    // $out and $merge are denied by default, an operator of the server can allow them
+    pipeline
+      .flatMap(
+        stage => writtenCollections(normalize(stage.stage), stage.value)
+      )
+      .foreach {
+        case Some(name) =>
+          val target = if (name.contains(":")) name else prefix + name
+          CollectionNameService.refuseServerCollection(target)
+          if (!permissions.canWrite(target)) {
+            throw MongoCampException.forbiddenException(
+              s"the user is not allowed to write the collection $name in an aggregation",
+              ErrorCodes.forbiddenCollectionInStage
+            )
+          }
+        case None =>
+          throw MongoCampException.forbiddenException("the target of $out or $merge is not supported in an aggregation", ErrorCodes.forbiddenCollectionInStage)
+      }
     pipeline
       .flatMap(
         stage => referencedCollections(Map(normalize(stage.stage) -> stage.value))
@@ -49,6 +67,28 @@ object AggregationPipelineGuard {
         case Left(description) =>
           throw MongoCampException.forbiddenException(s"$description is not supported in an aggregation", ErrorCodes.forbiddenCollectionInStage)
       }
+  }
+
+  /** The target of `$out` and `$merge` (only allowed as the last stage, so never nested) as `database:collection` or `collection`, None if it cannot be read. */
+  private[service] def writtenCollections(stage: String, value: Any): List[Option[String]] = {
+    def target(value: Any): Option[String] = value match {
+      // the database reads the text as a name in the database of the request, also with a colon
+      case name: String => Some(name).filterNot(_.contains(":"))
+      case map: collection.Map[_, _] =>
+        val fields = map.asInstanceOf[collection.Map[Any, Any]]
+        (fields.get("db"), fields.get("coll")) match {
+          case (Some(database: String), Some(name: String)) => Some(s"$database:$name")
+          case (None, Some(name: String))                   => Some(name)
+          case _                                            => None
+        }
+      case _ => None
+    }
+    (stage, value) match {
+      case ("$out", to)                              => List(target(to))
+      case ("$merge", options: collection.Map[_, _]) => List(options.asInstanceOf[collection.Map[Any, Any]].get("into").flatMap(target))
+      case ("$merge", to)                            => List(target(to))
+      case _                                         => Nil
+    }
   }
 
   /** The collections that stages in the value read: Right is a name, Left a form that is not supported (a lookup into another database). */

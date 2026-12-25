@@ -9,7 +9,7 @@ import dev.mongocamp.server.test.MongoCampBaseServerSuite
 import org.joda.time.DateTime
 import scala.concurrent.duration.DurationInt
 
-// JobSuite needs a job class of the tests, this suite only uses a job of the server and works with the native image too
+// JobSuite needs a job class of the tests, this suite only uses a job of the server and works with the docker image too
 class JobExecutionSuite extends MongoCampBaseServerSuite {
 
   private lazy val jobsApi: JobsApi = JobsApi()

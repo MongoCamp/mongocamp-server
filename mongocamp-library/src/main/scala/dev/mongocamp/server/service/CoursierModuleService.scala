@@ -1,8 +1,12 @@
 package dev.mongocamp.server.service
 
+import scala.concurrent.duration.Duration
+import scala.concurrent.Await
+import scala.concurrent.Promise
+import scala.concurrent.TimeoutException
+import scala.util.Try
 import better.files.File
 import com.typesafe.scalalogging.LazyLogging
-import com.vdurmont.semver4j.Semver
 import coursier._
 import coursier.core.Configuration
 import coursier.error.ResolutionError
@@ -13,14 +17,6 @@ import dev.mongocamp.server.config.DefaultConfigurations
 import dev.mongocamp.server.library.BuildInfo
 
 object CoursierModuleService extends LazyLogging {
-
-  // Scala 3 artifacts end with _3, Scala 2 artifacts with the minor version (_2.13, _2.12)
-  private[service] def scalaBinaryVersion(scalaVersion: String): String = {
-    val semVersion = new Semver(scalaVersion)
-    if (semVersion.getMajor >= 3) semVersion.getMajor.toString else s"${semVersion.getMajor}.${semVersion.getMinor}"
-  }
-
-  private[service] def serverModuleName: ModuleName = ModuleName(s"mongocamp-server_${scalaBinaryVersion(BuildInfo.scalaVersion)}")
 
   // the server and the scala library are already part of the running server, plugins must not bring their own copy
   private[service] lazy val resolutionExclusions: Set[(Organization, ModuleName)] = {
@@ -57,11 +53,33 @@ object CoursierModuleService extends LazyLogging {
 
   def loadMavenConfiguredDependencies(): List[File] = {
     val modules = ConfigurationRead.noPublishReader.getConfigValue[List[String]](DefaultConfigurations.ConfigKeyPluginsModules)
-    loadMavenConfiguredDependencies(
-      modules.map(
-        mName => mName.replace("$$MC_VERSION$$", BuildInfo.version)
-      )
-    )
+    val names   = modules.map(_.replace("$$MC_VERSION$$", BuildInfo.version))
+    if (names.isEmpty) Nil
+    else {
+      val timeout = ConfigurationRead.noPublishReader.getConfigValue[Duration](DefaultConfigurations.ConfigKeyPluginsLoadTimeout)
+      withinTime(timeout, loadMavenConfiguredDependencies(names)).getOrElse {
+        logger.error(s"the plugins of ${DefaultConfigurations.ConfigKeyPluginsModules} were not loaded within $timeout, the server starts without them")
+        Nil
+      }
+    }
+  }
+
+  /** None if the action takes longer. Repositories that do not answer must not keep the server from its start. */
+  private[service] def withinTime[A](timeout: Duration, action: => A): Option[A] = {
+    val result = Promise[A]()
+    val thread = new Thread("plugin-modules") {
+      override def run(): Unit = result.complete(Try(action))
+    }
+    thread.setDaemon(true)
+    thread.setContextClassLoader(Thread.currentThread().getContextClassLoader)
+    thread.start()
+    try Some(Await.result(result.future, timeout))
+    catch {
+      // it can have finished in this moment, a TimeoutException of the action itself is thrown
+      case _: TimeoutException =>
+        thread.interrupt()
+        result.future.value.map(_.get)
+    }
   }
 
   def loadMavenConfiguredDependencies(dependencyStrings: List[String]): List[File] = {
@@ -75,11 +93,6 @@ object CoursierModuleService extends LazyLogging {
   }
 
   private val MaxAttempts = 3
-
-  def loadServerWithAllDependencies(): List[File] = {
-    val dependency = Dependency(Module(Organization(BuildInfo.organization), serverModuleName), BuildInfo.version)
-    CoursierModuleService.fetchMavenDependencies(List(dependency), None, useCustomMavenRepos = false)
-  }
 
   // every repository has answered that it does not have the module: another attempt would not find it
   private[service] def isMissing(exception: Throwable): Boolean = exception match {
@@ -123,6 +136,13 @@ object CoursierModuleService extends LazyLogging {
         .getConfigValue[List[String]](DefaultConfigurations.ConfigKeyPluginsMavenRepositories)
         .map(
           string => dev.mongocamp.server.plugin.coursier.Repository.mvn(string)
+        )
+        .filter(
+          repository => {
+            val allowed = PluginSource.isAllowed(repository.root)
+            if (!allowed) logger.error(PluginSource.refused(repository.root))
+            allowed
+          }
         )
       mvnRepository
     }

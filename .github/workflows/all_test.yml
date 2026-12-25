@@ -31,7 +31,7 @@ jobs:
       - name: Set up JDK
         uses: coursier/setup-action@main
         with:
-          jvm: graalvm-java25:25.0.2
+          jvm: temurin:25
           apps: sbt scala scalac
       - name: Start MongoDB ${{ matrix.mongodb-version }}
         uses: MongoCamp/mongodb-github-action@main
@@ -40,6 +40,6 @@ jobs:
           mongodb-port: 4711
       - name: Run tests
         run: sbt test
-  native-test:
+  image-test:
     needs: test
-    uses: ./.github/workflows/native_test.yml
+    uses: ./.github/workflows/image_test.yml

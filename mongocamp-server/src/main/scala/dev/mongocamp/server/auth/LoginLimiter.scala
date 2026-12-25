@@ -1,5 +1,6 @@
 package dev.mongocamp.server.auth
 
+import com.github.blemale.scaffeine.Scaffeine
 import com.typesafe.scalalogging.LazyLogging
 import dev.mongocamp.server.config.DefaultConfigurations
 import dev.mongocamp.server.exception.ErrorCodes
@@ -9,6 +10,7 @@ import dev.mongocamp.server.service.ConfigurationService
 import java.util.concurrent.ConcurrentHashMap
 import scala.collection.mutable
 import scala.concurrent.duration.Duration
+import scala.concurrent.duration.DurationInt
 import scala.util.Try
 import sttp.model.StatusCode
 
@@ -145,7 +147,9 @@ private[auth] class RunningAttempts {
   def size: Int = attempts.size()
 }
 
-/** Limits the failed logins (`/auth/login`, Basic auth and the check of the current password) per user and client address with `RATE_LIMIT_LOGIN`. At the limit
+/** Limits the failed logins (`/auth/login`, Basic auth and the check of the current password) per user and client address with `RATE_LIMIT_LOGIN`, per address
+  * for all users with `RATE_LIMIT_ADDRESS` (one password for many users) and per user for all addresses with `RATE_LIMIT_USER` (many addresses for
+  * one user). The last two do not count for a user at an address with an earlier login, so that others cannot lock the user out. With the counts in the memory these addresses are forgotten at a restart. At the limit
   * every attempt answers 429, a successful one before it resets the count. The counts are in the memory of the instance or, with `RATE_LIMIT_STORE=mongo`,
   * shared by the instances in the database.
   *
@@ -159,50 +163,85 @@ object LoginLimiter extends LazyLogging {
   private val memoryCounter     = new LoginCounter()
   private lazy val mongoCounter = new MongoLoginCounter()
 
-  private def counter: LoginCounterStore =
-    if (ConfigurationService.getConfigValue[String](DefaultConfigurations.ConfigKeyRateLimitStore) == StoreMongo) mongoCounter else memoryCounter
+  private def sharedCounter: Boolean = ConfigurationService.getConfigValue[String](DefaultConfigurations.ConfigKeyRateLimitStore) == StoreMongo
 
-  private val DefaultLimit = LoginLimit(10, 15 * 60 * 1000L)
+  private def counter: LoginCounterStore = if (sharedCounter) mongoCounter else memoryCounter
 
-  private def limit: Option[LoginLimit] = {
-    val value = Option(ConfigurationService.getConfigValue[String](DefaultConfigurations.ConfigKeyRateLimitLogin)).getOrElse("")
+  private val DefaultLimit     = LoginLimit(10, 15 * 60 * 1000L)
+  private val DefaultWideLimit = LoginLimit(100, 15 * 60 * 1000L)
+
+  // user and address of successful logins, for all instances also in the database with RATE_LIMIT_STORE=mongo. The counts there disappear after the window
+  private val KnownFor       = 30.days
+  private val knownAddresses = Scaffeine().expireAfterWrite(KnownFor).maximumSize(100000).build[String, Boolean]()
+
+  private def tooMany(windowMillis: Long): MongoCampException = MongoCampException(
+    "too many failed logins, try again later",
+    StatusCode.TooManyRequests,
+    ErrorCodes.rateLimited,
+    retryAfterSeconds = Some(counter.secondsToNextWindow(windowMillis))
+  )
+
+  private def limit(configKey: String, default: LoginLimit): Option[LoginLimit] = {
+    val value = Option(ConfigurationService.getConfigValue[String](configKey)).getOrElse("")
     if (value.isBlank) {
       None
     }
     else {
       LoginLimit.parse(value).orElse {
-        logger.warn(s"${DefaultConfigurations.ConfigKeyRateLimitLogin} must look like 10/15m, the default is used instead of: $value")
-        Some(DefaultLimit)
+        logger.warn(s"$configKey must look like 10/15m, the default is used instead of: $value")
+        Some(default)
       }
     }
   }
 
-  def findUser(userId: String, password: String, address: String): UserInformation = limit match {
-    case None                                  => AuthHolder.handler.findUser(userId, password)
-    case Some(LoginLimit(count, windowMillis)) =>
-      // hashed: a client chooses the length of the name; the same key as in nuxt-mongocamp-server
-      val key     = s"login:${SecretHash.sha256(userId.toLowerCase).take(24)}:$address"
-      val counter  = this.counter
-      running.withAttempt(key, count, counter.count(key, windowMillis)) {
-        case failures if failures >= count =>
-          throw MongoCampException(
-            "too many failed logins, try again later",
-            StatusCode.TooManyRequests,
-            ErrorCodes.rateLimited,
-            retryAfterSeconds = Some(counter.secondsToNextWindow(windowMillis))
-          )
-        case failures =>
-          try {
-            val user = AuthHolder.handler.findUser(userId, password)
+  private def isKnown(key: String): Boolean =
+    knownAddresses.getIfPresent(key).isDefined || (sharedCounter && mongoCounter.count(s"known-$key", KnownFor.toMillis) > 0)
+
+  private def remember(key: String): Unit = if (knownAddresses.getIfPresent(key).isEmpty) {
+    knownAddresses.put(key, true)
+    if (sharedCounter) mongoCounter.add(s"known-$key", KnownFor.toMillis)
+  }
+
+  def findUser(userId: String, password: String, address: String): UserInformation = {
+    // hashed: a client chooses the length of the name; the same key as in nuxt-mongocamp-server
+    val userKey = SecretHash.sha256(userId.toLowerCase).take(24)
+    val key     = s"login:$userKey:$address"
+    val wideLimits =
+      if (isKnown(key)) Nil
+      else
+        limit(DefaultConfigurations.ConfigKeyRateLimitLoginAddress, DefaultWideLimit).map(s"login-address:$address" -> _).toList ++
+          limit(DefaultConfigurations.ConfigKeyRateLimitLoginUser, DefaultWideLimit).map(s"login-user:$userKey" -> _)
+    wideLimits.foreach {
+      case (wideKey, wide) => if (counter.count(wideKey, wide.windowMillis) >= wide.count) throw tooMany(wide.windowMillis)
+    }
+
+    def attempt(onFailure: => Unit): UserInformation =
+      try {
+        val user = AuthHolder.handler.findUser(userId, password)
+        remember(key)
+        user
+      }
+      catch {
+        case e: MongoCampException if e.statusCode == StatusCode.Unauthorized =>
+          onFailure
+          wideLimits.foreach {
+            case (wideKey, wide) => counter.add(wideKey, wide.windowMillis)
+          }
+          throw e
+      }
+
+    limit(DefaultConfigurations.ConfigKeyRateLimitLogin, DefaultLimit) match {
+      case None                                  => attempt(())
+      case Some(LoginLimit(count, windowMillis)) =>
+        val counter = this.counter
+        running.withAttempt(key, count, counter.count(key, windowMillis)) {
+          case failures if failures >= count => throw tooMany(windowMillis)
+          case failures =>
+            val user = attempt(counter.add(key, windowMillis))
             if (failures > 0) counter.reset(key)
             user
-          }
-          catch {
-            case e: MongoCampException if e.statusCode == StatusCode.Unauthorized =>
-              counter.add(key, windowMillis)
-              throw e
-          }
-      }
+        }
+    }
   }
 
   private val running = new RunningAttempts()

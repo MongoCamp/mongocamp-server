@@ -18,18 +18,6 @@ class CoursierModuleSuite extends MongoCampBaseServerSuite with LazyLogging {
   // the tests load from public repositories, a slow answer is not an error
   override val munitTimeout: Duration = 3.minutes
 
-  test("scala binary version of the artifact suffix") {
-    assertEquals(CoursierModuleService.scalaBinaryVersion("3.9.0"), "3")
-    assertEquals(CoursierModuleService.scalaBinaryVersion("3.3.9"), "3")
-    assertEquals(CoursierModuleService.scalaBinaryVersion("2.13.18"), "2.13")
-    assertEquals(CoursierModuleService.scalaBinaryVersion("2.12.21"), "2.12")
-  }
-
-  test("server module name matches the artifact published by this build") {
-    // publishLocal publishes mongocamp-server_<binary version of the build>, loadServerWithAllDependencies has to ask for exactly that
-    assertEquals(CoursierModuleService.serverModuleName.value, "mongocamp-server_3")
-  }
-
   test("plugin resolution excludes the server and the scala libraries for every scala version") {
     val excluded = CoursierModuleService.resolutionExclusions.map(
       e => s"${e._1.value}:${e._2.value}"

@@ -63,12 +63,21 @@ trait AuthHolder {
     token
   }
 
-  def generateLoginResult(user: UserInformation) = {
-    val resultUser = user.toResultUser
-    val expirationDate =
-      new DateTime().plusSeconds(ConfigurationService.getConfigValue[Duration](DefaultConfigurations.ConfigKeyAuthExpiringDuration).toSeconds.toInt)
+  /** @param sessionStart
+    *   the time of the login if the token replaces another one. A session ends after AUTH_SESSION_MAX_DURATION, however often its token is refreshed
+    */
+  def generateLoginResult(user: UserInformation, sessionStart: Option[DateTime] = None) = {
+    val resultUser   = user.toResultUser
+    val now          = new DateTime()
+    val start        = sessionStart.getOrElse(now)
+    val lifetime     = ConfigurationService.getConfigValue[Duration](DefaultConfigurations.ConfigKeyAuthExpiringDuration)
+    val maxOfSession = ConfigurationService.getConfigValue[Duration](DefaultConfigurations.ConfigKeyAuthSessionMaxDuration).toMillis
+    val endOfToken   = now.plus(lifetime.toMillis)
+    // 0s is no limit
+    val expirationDate = if (maxOfSession > 0 && start.plus(maxOfSession).isBefore(endOfToken)) start.plus(maxOfSession) else endOfToken
+    if (!expirationDate.isAfter(now)) throw MongoCampException("the session has ended, a new login is necessary", StatusCode.Unauthorized)
     val token = encodeToken(resultUser, expirationDate)
-    TokenCache.saveToken(token, user)
+    TokenCache.saveToken(token, user, expirationDate, start)
     val loginResult = dev.mongocamp.server.model.auth.LoginResult(token, resultUser, expirationDate.toDate)
     loginResult
   }
@@ -95,107 +104,35 @@ object AuthHolder {
     }
   }
 
+  /** For the changes of users and roles. Only the mongo handler can do them, the call fails with a ClassCastException (answered with 500) for another one. */
+  def editableHandler: EditableAuthHolder = handler.asInstanceOf[EditableAuthHolder]
+
   def findUserInformationByLoginRequest(loginInformation: Any): UserInformation = loginInformation match {
     case AuthInputWithAddress(credentials, address) => findUserByCredentials(credentials, address)
     case _                                          => throw MongoCampException.badAuthConfiguration()
   }
 
   private def findUserByCredentials(loginInformation: AuthInput, address: String): UserInformation = {
-    val userInformation = loginInformation match {
-      case a: AuthInputBearer =>
-        if (a.bearerToken.isEmpty) {
-          throw MongoCampException.unauthorizedException()
-        }
-        else {
-          val userInfo = TokenCache.validateToken(a.bearerToken.get).getOrElse(throw MongoCampException.unauthorizedException())
-          userInfo
-        }
-      case a: AuthInputBearerWithApiKey =>
-        if (a.bearerToken.isDefined) {
-          val userInfo = TokenCache.validateToken(a.bearerToken.get).getOrElse(throw MongoCampException.unauthorizedException())
-          userInfo
-        }
-        else if (a.apiKey.isDefined) {
-          val apiKey = a.apiKey.get
-          if (apiKey.trim.isEmpty || apiKey.trim.isBlank) {
-            throw MongoCampException.unauthorizedException()
-          }
-          else {
-            AuthHolder.handler.findUserByApiKey(apiKey)
-          }
-        }
-        else {
-          throw MongoCampException.unauthorizedException()
-        }
-      case a: AuthInputToken =>
-        if (a.apiKey.isDefined) {
-          val apiKey = a.apiKey.get
-          if (apiKey.trim.isEmpty || apiKey.trim.isBlank) {
-            throw MongoCampException.unauthorizedException()
-          }
-          else {
-            AuthHolder.handler.findUserByApiKey(apiKey)
-          }
-        }
-        else {
-          throw MongoCampException.unauthorizedException()
-        }
-      case a: AuthInputBasicWithApiKey =>
-        if (a.basic.isDefined) {
-          LoginLimiter.findUser(a.basic.get.username, a.basic.get.password.getOrElse("not_set"), address)
-        }
-        else if (a.apiKey.isDefined) {
-          val apiKey = a.apiKey.get
-          if (apiKey.trim.isEmpty || apiKey.trim.isBlank) {
-            throw MongoCampException.unauthorizedException()
-          }
-          else {
-            AuthHolder.handler.findUserByApiKey(apiKey)
-          }
-        }
-        else {
-          throw MongoCampException.unauthorizedException()
-        }
-      case a: AuthInputBasic =>
-        if (a.basic.isDefined) {
-          LoginLimiter.findUser(a.basic.get.username, a.basic.get.password.getOrElse("not_set"), address)
-        }
-        else {
-          throw MongoCampException.unauthorizedException()
-        }
-      case a: AuthInputAllMethods =>
-        if (a.bearerToken.isDefined) {
-          val userInfo = TokenCache.validateToken(a.bearerToken.get).getOrElse(throw MongoCampException.unauthorizedException())
-          userInfo
-        }
-        else if (a.basic.isDefined) {
-          LoginLimiter.findUser(a.basic.get.username, a.basic.get.password.getOrElse("not_set"), address)
-        }
-        else if (a.apiKey.isDefined) {
-          val apiKey = a.apiKey.get
-          if (apiKey.trim.isEmpty || apiKey.trim.isBlank) {
-            throw MongoCampException.unauthorizedException()
-          }
-          else {
-            AuthHolder.handler.findUserByApiKey(apiKey)
-          }
-        }
-        else {
-          throw MongoCampException.unauthorizedException()
-        }
-      case a: AuthInputBearerWithBasic =>
-        if (a.bearerToken.isDefined) {
-          val userInfo = TokenCache.validateToken(a.bearerToken.get).getOrElse(throw MongoCampException.unauthorizedException())
-          userInfo
-        }
-        else if (a.basic.isDefined) {
-          LoginLimiter.findUser(a.basic.get.username, a.basic.get.password.getOrElse("not_set"), address)
-        }
-        else {
-          throw MongoCampException.unauthorizedException()
-        }
-      case _ => throw MongoCampException.badAuthConfiguration()
+    val (bearer, basic, apiKey) = loginInformation match {
+      case a: AuthInputBearer           => (a.bearerToken, None, None)
+      case a: AuthInputBearerWithApiKey => (a.bearerToken, None, a.apiKey)
+      case a: AuthInputToken            => (None, None, a.apiKey)
+      case a: AuthInputBasicWithApiKey  => (None, a.basic, a.apiKey)
+      case a: AuthInputBasic            => (None, a.basic, None)
+      case a: AuthInputAllMethods       => (a.bearerToken, a.basic, a.apiKey)
+      case a: AuthInputBearerWithBasic  => (a.bearerToken, a.basic, None)
+      case _                            => throw MongoCampException.badAuthConfiguration()
     }
+    // the first one that the client sent counts, a wrong token is not replaced by a right password
+    val userInformation = bearer
+      .map(TokenCache.validateToken(_).getOrElse(throw MongoCampException.unauthorizedException()))
+      .orElse(
+        basic.map(
+          login => LoginLimiter.findUser(login.username, login.password.getOrElse("not_set"), address)
+        )
+      )
+      .orElse(apiKey.filterNot(_.isBlank).map(AuthHolder.handler.findUserByApiKey))
+      .getOrElse(throw MongoCampException.unauthorizedException())
     requireEnabled(userInformation)
   }
 

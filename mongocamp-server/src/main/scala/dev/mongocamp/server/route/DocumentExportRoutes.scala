@@ -60,7 +60,7 @@ object DocumentExportRoutes extends CollectionBaseRoute {
     authorizedCollectionRequest: AuthorizedCollectionRequest,
     parameter: (String, Option[LuceneFilter], List[String], List[String], Option[Int], Option[String])
   ): Future[Either[(StatusCode, ErrorDescription, ErrorDescription), (String, Source[ByteString, Any])]] =
-    Future.successful(Right {
+    handle {
       val (formatName, luceneFilter, sortFields, projectionFields, limit, extendedJson) = parameter
       val format                                                                        = DocumentExportService.parseFormat(formatName)
       // a csv export is for spreadsheets
@@ -108,7 +108,7 @@ object DocumentExportRoutes extends CollectionBaseRoute {
             text => ByteString(text, StandardCharsets.UTF_8)
           )
       )
-    })
+    }
 
   // without it the driver reads as many documents as the stream asks for, 8 to 16 with every call
   private val ExportBatchSize = 1000
