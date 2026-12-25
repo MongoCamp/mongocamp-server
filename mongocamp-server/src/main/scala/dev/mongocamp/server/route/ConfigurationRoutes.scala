@@ -4,6 +4,8 @@ import com.typesafe.scalalogging.LazyLogging
 import dev.mongocamp.server.config.DefaultConfigurations
 import dev.mongocamp.server.exception.ErrorDescription
 import dev.mongocamp.server.file.FileAdapterHolder
+import dev.mongocamp.server.event.server.ShutdownRequestedEvent
+import dev.mongocamp.server.event.EventSystem
 import dev.mongocamp.server.model.auth.UserInformation
 import dev.mongocamp.server.model.JsonValue
 import dev.mongocamp.server.model.MongoCampConfiguration
@@ -141,12 +143,13 @@ object ConfigurationRoutes extends BaseRoute with RoutesPlugin with LazyLogging 
     .method(Method.DELETE)
     .name("shutdown")
     .serverLogic(
-      _ => force => shutdown(force)
+      userInformation => force => shutdown(userInformation, force)
     )
 
-  def shutdown(force: Boolean): Future[Either[(StatusCode, ErrorDescription, ErrorDescription), JsonValue[Boolean]]] = {
+  def shutdown(userInformation: UserInformation, force: Boolean): Future[Either[(StatusCode, ErrorDescription, ErrorDescription), JsonValue[Boolean]]] = {
     Future.successful {
       Right {
+        EventSystem.publish(ShutdownRequestedEvent(userInformation, force))
         Future {
           // the answer has to reach the client first
           Thread.sleep(1.seconds.toMillis)
