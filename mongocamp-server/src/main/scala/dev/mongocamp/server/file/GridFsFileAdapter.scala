@@ -4,6 +4,7 @@ import better.files.File
 import dev.mongocamp.driver.mongodb._
 import dev.mongocamp.driver.mongodb.GenericObservable
 import dev.mongocamp.server.converter.MongoCampBsonConverter.convertIdField
+import dev.mongocamp.server.database.LongOperation
 import dev.mongocamp.server.database.MongoDatabase
 import dev.mongocamp.server.model.BucketInformation.GridFsBucketChunksSuffix
 import dev.mongocamp.server.model.FileInformation
@@ -11,25 +12,34 @@ import dev.mongocamp.server.model.InsertResponse
 import dev.mongocamp.server.plugin.FileContent
 import dev.mongocamp.server.plugin.FilePlugin
 import dev.mongocamp.server.service.CollectionStatusService
+import org.apache.pekko.stream.scaladsl.Source
+import org.apache.pekko.util.ByteString
 import org.mongodb.scala.bson.ObjectId
 
 class GridFsFileAdapter extends FilePlugin {
   override val name: String = "gridfs"
 
+  private def filesDao(bucket: String): GridFSDAO = new GridFSDAO(MongoDatabase.databaseProvider, bucket) {}
+
   override def getFile(bucket: String, fileId: String): File = {
-    object FilesDAO extends GridFSDAO(MongoDatabase.databaseProvider, bucket)
     val tmpFile = File.newTemporaryFile()
-    FilesDAO.downloadFileResult(convertIdField(fileId), tmpFile)
+    filesDao(bucket).downloadFileResult(convertIdField(fileId), tmpFile)
     tmpFile
   }
 
   // straight from the database to the client, without a copy on the disk of the server
   override def getFileContent(bucket: String, fileInformation: FileInformation): FileContent = {
-    FileContent(fileInformation.length, "application/octet-stream", GridFsDownload.source(bucket, fileInformation._id))
+    val content = Source
+      .fromPublisher(filesDao(bucket).downloadToObservable(fileInformation._id))
+      .map(
+        // every chunk is an array of its own, no copy needed
+        chunk => ByteString.fromArrayUnsafe(chunk.array(), chunk.arrayOffset() + chunk.position(), chunk.remaining())
+      )
+    FileContent(fileInformation.length, "application/octet-stream", content)
   }
 
   override def storeFile(bucket: String, fileName: String, file: File, metadata: Map[String, Any]): InsertResponse = {
-    val fileId = file.inputStream.apply(GridFsUpload.store(bucket, fileName, _, metadata))
+    val fileId = filesDao(bucket).uploadFile(fileName, file, documentFromScalaMap(metadata)).result(LongOperation.MaxWait)
     InsertResponse(wasAcknowledged = true, List(fileId.toHexString))
   }
 
