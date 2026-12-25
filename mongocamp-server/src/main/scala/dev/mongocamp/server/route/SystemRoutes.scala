@@ -38,9 +38,9 @@ object SystemRoutes extends BaseRoute with RoutesPlugin {
     )
 
   def viewCluster(): Future[Either[(StatusCode, ErrorDescription, ErrorDescription), ClusterInformation]] = {
-    Future.successful(Right {
+    handle {
       ClusterInformation(EventSystem.listOfMembers.map(JGroupsConverter.convertAddress), JGroupsConverter.convertAddress(EventSystem.coordinator))
-    })
+    }
   }
 
   val systemInfoRoute = systemApiBaseEndpoint
@@ -55,7 +55,7 @@ object SystemRoutes extends BaseRoute with RoutesPlugin {
     )
 
   def systemInfo(): Future[Either[(StatusCode, ErrorDescription, ErrorDescription), SystemInfo]] =
-    Future.successful(Right(MongoDbInfoService.systemInfo()))
+    handle(MongoDbInfoService.systemInfo())
 
   val systemStatsRoute = systemApiBaseEndpoint
     .in("stats")
@@ -71,7 +71,7 @@ object SystemRoutes extends BaseRoute with RoutesPlugin {
     )
 
   def systemStats(): Future[Either[(StatusCode, ErrorDescription, ErrorDescription), SystemStats]] =
-    Future.successful(Right(SystemStatsService.systemStats()))
+    handle(SystemStatsService.systemStats())
 
   val systemCapabilitiesRoute = systemApiUserEndpoint
     .in("capabilities")
@@ -87,7 +87,7 @@ object SystemRoutes extends BaseRoute with RoutesPlugin {
     )
 
   def systemCapabilities(): Future[Either[(StatusCode, ErrorDescription, ErrorDescription), Capabilities]] =
-    Future.successful(Right(CapabilitiesService.capabilities()))
+    handle(CapabilitiesService.capabilities())
 
   override def endpoints: List[ServerEndpoint[PekkoStreams with capabilities.WebSockets, Future]] =
     List(clusterListRoutes, systemInfoRoute, systemStatsRoute, systemCapabilitiesRoute)

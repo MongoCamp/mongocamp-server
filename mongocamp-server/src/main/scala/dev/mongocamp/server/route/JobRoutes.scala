@@ -1,6 +1,8 @@
 package dev.mongocamp.server.route
 import dev.mongocamp.server.exception.ErrorCodes
 import dev.mongocamp.server.exception.ErrorDescription
+import dev.mongocamp.server.event.job.ExecuteJobEvent
+import dev.mongocamp.server.event.EventSystem
 import dev.mongocamp.server.model.auth.UserInformation
 import dev.mongocamp.server.model.JobConfig
 import dev.mongocamp.server.model.JobInformation
@@ -35,9 +37,9 @@ object JobRoutes extends BaseRoute with RoutesPlugin {
     )
 
   def jobsList(): Future[Either[(StatusCode, ErrorDescription, ErrorDescription), List[JobInformation]]] = {
-    Future.successful(Right {
+    handle {
       JobPlugin.jobsList()
-    })
+    }
   }
 
   val registerJobRoutes = jobApiBaseEndpoint
@@ -52,7 +54,7 @@ object JobRoutes extends BaseRoute with RoutesPlugin {
     )
 
   def registerJob(auth: UserInformation, jobConfig: JobConfig): Future[Either[(StatusCode, ErrorDescription, ErrorDescription), Option[JobInformation]]] = {
-    Future.successful(Right {
+    handle {
       val added = JobPlugin.addJob(jobConfig, Some(auth))
       if (added) {
         Some(JobPlugin.convertToJobInformation(jobConfig))
@@ -60,7 +62,7 @@ object JobRoutes extends BaseRoute with RoutesPlugin {
       else {
         None
       }
-    })
+    }
   }
 
   lazy val jobGroupParameter =
@@ -86,7 +88,7 @@ object JobRoutes extends BaseRoute with RoutesPlugin {
     auth: UserInformation,
     parameter: (String, String, JobConfig)
   ): Future[Either[(StatusCode, ErrorDescription, ErrorDescription), Option[JobInformation]]] = {
-    Future.successful(Right {
+    handle {
       val jobConfig = parameter._3
       val updated   = JobPlugin.updateJob(auth, parameter._1, parameter._2, jobConfig)
       if (updated) {
@@ -95,7 +97,7 @@ object JobRoutes extends BaseRoute with RoutesPlugin {
       else {
         None
       }
-    })
+    }
   }
 
   val deleteJobRoutes = jobApiBaseEndpoint
@@ -110,11 +112,11 @@ object JobRoutes extends BaseRoute with RoutesPlugin {
     )
 
   def deleteJob(auth: UserInformation, parameter: (String, String)): Future[Either[(StatusCode, ErrorDescription, ErrorDescription), JsonValue[Boolean]]] = {
-    Future.successful(Right {
+    handle {
       val deleted = JobPlugin.deleteJob(auth, parameter._1, parameter._2)
       if (!deleted) throw ExistingResourceService.notFound(s"${parameter._2} with group ${parameter._1} not found", ErrorCodes.jobCouldNotFound)
       JsonValue(deleted)
-    })
+    }
   }
 
   val jobClassesRoutes = jobApiBaseEndpoint
@@ -129,9 +131,9 @@ object JobRoutes extends BaseRoute with RoutesPlugin {
     )
 
   def jobClassesList(): Future[Either[(StatusCode, ErrorDescription, ErrorDescription), List[String]]] = {
-    Future.successful(Right {
+    handle {
       ReflectionService.getSubClassesList(classOf[Job]).map(_.getName).filterNot(_.startsWith("org.quartz")).sorted
-    })
+    }
   }
 
   val executeJobRoutes = jobApiBaseEndpoint
@@ -142,13 +144,18 @@ object JobRoutes extends BaseRoute with RoutesPlugin {
     .method(Method.POST)
     .name("executeJob")
     .serverLogic(
-      _ => parameter => executeJob(parameter)
+      userInformation => parameter => executeJob(userInformation, parameter)
     )
 
-  def executeJob(parameter: (String, String)): Future[Either[(StatusCode, ErrorDescription, ErrorDescription), JsonValue[Boolean]]] = {
-    Future.successful(Right {
-      JsonValue(JobPlugin.executeJob(parameter._1, parameter._2))
-    })
+  def executeJob(
+    userInformation: UserInformation,
+    parameter: (String, String)
+  ): Future[Either[(StatusCode, ErrorDescription, ErrorDescription), JsonValue[Boolean]]] = {
+    handle {
+      val started = JobPlugin.executeJob(parameter._1, parameter._2)
+      EventSystem.publish(ExecuteJobEvent(userInformation, parameter._2, parameter._1))
+      JsonValue(started)
+    }
   }
 
   override def endpoints: List[ServerEndpoint[PekkoStreams with capabilities.WebSockets, Future]] =

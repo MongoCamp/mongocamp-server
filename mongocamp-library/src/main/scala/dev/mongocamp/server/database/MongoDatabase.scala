@@ -33,7 +33,7 @@ object MongoDatabase extends LazyLogging {
     names.contains(name) || (collectionPrefix.nonEmpty && name.startsWith(collectionPrefix))
   }
 
-  private var _databaseProvider: DatabaseProvider = null
+  @volatile private var _databaseProvider: DatabaseProvider = null
 
   def registerConnectionPoolListener(listener: ConnectionPoolListener): Unit = {
     connectionPoolListener.+=(listener)
@@ -42,14 +42,14 @@ object MongoDatabase extends LazyLogging {
     commandListener.+=(listener)
   }
 
-  def databaseProvider = {
-    if (_databaseProvider == null) {
-      createNewDatabaseProvider()
-    }
-    _databaseProvider
+  def databaseProvider: DatabaseProvider = {
+    val existing = _databaseProvider
+    // two requests at the same time must not open two clients
+    if (existing != null) existing else synchronized(if (_databaseProvider == null) createNewDatabaseProvider() else _databaseProvider)
   }
 
-  def createNewDatabaseProvider(): DatabaseProvider = {
+  /** A former provider stays open: the collections that were already used keep it. */
+  def createNewDatabaseProvider(): DatabaseProvider = synchronized {
     val configRead = ConfigurationRead.noPublishReader
     val connection = MongoConfig(
       configRead.getConfigValue[String](DefaultConfigurations.ConfigKeyConnectionDatabase),

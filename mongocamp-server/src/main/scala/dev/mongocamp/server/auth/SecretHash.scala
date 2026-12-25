@@ -31,7 +31,8 @@ object SecretHash {
   private val Prefix          = "scrypt"
   private val Cost            = 16384
   private val BlockSize       = 8
-  private val Parallelization = 1
+  // 5 with N=2^14 and r=8 is one of the settings that OWASP recommends. A greater N would need more memory for every login
+  private val Parallelization = 5
   private val KeyLength       = 32
   private val SaltLength      = 16
   // a stored value must not make the server allocate any amount of memory (128 * N * r bytes)
@@ -73,7 +74,10 @@ object SecretHash {
   def verifyPassword(password: String, stored: String): Boolean = {
     if (isScrypt(stored)) {
       val cacheKey = verifiedCacheKey(password, stored)
-      verified.getIfPresent(cacheKey).isDefined || verifyOnce(cacheKey, password, stored)
+      val valid    = verified.getIfPresent(cacheKey).isDefined || verifyOnce(cacheKey, password, stored)
+      // the answer must not be faster than the one for a user with a new hash
+      if (!valid && needsUpgrade(stored)) verifyNothing(password)
+      valid
     }
     else {
       val valid = MessageDigest.isEqual(sha256(password).getBytes(UTF_8), stored.toLowerCase.getBytes(UTF_8))
@@ -111,7 +115,12 @@ object SecretHash {
   def verifyNothing(password: String): Unit = verifyScrypt(password, dummyHash)
 
   /** Whether a hash that fits should be replaced by a new one. */
-  def needsUpgrade(stored: String): Boolean = !isScrypt(stored) || stored.split('$').lift(1).flatMap(_.toIntOption).exists(_ < Cost)
+  def needsUpgrade(stored: String): Boolean = !isScrypt(stored) || {
+    val parameters = stored.split('$')
+    def isBelow(position: Int, minimum: Int): Boolean = parameters.lift(position).flatMap(_.toIntOption).exists(_ < minimum)
+    // a higher cost with a lower parallelization is as strong
+    isBelow(1, Cost) || (isBelow(3, Parallelization) && !parameters.lift(1).flatMap(_.toIntOption).exists(_ > Cost))
+  }
 
   private def isScrypt(stored: String): Boolean = stored.startsWith(s"$Prefix$$")
 

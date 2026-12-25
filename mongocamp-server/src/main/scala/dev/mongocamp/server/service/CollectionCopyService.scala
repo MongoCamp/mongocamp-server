@@ -6,8 +6,10 @@ import dev.mongocamp.server.database.LongOperation
 import dev.mongocamp.server.database.MongoDatabase
 import java.util.UUID
 import org.bson.conversions.Bson
+import org.bson.BsonArray
 import org.bson.BsonDocument
 import org.bson.BsonString
+import scala.jdk.CollectionConverters._
 
 /** Copies a collection in the database. The copy is made in a temporary collection and renamed to the target at the end: the target (when it is replaced) is
   * only touched when the copy is complete, a failure leaves it as it was and the temporary collection is dropped.
@@ -57,13 +59,12 @@ object CollectionCopyService {
   private def copyIndexes(source: CollectionNameService.CollectionName, temporary: CollectionNameService.CollectionName): Int = {
     val provider = MongoDatabase.databaseProvider
     val indices  = provider.collection(source.full).listIndexes[BsonDocument]().resultList().filterNot(_.getString("name").getValue == "_id_")
-    indices.foreach(
-      index =>
-        provider
-          .collection(temporary.full)
-          .createIndex(IndexCreateService.keysFromIndexDocument(index), IndexCreateService.optionsFromIndexDocument(index))
-          .result(LongOperation.MaxWait)
-    )
+    if (indices.nonEmpty) {
+      // the definitions as the database gives them, like mongorestore does: so no option can be missing. ns is from MongoDB before 4.4
+      indices.foreach(_.remove("ns"))
+      val command = new BsonDocument("createIndexes", new BsonString(temporary.name)).append("indexes", new BsonArray(indices.asJava))
+      provider.database(source.database.getOrElse(provider.DefaultDatabaseName)).runCommand(command).result(LongOperation.MaxWait)
+    }
     indices.size
   }
 }

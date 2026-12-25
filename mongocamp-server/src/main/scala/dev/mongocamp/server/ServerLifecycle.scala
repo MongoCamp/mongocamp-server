@@ -1,0 +1,142 @@
+package dev.mongocamp.server
+
+import dev.mongocamp.driver.mongodb.jdbc.MongoJdbcDriver
+import dev.mongocamp.server.auth.AuthHolder
+import dev.mongocamp.server.config.DefaultConfigurations
+import dev.mongocamp.server.event.server.PluginLoadedEvent
+import dev.mongocamp.server.event.server.ServerStartedEvent
+import dev.mongocamp.server.event.EventSystem
+import dev.mongocamp.server.plugin.ServerPlugin
+import dev.mongocamp.server.route.docs.ApiDocsRoutes
+import dev.mongocamp.server.service.ConfigurationService
+import dev.mongocamp.server.service.MongoDbInfoService
+import dev.mongocamp.server.service.PluginDownloadService
+import dev.mongocamp.server.service.PluginService
+import dev.mongocamp.server.service.ReflectionService
+import java.sql.DriverManager
+import org.apache.pekko.actor.ActorSystem
+import org.apache.pekko.http.scaladsl.server.Route
+import org.apache.pekko.http.scaladsl.Http
+import scala.collection.mutable.ArrayBuffer
+import scala.concurrent.duration.DurationInt
+import scala.concurrent.ExecutionContext
+import scala.concurrent.Future
+
+/** Start, shutdown and the callbacks of the server. */
+private[server] trait ServerLifecycle extends RestServer {
+
+  implicit private lazy val actorSystem: ActorSystem = ActorHandler.requestActorSystem
+
+  private lazy val afterServerStartCallBacks: ArrayBuffer[() => Unit] = ArrayBuffer()
+  private lazy val serverShutdownCallBacks: ArrayBuffer[() => Unit]   = ArrayBuffer()
+  @volatile private var shutdownStarted: Boolean                      = false
+  @volatile private var binding: Option[Http.ServerBinding]           = None
+  private lazy val runningRequests                                    = new RunningRequests()
+  private val MaxWaitForRequests                                      = 10.seconds
+
+  /** All routes of the server, called once at the start. */
+  protected def serverRoute: Route
+
+  protected def isBound: Boolean = binding.isDefined
+
+  def startServer()(implicit ex: ExecutionContext): Future[Unit] = {
+    DriverManager.registerDriver(new MongoJdbcDriver())
+    ConfigurationService.registerMongoCampServerDefaultConfigs()
+    val pluginDownloadService = new PluginDownloadService()
+    pluginDownloadService.downloadPlugins()
+    PluginService.loadPlugins()
+    ReflectionService.registerClassLoaders(getClass)
+    doBeforeServerStartUp()
+    Http()
+      .newServerAt(interface, port)
+      // the address of the client, for the limit of the failed logins
+      .adaptSettings(_.withRemoteAddressAttribute(true))
+      .bindFlow(runningRequests.count(serverRoute))
+      .map(
+        serverBinding => {
+          binding = Some(serverBinding)
+          // stopped during the start: the shutdown did not know the binding yet
+          if (shutdownStarted) {
+            serverBinding.unbind()
+          }
+          AuthHolder.handler
+          logger.warn("init server with interface: %s at port: %s".format(interface, port))
+          logMongoDbVersion()
+          if (ApiDocsRoutes.isSwaggerEnabled) {
+            logger.warn("For Swagger go to: http://%s:%s/docs".format(interface, port))
+          }
+          EventSystem.publish(ServerStartedEvent())
+          doAfterServerStartUp()
+          serverBinding
+        }
+      )
+  }
+
+  /** The version of the database in the log, a warning for a version that is not supported. A database that does not answer never stops the start. */
+  private def logMongoDbVersion(): Unit =
+    try {
+      val info = MongoDbInfoService.systemInfo()
+      logger.info("MongoDB %s".format(info.mongoDbVersion))
+      MongoDbInfoService
+        .unsupportedVersionWarning(info)
+        .foreach(
+          warning => logger.warn(warning)
+        )
+    }
+    catch {
+      case e: Exception => logger.debug("the version of the MongoDB server is not available: %s".format(e.getMessage))
+    }
+
+  private def activateServerPlugins(): Unit = {
+    val serverPlugins = ReflectionService.instancesForType(classOf[ServerPlugin])
+    val serverPluginsToActivate = serverPlugins.filterNot(
+      plugin => ConfigurationService.getConfigValue[List[String]](DefaultConfigurations.ConfigKeyPluginsIgnored).contains(plugin.getClass.getName)
+    )
+    serverPluginsToActivate
+      .map(
+        plugin => {
+          plugin.activate()
+          EventSystem.publish(PluginLoadedEvent(plugin.getClass.getName, "ServerPlugin"))
+          plugin
+        }
+      )
+  }
+
+  private def doBeforeServerStartUp(): Unit = {
+    activateServerPlugins()
+  }
+
+  private def doAfterServerStartUp(): Unit = {
+    afterServerStartCallBacks.foreach(
+      f => f()
+    )
+  }
+
+  def registerAfterStartCallBack(f: () => Unit): Unit = {
+    afterServerStartCallBacks.addOne(f)
+  }
+
+  def registerServerShutdownCallBacks(f: () => Unit): Unit = {
+    serverShutdownCallBacks.addOne(f)
+  }
+
+  override def shutdown(): Unit = synchronized {
+    if (!shutdownStarted) {
+      shutdownStarted = true
+      // first of all: a running request still needs the event system and the request log
+      runningRequests.finish(() => binding, MaxWaitForRequests)
+      // the last one first: the event system was the first to start and is used by the others
+      serverShutdownCallBacks.reverse.foreach(
+        f =>
+          // the others have to run too
+          try f()
+          catch {
+            case e: Throwable => logger.warn(s"a shutdown callback failed: ${e.getMessage}", e)
+          }
+      )
+      ActorHandler.requestActorSystem.terminate()
+      actorSystem.terminate()
+    }
+  }
+
+}

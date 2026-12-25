@@ -149,13 +149,13 @@ object DocumentRoutes extends CollectionBaseRoute with RoutesPlugin {
     authorizedCollectionRequest: AuthorizedCollectionRequest,
     filter: Option[LuceneFilter]
   ): Future[Either[(StatusCode, ErrorDescription, ErrorDescription), CountResponse]] =
-    Future.successful(Right {
+    handle {
       val mongoFilter = convertFields(LuceneQueryTools.toFilterMap(filter, authorizedCollectionRequest.collection))
       SecretFieldService.checkFilter(authorizedCollectionRequest.collection, mongoFilter)
       val maxTime = QueryTime.query
       val count   = DocumentCount.count(MongoDatabase.databaseProvider.dao(authorizedCollectionRequest.collection), mongoFilter, maxTime)
       CountResponse(Await.result(count, QueryTime.waitFor(maxTime)))
-    })
+    }
 
   val findPostEndpoint = readCollectionEndpoint
     .in("documents")
@@ -186,7 +186,7 @@ object DocumentRoutes extends CollectionBaseRoute with RoutesPlugin {
     parameter: (MongoFindRequest, Paging),
     extendedJson: Option[String] = None
   ): Future[Either[(StatusCode, ErrorDescription, ErrorDescription), (List[Map[String, Any]], PaginationInfo)]] = {
-    Future.successful(Right {
+    handle {
       val mode          = ExtendedJsonWriter.parseMode(extendedJson)
       val searchRequest = parameter._1
       val collection    = authorizedCollectionRequest.collection
@@ -211,7 +211,7 @@ object DocumentRoutes extends CollectionBaseRoute with RoutesPlugin {
         document => SecretFieldService.without(collection, MongoCampBsonConverter.documentToMap(document, mode))
       )
       (documents, findResult.paginationInfo)
-    })
+    }
   }
 
   val insertEndpoint = writeCollectionEndpoint
@@ -235,13 +235,13 @@ object DocumentRoutes extends CollectionBaseRoute with RoutesPlugin {
     authorizedCollectionRequest: AuthorizedCollectionRequest,
     parameter: Map[String, Any]
   ): Future[Either[(StatusCode, ErrorDescription, ErrorDescription), InsertResponse]] = {
-    Future.successful(Right {
+    handle {
       val dao            = MongoDatabase.databaseProvider.dao(authorizedCollectionRequest.collection)
       val result         = dao.insertOne(documentFromScalaMap(convertFields(parameter))).result()
       val insertedResult = InsertResponse(result.wasAcknowledged(), List(idToString(result.getInsertedId)))
       EventSystem.publish(CreateDocumentEvent(authorizedCollectionRequest.userInformation, insertedResult))
       insertedResult
-    })
+    }
   }
 
   val getDocumentEndpoint = readCollectionEndpoint
@@ -263,7 +263,7 @@ object DocumentRoutes extends CollectionBaseRoute with RoutesPlugin {
     parameter: String,
     extendedJson: Option[String] = None
   ): Future[Either[(StatusCode, ErrorDescription, ErrorDescription), Map[String, Any]]] = {
-    Future.successful(Right {
+    handle {
       val mode = ExtendedJsonWriter.parseMode(extendedJson)
       // not dao.findById: it only accepts the hex string of an ObjectId, but a document can have any value as id
       val result   = MongoDatabase.databaseProvider.dao(authorizedCollectionRequest.collection).find(pathIdFilter(parameter)).resultOption()
@@ -274,7 +274,7 @@ object DocumentRoutes extends CollectionBaseRoute with RoutesPlugin {
         )
         .getOrElse(document)
       SecretFieldService.without(authorizedCollectionRequest.collection, documentMap)
-    })
+    }
   }
 
   val deleteDocumentEndpoint = writeCollectionEndpoint
@@ -294,7 +294,7 @@ object DocumentRoutes extends CollectionBaseRoute with RoutesPlugin {
     authorizedCollectionRequest: AuthorizedCollectionRequest,
     parameter: String
   ): Future[Either[(StatusCode, ErrorDescription, ErrorDescription), DeleteResponse]] = {
-    Future.successful(Right {
+    handle {
       val filter         = pathIdFilter(parameter)
       val oldValues      = MongoDatabase.databaseProvider.dao(authorizedCollectionRequest.collection).find(filter).resultList()
       val result         = MongoDatabase.databaseProvider.dao(authorizedCollectionRequest.collection).deleteOne(filter).result()
@@ -302,7 +302,7 @@ object DocumentRoutes extends CollectionBaseRoute with RoutesPlugin {
       val deleteResponse = DeleteResponse(result.wasAcknowledged(), result.getDeletedCount)
       EventSystem.publish(DeleteDocumentEvent(authorizedCollectionRequest.userInformation, deleteResponse, SecretFieldService.withoutAll(authorizedCollectionRequest.collection, oldValues)))
       deleteResponse
-    })
+    }
   }
 
   val updateSingleDocumentEndpoint = writeCollectionEndpoint
@@ -323,7 +323,7 @@ object DocumentRoutes extends CollectionBaseRoute with RoutesPlugin {
     authorizedCollectionRequest: AuthorizedCollectionRequest,
     parameter: (String, Map[String, Any])
   ): Future[Either[(StatusCode, ErrorDescription, ErrorDescription), UpdateResponse]] = {
-    Future.successful(Right {
+    handle {
       val dao                = MongoDatabase.databaseProvider.dao(authorizedCollectionRequest.collection)
       val documentMap        = parameter._2
       val originalDocumentId = convertIdValue(parameter._1)
@@ -342,7 +342,7 @@ object DocumentRoutes extends CollectionBaseRoute with RoutesPlugin {
       val updateResponse = UpdateResponse(result.wasAcknowledged(), maybeValue.toList, result.getModifiedCount, result.getMatchedCount)
       EventSystem.publish(UpdateDocumentEvent(authorizedCollectionRequest.userInformation, updateResponse, SecretFieldService.withoutAll(authorizedCollectionRequest.collection, oldValues)))
       updateResponse
-    })
+    }
   }
 
   val updateDocumentFieldsEndpoint = writeCollectionEndpoint
@@ -364,7 +364,7 @@ object DocumentRoutes extends CollectionBaseRoute with RoutesPlugin {
     authorizedCollectionRequest: AuthorizedCollectionRequest,
     parameter: (String, Map[String, Any])
   ): Future[Either[(StatusCode, ErrorDescription, ErrorDescription), UpdateResponse]] = {
-    Future.successful(Right {
+    handle {
       val dao = MongoDatabase.databaseProvider.dao(authorizedCollectionRequest.collection)
 
       val originalDocumentId = convertIdValue(parameter._1)
@@ -386,7 +386,7 @@ object DocumentRoutes extends CollectionBaseRoute with RoutesPlugin {
       val updateResponse = UpdateResponse(result.wasAcknowledged(), maybeValue.toList, result.getModifiedCount, result.getMatchedCount)
       EventSystem.publish(UpdateDocumentEvent(authorizedCollectionRequest.userInformation, updateResponse, SecretFieldService.withoutAll(authorizedCollectionRequest.collection, oldValues)))
       updateResponse
-    })
+    }
   }
 
   override def endpoints: List[ServerEndpoint[PekkoStreams with capabilities.WebSockets, Future]] =

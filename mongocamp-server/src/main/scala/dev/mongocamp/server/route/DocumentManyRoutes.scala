@@ -70,7 +70,7 @@ object DocumentManyRoutes extends CollectionBaseRoute {
     parameter: List[Map[String, Any]],
     ordered: Boolean = true
   ): Future[Either[(StatusCode, ErrorDescription, ErrorDescription), InsertResponse]] = {
-    Future.successful(Right {
+    handle {
       if (parameter.isEmpty) {
         throw MongoCampException.badRequestException("the list of documents to insert is empty", ErrorCodes.emptyBatch)
       }
@@ -81,7 +81,7 @@ object DocumentManyRoutes extends CollectionBaseRoute {
       val insertedResult: InsertResponse = if (ordered) insertOrdered(dao, listOfDocuments) else insertUnordered(dao, listOfDocuments)
       EventSystem.publish(CreateDocumentEvent(authorizedCollectionRequest.userInformation, insertedResult))
       insertedResult
-    })
+    }
   }
 
   private def insertOrdered(dao: MongoDAO[Document], documents: List[Document]): InsertResponse = {
@@ -169,7 +169,7 @@ object DocumentManyRoutes extends CollectionBaseRoute {
     matchAll: Boolean = false,
     luceneFilter: Option[LuceneFilter] = None
   ): Future[Either[(StatusCode, ErrorDescription, ErrorDescription), UpdateResponse]] = {
-    Future.successful(Right {
+    handle {
       val dao         = MongoDatabase.databaseProvider.dao(authorizedCollectionRequest.collection)
       val documentMap = parameter.document
       val filter      = convertFields(effectiveFilter(authorizedCollectionRequest.collection, parameter.filter, luceneFilter))
@@ -193,7 +193,7 @@ object DocumentManyRoutes extends CollectionBaseRoute {
         (response, oldValues, part) =>
           EventSystem.publish(UpdateDocumentEvent(authorizedCollectionRequest.userInformation, response, SecretFieldService.withoutAll(authorizedCollectionRequest.collection, oldValues), part.number, part.count, Some(part.requestId)))
       )
-    })
+    }
   }
 
   val deleteManyEndpoint = writeCollectionEndpoint
@@ -219,7 +219,7 @@ object DocumentManyRoutes extends CollectionBaseRoute {
     matchAll: Boolean = false,
     luceneFilter: Option[LuceneFilter] = None
   ): Future[Either[(StatusCode, ErrorDescription, ErrorDescription), DeleteResponse]] = {
-    Future.successful(Right {
+    handle {
       val dao          = MongoDatabase.databaseProvider.dao(authorizedCollectionRequest.collection)
       val deleteFilter = convertFields(effectiveFilter(authorizedCollectionRequest.collection, parameter, luceneFilter))
       rejectEmptyFilter(deleteFilter, matchAll)
@@ -230,7 +230,7 @@ object DocumentManyRoutes extends CollectionBaseRoute {
         (response, oldValues, part) =>
           EventSystem.publish(DeleteDocumentEvent(authorizedCollectionRequest.userInformation, response, SecretFieldService.withoutAll(authorizedCollectionRequest.collection, oldValues), part.number, part.count, Some(part.requestId)))
       )
-    })
+    }
   }
 
   def listOfManyEndpoints(): List[ServerEndpoint[PekkoStreams with WebSockets, Future]] = List(insertManyEndpoint, updateManyEndpoint, deleteManyEndpoint)

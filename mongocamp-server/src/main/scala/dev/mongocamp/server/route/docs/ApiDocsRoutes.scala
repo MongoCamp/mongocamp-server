@@ -24,9 +24,9 @@ object ApiDocsRoutes extends BaseRoute {
 
   def docsYamlEndpoint(yamlName: String, content: String): ServerEndpoint[PekkoStreams with WebSockets, Future] = {
     def contentToResponse(): Future[Either[(StatusCode, ErrorDescription, ErrorDescription), (String, Long)]] = {
-      Future.successful(Right {
+      handle {
         (content, content.getBytes.length)
-      })
+      }
     }
 
     val endpoint = baseEndpoint

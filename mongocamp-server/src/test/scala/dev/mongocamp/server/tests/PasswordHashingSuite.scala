@@ -59,7 +59,7 @@ class PasswordHashingSuite extends MongoCampBaseServerSuite {
   test("a new user has a salted hash") {
     withUser("password-1") {
       val first = storedPassword
-      assert(first.startsWith("scrypt$16384$8$1$"), first)
+      assert(first.startsWith("scrypt$16384$8$5$"), first)
       assertEquals(loginStatus("password-1"), 200)
       assertEquals(loginStatus("password-2"), 401)
       executeRequestToResponse(adminApi.updatePasswordForUser("", "", adminBearerToken, "")(userId, PasswordUpdateRequest("password-1")))

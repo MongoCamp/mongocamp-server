@@ -62,6 +62,17 @@ class LoginLimitSuite extends MongoCampBaseServerSuite {
       attempt => assertEquals(login(userId, "wrong").code.code, 401, s"attempt $attempt")
     )
 
+  // more than 100 logins fail in this suite
+  override def beforeAll(): Unit = {
+    super.beforeAll()
+    assertEquals(updateConfiguration("RATE_LIMIT_ADDRESS", "\"\"").code.code, 200)
+  }
+
+  override def afterAll(): Unit = {
+    updateConfiguration("RATE_LIMIT_ADDRESS", "\"100/15m\"")
+    super.afterAll()
+  }
+
   test("the login is refused after ten failed ones, with the right password too") {
     withUser("limitUser") {
       fail("limitUser", 10)

@@ -16,8 +16,11 @@ The configurations can also change by using the configuration routes.
 | AUTH_REVALIDATE_DURATION | With `AUTH_CACHE_DB`: how long an instance uses its copy of a token in the memory before it asks the database again. So long a token can live on that another instance ended. `0s` asks for every request. | 15s |
 | AUTH_TOKENS_MAX_PER_USER | How many tokens a user holds at most. A login or `/auth/token/refresh` over the limit ends the oldest token of the user. `0` is no limit. | 100 |
 | AUTH_EXPIRING_DURATION | Lifetime of generated JWT                                                     |     6h     |
+| AUTH_SESSION_MAX_DURATION | How long a login lasts, however often its JWT is refreshed. Then `/auth/token/refresh` answers `401`. `0s` is no limit. | 30d |
 | AUTH_REFRESH_GRACE_DURATION | How long a JWT stays valid after it was replaced by `/auth/token/refresh`      |    60s     |
 | RATE_LIMIT_LOGIN | Failed logins (`/auth/login`, Basic auth, `currentPassword`) per user and client address, like `10/15m`. Then the server answers `429` with `Retry-After`. Empty switches it off. | 10/15m |
+| RATE_LIMIT_ADDRESS | Failed logins of one client address for all users together, against one password that is tried for many users. It does not count for a user who has logged in from this address before. Behind a proxy it needs one of the two settings for proxies, otherwise all clients share the limit. Empty switches it off. | 100/15m |
+| RATE_LIMIT_USER | Failed logins of one user from all addresses together, against one user that is tried from many addresses. It does not count for an address from which the user has logged in before, with `RATE_LIMIT_STORE=memory` since the last start. Empty switches it off. | 100/15m |
 | RATE_LIMIT_STORE | Where the failed logins are counted: `memory` for each instance, `mongo` for all instances together in the collection `mc_rate_limits`. Use `mongo` with several instances. | memory |
 | RATE_LIMIT_TRUSTED_PROXY_COUNT | Number of reverse proxies in front of the server that add an address to `X-Forwarded-For`, e.g. `1` for the ingress of Kubernetes or the Traefik of Coolify, `2` with a further proxy or CDN in front of it. The client address is the entry at this position from the right. `0` ignores the header. A number that is too high lets clients choose their address. Without a proxy setting all clients behind a proxy share its address, and the failed logins of a user lock the user for everyone. | 0 |
 | RATE_LIMIT_TRUSTED_PROXIES | Alternative to the count if the addresses of the proxies are known and fixed: `X-Forwarded-For` is read for connections from them. Not used with a count. | Empty List |
@@ -70,7 +73,7 @@ A connection without data ends after 10 minutes, so a longer `QUERY_MAX_TIME` en
 ## Aggregation
 ::: info
 The aggregation endpoint refuses a pipeline that contains one of the denied operators, anywhere in the pipeline (also inside `$project`, `$addFields`, `$group`, `$match`, `$lookup` and `$facet`), with `403`.
-`$function`, `$accumulator` and `$where` run JavaScript on the database server, `$out` and `$merge` write to collections. In an environment variable the `$` has to be quoted for the shell, for example `AGGREGATION_STAGES_DENIED='["$function","$out"]'`.
+`$function`, `$accumulator` and `$where` run JavaScript on the database server, `$out` and `$merge` write to collections. The aggregation route reads page by page and cannot run them, also if you remove them from the list: use the [copy of a collection](../guide/api-behaviour.md). In an environment variable the `$` has to be quoted for the shell, for example `AGGREGATION_STAGES_DENIED='["$function","$out"]'`.
 :::
 
 | Configuration             | Description                                                      |                                                    Default                                                    |
@@ -89,6 +92,12 @@ All plugins in Folder and Modules will be activated automatically. If your want 
 | [PLUGINS_MAVEN_REPOSITORIES](properties/plugins-mvn.md) | List of your special MVN Repository (maybe private).    |           `[]`           |
 | PLUGINS_DIRECTORY                                       | Directory where the app search the plugins.             | `/opt/mongocamp/plugins` |
 | [PLUGINS_URLS](properties/plugins-urls.md)              | Urls of JARs the Server should download before startup. |           `[]`           |
+
+Two settings are only read from the environment: `PLUGINS_ALLOW_HTTP=true` allows plugins and repositories without https, `PLUGINS_LOAD_TIMEOUT` (`5m`) ends the search for the `PLUGINS_MODULES`, then the server starts without them.
+
+::: warning
+The server runs the code of the plugins. An administrator can change `PLUGINS_URLS`, `PLUGINS_MODULES` and `PLUGINS_MAVEN_REPOSITORIES` with the API, the code from there runs after the next start. Set these variables in the environment, also to `[]`, and they cannot be changed with the API.
+:::
 
 ## HttpClient
 

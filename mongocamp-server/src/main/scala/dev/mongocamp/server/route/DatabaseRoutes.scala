@@ -38,10 +38,10 @@ object DatabaseRoutes extends RoutesPlugin {
     )
 
   def databaseList(): Future[Either[(StatusCode, ErrorDescription, ErrorDescription), List[String]]] = {
-    Future.successful(Right {
+    handle {
       val result = MongoDatabase.databaseProvider.databaseNames
       result
-    })
+    }
   }
 
   val databaseStatusEndpoint = databaseBaseEndpoint
@@ -56,10 +56,10 @@ object DatabaseRoutes extends RoutesPlugin {
     )
 
   def databaseInfos(): Future[Either[(StatusCode, ErrorDescription, ErrorDescription), List[DatabaseInfo]]] = {
-    Future.successful(Right {
+    handle {
       val result = MongoDatabase.databaseProvider.databaseInfos
       result
-    })
+    }
   }
 
   val databaseInfoEndpoint = databaseBaseEndpoint
@@ -74,10 +74,10 @@ object DatabaseRoutes extends RoutesPlugin {
     )
 
   def getDatabaseInfo(databaseName: String): Future[Either[(StatusCode, ErrorDescription, ErrorDescription), DatabaseInfo]] = {
-    Future.successful(Right {
+    handle {
       val result = MongoDatabase.databaseProvider.databaseInfos.find(_.name.equalsIgnoreCase(databaseName))
       result.getOrElse(throw MongoCampException("database not found", StatusCode.NotFound))
-    })
+    }
   }
 
   val deleteDatabaseEndpoint = databaseBaseEndpoint
@@ -95,7 +95,7 @@ object DatabaseRoutes extends RoutesPlugin {
     userInformation: UserInformation,
     databaseName: String
   ): Future[Either[(StatusCode, ErrorDescription, ErrorDescription), JsonValue[Boolean]]] = {
-    Future.successful(Right {
+    handle {
       if ((CollectionNameService.MongoDbDatabases + MongoDatabase.databaseProvider.DefaultDatabaseName).exists(_.equalsIgnoreCase(databaseName))) {
         throw MongoCampException.badRequestException(s"the database $databaseName belongs to the server and cannot be deleted")
       }
@@ -103,7 +103,7 @@ object DatabaseRoutes extends RoutesPlugin {
       MongoDatabase.databaseProvider.dropDatabase(databaseName).result()
       EventSystem.publish(DropDatabaseEvent(userInformation, databaseName))
       JsonValue(true)
-    })
+    }
   }
 
   val collectionsEndpoint = securedEndpoint
@@ -123,7 +123,7 @@ object DatabaseRoutes extends RoutesPlugin {
     )
 
   def collectionList(userInformation: UserInformation, database: String): Future[Either[(StatusCode, ErrorDescription, ErrorDescription), List[String]]] = {
-    Future.successful(Right {
+    handle {
       val permissions = userInformation.resolvePermissions
       // only an administrator can find out which databases exist
       if (permissions.isAdmin) ExistingResourceService.requireDatabase(database)
@@ -131,7 +131,7 @@ object DatabaseRoutes extends RoutesPlugin {
       result.filter(
         coll => permissions.canRead(if (database.equalsIgnoreCase(MongoDatabase.databaseProvider.DefaultDatabaseName)) coll else s"$database:$coll")
       )
-    })
+    }
   }
 
   override def endpoints: List[ServerEndpoint[PekkoStreams with capabilities.WebSockets, Future]] =

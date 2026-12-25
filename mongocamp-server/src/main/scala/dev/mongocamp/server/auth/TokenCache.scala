@@ -44,7 +44,13 @@ object TokenCache {
     * @param checkedAt
     *   when the token was read from or written to the database last
     */
-  private case class CachedToken(user: UserInformation, sequence: Long, checkedAt: Long = System.currentTimeMillis())
+  private case class CachedToken(
+    user: UserInformation,
+    sequence: Long,
+    validTo: DateTime,
+    sessionStart: Option[DateTime],
+    checkedAt: Long = System.currentTimeMillis()
+  )
 
   private val sequence = new AtomicLong()
 
@@ -99,7 +105,7 @@ object TokenCache {
   }
 
   private def validateKnownToken(token: String): Option[UserInformation] = {
-    val cachedToken = internalTokenCache.getIfPresent(token)
+    val cachedToken = internalTokenCache.getIfPresent(token).filter(_.validTo.isAfterNow)
     if (authTokenCacheDB && !cachedToken.exists(isFresh)) {
       val userOption = tokenCacheDao
         .find(tokenFilter(token))
@@ -114,19 +120,31 @@ object TokenCache {
           }
         )
         .flatMap(
-          tokenCache => handler.findUserOption(tokenCache.userId)
+          tokenCache =>
+            handler
+              .findUserOption(tokenCache.userId)
+              .map(
+                user => (user, tokenCache)
+              )
         )
       userOption match {
-        case Some(user) => internalTokenCache.put(token, CachedToken(user, cachedToken.map(_.sequence).getOrElse(sequence.incrementAndGet())))
+        case Some((user, stored)) =>
+          val order = cachedToken.map(_.sequence).getOrElse(sequence.incrementAndGet())
+          internalTokenCache.put(token, CachedToken(user, order, stored.validTo, stored.sessionStart))
         // ended by another instance
         case None => forget(token)
       }
-      userOption
+      userOption.map(_._1)
     }
     else {
       cachedToken.map(_.user)
     }
   }
+
+  /** When the user of a valid token logged in, a refresh does not change it. */
+  def sessionStart(token: String): Option[DateTime] = validateToken(token).flatMap(
+    _ => internalTokenCache.getIfPresent(token).flatMap(_.sessionStart)
+  )
 
   // another instance can end the token or change its user, so the copy in the memory is only used for AUTH_REVALIDATE_DURATION
   private def isFresh(cached: CachedToken): Boolean =
@@ -191,13 +209,13 @@ object TokenCache {
   private def cachedTokensOfUser(userId: String): List[(String, CachedToken)] =
     internalTokenCache.asMap().filter(_._2.user.userId == userId).toList
 
-  def saveToken(token: String, userInformation: UserInformation): Unit = {
-    internalTokenCache.put(token, CachedToken(userInformation, sequence.incrementAndGet()))
+  def saveToken(token: String, userInformation: UserInformation, validTo: DateTime, sessionStart: DateTime = new DateTime()): Unit = {
+    internalTokenCache.put(token, CachedToken(userInformation, sequence.incrementAndGet(), validTo, Some(sessionStart)))
     val element = dev.mongocamp.server.model.auth.TokenCacheElement(
       hashToken(token),
       userInformation.userId,
-      // plusMillis takes an Int, which overflows for durations of more than about 24.8 days
-      new DateTime(System.currentTimeMillis() + ConfigurationService.getConfigValue[Duration](DefaultConfigurations.ConfigKeyAuthExpiringDuration).toMillis)
+      validTo,
+      Some(sessionStart)
     )
     if (authTokenCacheDB) {
       // stored before the tokens are counted

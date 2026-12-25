@@ -17,5 +17,4 @@ If you have your own Maven Repository where your Plugins are hosted, or your plu
 * https://maven-central-asia.storage-download.googleapis.com/maven2
 * https://maven-central-eu.storage-download.googleapis.com/maven2
 * https://repo.clojars.org
-* https://jcenter.bintray.com
 * maven.google.com
