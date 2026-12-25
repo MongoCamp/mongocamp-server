@@ -18,6 +18,7 @@ object ConfigurationValueService {
     DefaultConfigurations.ConfigKeyAuthSecret,
     DefaultConfigurations.ConfigKeyConnectionPassword,
     DefaultConfigurations.ConfigKeyAuthUsers,
+    DefaultConfigurations.ConfigKeyAuthAdminPassword,
     DefaultConfigurations.ConfigKeyHttpClientHeaders,
     DefaultConfigurations.ConfigKeyPluginsMavenRepositories,
     DefaultConfigurations.ConfigKeyPluginsUrls
@@ -43,7 +44,7 @@ object ConfigurationValueService {
       throw MongoCampException.badRequestException(s"the masked value of ${configuration.key} cannot be stored")
     }
     def invalid = throw MongoCampException.badRequestException(s"invalid value for configuration ${configuration.key} of type $configType")
-    if (configuration.key == DefaultConfigurations.ConfigKeyRateLimitLogin && !isLoginLimit(value)) invalid
+    if (LoginLimitKeys.contains(configuration.key) && !isLoginLimit(value)) invalid
     if (configuration.key == DefaultConfigurations.ConfigKeyRateLimitStore && !Set[Any](LoginLimiter.StoreMemory, LoginLimiter.StoreMongo).contains(value)) {
       invalid
     }
@@ -74,7 +75,14 @@ object ConfigurationValueService {
     }
   }
 
+  private lazy val LoginLimitKeys = Set(
+    DefaultConfigurations.ConfigKeyRateLimitLogin,
+    DefaultConfigurations.ConfigKeyRateLimitLoginAddress,
+    DefaultConfigurations.ConfigKeyRateLimitLoginUser
+  )
+
   private lazy val PeriodKeys = Set(
+    DefaultConfigurations.ConfigKeyAuthSessionMaxDuration,
     DefaultConfigurations.ConfigKeyAuthRevalidateDuration,
     DefaultConfigurations.ConfigKeyQueryMaxTime,
     DefaultConfigurations.ConfigKeyExportMaxTime

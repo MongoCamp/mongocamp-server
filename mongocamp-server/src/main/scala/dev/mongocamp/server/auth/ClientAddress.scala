@@ -1,7 +1,9 @@
 package dev.mongocamp.server.auth
 
+import com.typesafe.scalalogging.LazyLogging
 import dev.mongocamp.server.config.DefaultConfigurations
 import dev.mongocamp.server.service.ConfigurationService
+import java.util.concurrent.atomic.AtomicBoolean
 import sttp.tapir.model.ServerRequest
 
 /** The address of a client. `X-Forwarded-For` can be sent by everyone, so it is only read if the operator says which part of it is written by an own proxy:
@@ -11,7 +13,9 @@ import sttp.tapir.model.ServerRequest
   *
   * Otherwise it is the address of the connection.
   */
-object ClientAddress {
+object ClientAddress extends LazyLogging {
+
+  private val warned = new AtomicBoolean(false)
 
   private val Unknown = "unknown"
 
@@ -19,13 +23,16 @@ object ClientAddress {
   private val Ipv6WithPort = """\[([0-9a-fA-F:.]+)](?::\d+)?""".r
 
   def of(request: ServerRequest): String = {
-    val connection = request.connectionInfo.remote.flatMap(remote => Option(remote.getAddress)).map(_.getHostAddress)
-    of(
-      connection,
-      request.headers("X-Forwarded-For").toList,
-      ConfigurationService.getConfigValue[Long](DefaultConfigurations.ConfigKeyRateLimitTrustedProxyCount),
-      ConfigurationService.getConfigValue[List[String]](DefaultConfigurations.ConfigKeyRateLimitTrustedProxies)
-    )
+    val connection     = request.connectionInfo.remote.flatMap(remote => Option(remote.getAddress)).map(_.getHostAddress)
+    val forwardedFor   = request.headers("X-Forwarded-For").toList
+    val trustedCount   = ConfigurationService.getConfigValue[Long](DefaultConfigurations.ConfigKeyRateLimitTrustedProxyCount)
+    val trustedProxies = ConfigurationService.getConfigValue[List[String]](DefaultConfigurations.ConfigKeyRateLimitTrustedProxies)
+    if (forwardedFor.nonEmpty && trustedCount <= 0 && trustedProxies.isEmpty && warned.compareAndSet(false, true)) {
+      logger.warn(
+        s"a request has the header X-Forwarded-For. If the server is behind a proxy, all clients share its address and its limit for failed logins: set ${DefaultConfigurations.ConfigKeyRateLimitTrustedProxyCount}"
+      )
+    }
+    of(connection, forwardedFor, trustedCount, trustedProxies)
   }
 
   def of(connection: Option[String], forwardedFor: List[String], trustedProxyCount: Long, trustedProxies: List[String]): String = {
