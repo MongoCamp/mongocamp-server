@@ -19,8 +19,6 @@ libraryDependencies += "com.softwaremill.sttp.model" %% "core" % "1.9.2"
 
 libraryDependencies += "joda-time" % "joda-time" % "2.15.2"
 
-libraryDependencies += "org.semver4j" % "semver4j" % "6.2.0"
-
 libraryDependencies += "ch.qos.logback" % "logback-classic" % "1.6.10"
 
 enablePlugins(BuildInfoPlugin)

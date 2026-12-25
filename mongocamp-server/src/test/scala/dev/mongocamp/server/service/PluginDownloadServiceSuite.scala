@@ -19,9 +19,9 @@ class PluginDownloadServiceSuite extends munit.FunSuite {
   test("a failed download keeps only the former plugin of the same url") {
     val directory = File.newTemporaryDirectory()
     try {
-      run(directory, List("http://a/same.jar", "http://b/same.jar", "http://a/removed.jar", "http://a/foo-1.0.jar"), "old")
+      run(directory, List("https://a/same.jar", "https://b/same.jar", "https://a/removed.jar", "https://a/foo-1.0.jar"), "old")
       assertEquals(directory.children.size, 4)
-      run(directory, List("http://a/same.jar", "http://b/same.jar", "http://a/foo-1.1.jar"), "new", Set("http://b/same.jar"))
+      run(directory, List("https://a/same.jar", "https://b/same.jar", "https://a/foo-1.1.jar"), "new", Set("https://b/same.jar"))
       assertEquals(plugins(directory), List("foo-1.1.jar" -> "new", "same.jar" -> "new", "same.jar" -> "old"))
     }
     finally directory.delete()
@@ -33,12 +33,24 @@ class PluginDownloadServiceSuite extends munit.FunSuite {
     try {
       directory.createChild("old-plugin.jar").overwrite("old")
       directory.toJava.setWritable(false)
-      run(directory, List("http://a/new.jar"), "new")
+      run(directory, List("https://a/new.jar"), "new")
       assertEquals(directory.children.map(_.name).toList, List("old-plugin.jar"))
     }
     finally {
       directory.toJava.setWritable(true)
       directory.delete()
     }
+  }
+
+  test("a plugin over http or with another checksum is not used") {
+    val directory = File.newTemporaryDirectory()
+    val right     = java.security.MessageDigest.getInstance("SHA-256").digest("new".getBytes).map("%02x".format(_)).mkString
+    try {
+      // the plugin of an older version, before http was refused
+      directory.createChild(dev.mongocamp.server.auth.SecretHash.sha256("http://a/plain.jar").take(12) + "_plain.jar").overwrite("old")
+      run(directory, List("http://a/plain.jar", s"https://a/wrong.jar#sha256=${"0" * 64}", s"https://a/right.jar#sha256=${right.toUpperCase}"), "new")
+      assertEquals(plugins(directory), List("right.jar" -> "new"))
+    }
+    finally directory.delete()
   }
 }

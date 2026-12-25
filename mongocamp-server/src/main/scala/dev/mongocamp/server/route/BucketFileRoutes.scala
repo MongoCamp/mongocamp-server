@@ -31,6 +31,8 @@ import io.circe.parser.decode
 import java.util.Date
 import org.bson.types.ObjectId
 import scala.concurrent.Future
+import scala.util.control.NonFatal
+import scala.util.Try
 import sttp.capabilities
 import sttp.capabilities.pekko.PekkoStreams
 import sttp.model.Method
@@ -138,7 +140,7 @@ object BucketFileRoutes extends BucketBaseRoute with RoutesPlugin {
     .in("files")
     .in(
       multipartBody(using FileUploadForm.codec)
-        .example(FileUploadForm(Part("testFile", File.newTemporaryFile("prefix", "suffix").toJava), "{\"metakey\":\"value1\"}"))
+        .example(FileUploadForm(Part("testFile", new java.io.File("testFile.txt")), "{\"metakey\":\"value1\"}"))
         .description("Request um neue Einträge mittels einer Datei anzulegen")
     )
     .in(query[Option[String]]("fileName").description("override filename of uploaded file"))
@@ -162,7 +164,7 @@ object BucketFileRoutes extends BucketBaseRoute with RoutesPlugin {
       val fileName                   = parameter._2.getOrElse(parameter._1.file.otherDispositionParams.getOrElse("filename", uploadedFile.name))
       if (FileAdapterHolder.isGridfsHolder) {
         object FilesDAO extends GridFSDAO(MongoDatabase.databaseProvider, authorizedCollectionRequest.collection)
-        val result         = FilesDAO.uploadFile(fileName, uploadedFile, documentFromScalaMap(convertFields(metadata))).result(LongOperation.MaxWait)
+        val result         = FilesDAO.uploadFile(fileName, uploadedFile, documentFromScalaMap(metadata)).result(LongOperation.MaxWait)
         val insertedResult = InsertResponse(wasAcknowledged = true, List(result.toHexString))
         EventSystem.publish(CreateFileEvent(authorizedCollectionRequest.userInformation, insertedResult))
         insertedResult
@@ -171,12 +173,25 @@ object BucketFileRoutes extends BucketBaseRoute with RoutesPlugin {
         val fileInformationDao = FileInformationDao(authorizedCollectionRequest.collection)
         val fileId             = new ObjectId()
         val insertResponse = fileInformationDao
-          .insertOne(DBFileInformation(fileId, fileName, uploadedFile.size(), 0, new Date(), Some(documentFromScalaMap(convertFields(metadata)))))
+          .insertOne(DBFileInformation(fileId, fileName, uploadedFile.size(), 0, new Date(), Some(documentFromScalaMap(metadata))))
           .result()
-        if (insertResponse.wasAcknowledged()) {
-          FileAdapterHolder.handler.putFile(authorizedCollectionRequest.collection, fileId.toHexString, uploadedFile)
+        // without its content the file must not stay in the list. An error of the cleanup must not hide the first one
+        def discard(): Unit = {
+          Try(FileAdapterHolder.handler.deleteFile(authorizedCollectionRequest.collection, fileId.toHexString))
+          Try(fileInformationDao.deleteOne(Map("_id" -> fileId)).result())
         }
-        val insertedResult = InsertResponse(wasAcknowledged = true, List(fileId.toHexString))
+        val stored =
+          try FileAdapterHolder.handler.putFile(authorizedCollectionRequest.collection, fileId.toHexString, uploadedFile)
+          catch {
+            case NonFatal(e) =>
+              discard()
+              throw e
+          }
+        if (!stored) {
+          discard()
+          throw MongoCampException("the file could not be stored", StatusCode.InternalServerError)
+        }
+        val insertedResult = InsertResponse(insertResponse.wasAcknowledged(), List(fileId.toHexString))
         EventSystem.publish(CreateFileEvent(authorizedCollectionRequest.userInformation, insertedResult))
 
         insertedResult

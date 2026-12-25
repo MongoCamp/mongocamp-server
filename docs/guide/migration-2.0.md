@@ -57,6 +57,9 @@ See [Lucene filters](/guide/api-behaviour#lucene-filters).
 | `AUTH_SECRET`, `CONNECTION_PASSWORD`, `AUTH_USERS`, `HTTP_CLIENT_HEADERS`, `PLUGINS_MAVEN_REPOSITORIES` and `PLUGINS_URLS` are masked, also in the events for plugins | |
 | A grant for `*` does not contain the collections of the server (`mc_users`, `mc_roles`, `mc_configuration` and all others with `AUTH_PREFIX`), the databases `admin`, `config` and `local` and the `system.` collections | Add a grant with the name of the collection to the roles that need it. Whoever can write `mc_roles` or `mc_users` can become an admin. |
 | An empty password is refused with `400` | |
+| A login ends after 30 days, also if its token is refreshed | A new login, or change `AUTH_SESSION_MAX_DURATION` |
+| `429` also after 100 failed logins of one address, or of one user from new addresses | Change `RATE_LIMIT_ADDRESS` and `RATE_LIMIT_USER` |
+| The last administrator cannot be deleted or lose the rights (`409`) | Create another one first |
 | An update of `mc_users` or `mc_configuration` can only `$set` or `$unset` the masked fields, the events for plugins do not contain them | |
 | API keys, the first password and `AUTH_SECRET` come from a cryptographic random generator | Generate the API keys and `AUTH_SECRET` of an older version again |
 
@@ -67,6 +70,7 @@ See [Lucene filters](/guide/api-behaviour#lucene-filters).
 | An origin that is not in `CORS_ORIGINS_ALLOWED` gets no CORS headers, 1.x answered the first allowed origin | Add all origins of your clients to the list |
 | With an empty `CORS_ORIGINS_ALLOWED`, or `*` in it, every origin is allowed, but without credentials | Add the origins if the clients send cookies |
 | SVG files are a download | |
+| `DELETE` of a bucket and `DELETE .../clear` need the administrate grant, 1.x needed the write grant | Extend the grant of the users who do that |
 | A `filter`, `sort` or `projection` for files that is no JSON is a `400`, 1.x ignored it and answered all files | |
 
 ## Configuration and plugins
@@ -75,6 +79,9 @@ See [Lucene filters](/guide/api-behaviour#lucene-filters).
 |---|---|
 | The address in the request log is the one of the connection. `X-Forwarded-For` is only read with `RATE_LIMIT_TRUSTED_PROXY_COUNT` or `RATE_LIMIT_TRUSTED_PROXIES` | Set one of them behind a proxy |
 | `PLUGINS_MAVEN_REPOSITORIES` are asked before the public repositories, JCenter is not asked any more | |
+| Plugins and repositories need `https` | `PLUGINS_ALLOW_HTTP=true` allows `http` |
+| The server starts without the `PLUGINS_MODULES` if they are not loaded within 5 minutes | Change `PLUGINS_LOAD_TIMEOUT` |
+| The request log and its events have the names of the query parameters, but not their values (`filter=***`) | |
 | The databases `admin`, `config`, `local` and the one of the server cannot be deleted | |
 | `AUTH_APIKEYLENGTH` has to be 16 to 1024, `AUTH_EXPIRING_DURATION` a finite time, `IMPORT_MAX_BYTES` and `FILE_UPLOAD_MAX_BYTES` not negative. The server does not start with another value in the environment | Correct the variable |
 | A variable with a wrong number, time or list (it has to be JSON, `["a", "b"]`) stops the start, 1.x used `0` or an empty list | The message names the variable |
@@ -97,6 +104,7 @@ See [Lucene filters](/guide/api-behaviour#lucene-filters).
 | `$where`, `$function` and `$accumulator` in a filter or a projection answer `403` | Use `$expr`, or allow them with `FILTER_OPERATORS_DENIED` |
 | The database stops a list, a search, a count or an aggregation after 60 seconds (`503`, code `5033`), an export after one hour | Add an index, or change `QUERY_MAX_TIME` and `EXPORT_MAX_TIME` |
 | `updateMany` and `deleteMany` publish several `UpdateDocumentEvent` or `DeleteDocumentEvent` if they change more than 100 documents or about 4 MiB | Plugins read `oldValues` of all `parts` and count `updateResponse` or `deleteResponse` only for `part` 1. Update all instances of a cluster together, instances of 1.x cannot read these events. |
+| `UpdateUserRoleEvent` has the changed user in `updatedUserId`. New events: `CreateIndexEvent`, `DropIndexEvent`, `ExecuteJobEvent`, `ShutdownRequestedEvent` | |
 
 ## Operation
 
@@ -108,6 +116,8 @@ See [Lucene filters](/guide/api-behaviour#lucene-filters).
 | A connection without any traffic for 10 minutes is closed | |
 | A download is sent while it is read from the database: an incomplete file ends the connection, 1.x answered an error status | Compare the size with `Content-Length` |
 | Events hold no password, password hash or api key of a user | Plugins read the user from the database |
+| Several instances send their events encrypted with `AUTH_SECRET`, all of them need the same secret and version | Update all instances together |
+| Unexpected errors answer `internal server error` without details | Read the log |
 | The search for users and roles looks for the text, 1.x read it as regular expression | |
 | Names of definitions in the JSON schema are `Name_1` instead of `Name}_1` | |
 

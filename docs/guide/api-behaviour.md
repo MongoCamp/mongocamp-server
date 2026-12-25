@@ -124,6 +124,8 @@ With the `mongo` auth handler the server stores passwords as salted scrypt hashe
 - `PATCH /auth/profile/password` and `PATCH /auth/profile/apikey` need the current password in the field `currentPassword`: 400 without it, 401 if it is wrong. The routes for admins do not need it.
 
 - After 10 failed logins of a user from one address in 15 minutes the server answers 429 with the header `Retry-After` (`RATE_LIMIT_LOGIN`). Behind a reverse proxy (Kubernetes, Coolify) set `RATE_LIMIT_TRUSTED_PROXY_COUNT` to the number of proxies. With several instances set `RATE_LIMIT_STORE=mongo`, otherwise each instance counts for itself.
+- A login lasts at most 30 days (`AUTH_SESSION_MAX_DURATION`), however often the token is refreshed.
+- The last administrator cannot be deleted or lose the rights, neither by a change of the user nor of the role (`409`).
 - The routes for documents never answer `password`, `apiKey` and `apiKeyHash` of the users collection and `value` of the configuration collection. A filter, sort or distinct on these fields is a `400`. `$lookup`, `$graphLookup` and `$unionWith` on these collections are a `403`, also for administrators.
 
 ::: warning

@@ -80,10 +80,10 @@ object BucketRoutes extends BucketBaseRoute with RoutesPlugin {
     })
   }
 
-  val deleteBucketEndpoint = writeBucketEndpoint
+  val deleteBucketEndpoint = administrateBucketEndpoint
     .out(jsonBody[JsonValue[Boolean]])
     .summary("Delete Bucket")
-    .description("Delete a given Bucket")
+    .description("Delete a given Bucket, needs the administrate right")
     .tag(apiName)
     .method(Method.DELETE)
     .name("deleteBucket")
@@ -103,11 +103,11 @@ object BucketRoutes extends BucketBaseRoute with RoutesPlugin {
     })
   }
 
-  val clearBucketEndpoint = writeBucketEndpoint
+  val clearBucketEndpoint = administrateBucketEndpoint
     .in("clear")
     .out(jsonBody[JsonValue[Boolean]])
     .summary("Clear Bucket")
-    .description("Delete all Files in Bucket")
+    .description("Delete all Files in Bucket, needs the administrate right")
     .tag(apiName)
     .method(Method.DELETE)
     .name("clearBucket")
