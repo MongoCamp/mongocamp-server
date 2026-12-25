@@ -24,9 +24,9 @@ class MongoCampExceptionHandler extends ExceptionHandler[Future] with LazyLoggin
           case None => ValuedEndpointOutput(errorEndpointDefinition, (jEx.statusCode, description, description))
         }
       case ex: Exception =>
-        // the full error is logged, the client only gets a description without the address of the database server
+        // the full error is logged, the client only gets a description of a database error (without the address of its server): others can name files or classes
         val databaseException = DatabaseErrorDescription.findDatabaseException(ex)
-        val description       = databaseException.map(DatabaseErrorDescription.describe).getOrElse(ErrorDescription(-1, ex.getMessage))
+        val description       = databaseException.map(DatabaseErrorDescription.describe).getOrElse(ErrorDescription(-1, "internal server error, the log of the server has the details"))
         val statusCode        = databaseException.map(DatabaseErrorDescription.statusCode).getOrElse(internalErrorStatusCode)
         if (statusCode.isServerError) logger.error(ex.getMessage, ex) else logger.warn(ex.getMessage)
         ValuedEndpointOutput(errorEndpointDefinition, (statusCode, description, description))

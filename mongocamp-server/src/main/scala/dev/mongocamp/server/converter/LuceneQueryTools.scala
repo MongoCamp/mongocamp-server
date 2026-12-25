@@ -8,29 +8,11 @@ import dev.mongocamp.server.service.SecretFieldService
 import java.util.TimeZone
 import dev.mongocamp.server.exception.MongoCampException
 import org.apache.lucene.search.Query
-import org.joda.time.IllegalFieldValueException
 import sttp.model.StatusCode
 import sttp.tapir._
 import sttp.tapir.CodecFormat.TextPlain
 
 object LuceneQueryTools {
-  def validateLuceneQuery(luceneQueryInput: String, defaultField: String): LuceneQueryValidation = {
-    try {
-      LuceneQueryConverter.parse(luceneQueryInput, defaultField)
-      LuceneQueryValidation(valid = true, luceneQueryInput, None)
-    }
-    catch {
-      case e: IllegalFieldValueException =>
-        validationResultFromException(luceneQueryInput, e)
-      case e: IllegalArgumentException =>
-        validationResultFromException(luceneQueryInput, e)
-    }
-  }
-
-  private def validationResultFromException(luceneQueryInput: String, e: Exception): LuceneQueryValidation = {
-    LuceneQueryValidation(valid = false, luceneQueryInput, Some(e.getMessage))
-  }
-
   /** A filter that cannot be parsed or that the driver cannot convert (for example open ranges, which fail with a NullPointerException there). */
   case class InvalidFilterException(reason: String) extends RuntimeException(reason)
 
@@ -138,18 +120,5 @@ object LuceneQueryTools {
             case InvalidFilterException(reason) => throw MongoCampException("Invalid value for: filter", StatusCode.BadRequest, 4001, reason)
           }
       )
-
-  def luceneQueryValidator(defaultField: String): Validator[String] = Validator.custom {
-    (x: String) =>
-      val validation = LuceneQueryTools.validateLuceneQuery(x, defaultField)
-      if (validation.valid) {
-        ValidationResult.Valid
-      }
-      else {
-        ValidationResult.Invalid(validation.validationError.get)
-      }
-  }
-
-  case class LuceneQueryValidation(valid: Boolean, queryString: String, validationError: Option[String])
 
 }

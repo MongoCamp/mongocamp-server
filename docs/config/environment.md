@@ -31,5 +31,6 @@ Without memory the server ends with the code `3`, so use a restart policy (`-XX:
 | Configuration                          | Description                                  |  Default   |     Type     |
 |----------------------------------------|----------------------------------------------|:----------:|:------------:|
 | AUTH_PREFIX                            | Prefix for the MongoCamp needed Collections. |    mc_     |    String    |
+| AUTH_ADMIN_PASSWORD | Password of the user `admin`, which is created at the first start with an empty database. Without it a random password is written to the log. | | String |
 | [AUTH_USERS](properties/auth-users.md) | only needed for static auth handler          | Empty List | List[String] |
 | [AUTH_ROLES](properties/auth-roles.md) | only needed for static auth handler          | Empty List | List[String] |

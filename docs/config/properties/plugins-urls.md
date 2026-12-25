@@ -11,6 +11,11 @@ The URLs were resolved as GET-Request to download the file to the folder you con
 You have to configure all needed dependencies of your used plugins as download url as well. 
 :::
 
+## Checksum
+With the SHA-256 of the file at the end of the url the server only uses exactly this file: `https://example.com/plugin.jar#sha256=<64 hex digits>`. With another content it is not used.
+
+The urls need `https`, see `PLUGINS_ALLOW_HTTP` in the [configuration](../environment-db.md#plugins).
+
 ## Github Maven Repository
 To download an JAR or Plugin from the GitHub Maven Repository you have to configure a url with that pattern:
 `https://maven.pkg.github.com/<org>/<repo>/com/<group>/<artifact>/<version>/<file-name>.jar`

@@ -31,7 +31,8 @@ class GridFsFileAdapter extends FilePlugin {
   }
 
   override def putFile(bucket: String, fileId: String, file: File): Boolean = {
-    ???
+    // GridFS stores the content together with the information about the file, see BucketFileRoutes.insertInBucket
+    throw new UnsupportedOperationException("a file for GridFS is stored by the upload itself")
   }
 
   override def size(bucket: String): Double = {
