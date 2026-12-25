@@ -58,6 +58,8 @@ class JobExecutionSuite extends MongoCampBaseServerSuite {
 
   test("a job that exists is still a failed precondition") {
     assertEquals(register(JobConfig("Weekday", jobClass, "", "@daily", group, 1)).code.code, 412)
+    // the scheduler refuses a time in the past, that is not "already added"
+    assertEquals(register(JobConfig("Never", jobClass, "", "0 0 0 1 1 ? 2020", group, 1)).code.code, 400)
   }
 
   test("a refused update keeps the job") {

@@ -276,7 +276,7 @@ object Server extends LazyLogging with RouteConcatenation with RestServer {
 
   // Scala 3 has no DelayedInit: with `extends App` the body (startServer()) would run on object initialisation, e.g. as soon as
   // the server is looked up by reflection, so the server is started explicitly from main
-  def main(args: Array[String]): Unit = startServer()
+  def main(args: Array[String]): Unit = ServerStart.exitOnFailure(startServer(), binding.isDefined, System.exit)
 
   override def registerMongoCampServerDefaultConfigs(): Unit = ConfigurationService.registerMongoCampServerDefaultConfigs()
 
