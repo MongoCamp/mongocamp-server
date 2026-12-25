@@ -23,7 +23,9 @@ object HttpServer extends LazyLogging {
       .prependInterceptor(RequestInterceptor.transformServerRequest {
         request =>
           val requestContext = request.underlying.asInstanceOf[RequestContext]
-          val changedContext = requestContext.withRequest(requestContext.request.addAttribute(requestIdAttributeKey, SecureRandomText.alphanumeric(10)))
+          val changedContext = requestContext.withRequest(
+            UploadWriteBack.prepare(requestContext.request).addAttribute(requestIdAttributeKey, SecureRandomText.alphanumeric(10))
+          )
           Future.successful(request.withUnderlying(changedContext))
       })
       // the exception handler is added as the last (innermost) interceptor, so that its responses also get the headers of the other interceptors (cors, server, request id)
@@ -38,7 +40,17 @@ object HttpServer extends LazyLogging {
 
     serverOptions = serverOptions.metricsInterceptor(new MetricsRequestInterceptor[Future](List(RequestLogging.responsesDuration()), List()))
 
-    serverOptions.options
+    val options = serverOptions.options
+    options.copy(createFile =
+      request =>
+        options
+          .createFile(request)
+          .map {
+            file =>
+              UploadWriteBack.register(request.underlying.asInstanceOf[RequestContext].request, file)
+              file
+          }
+    )
   }
 
   val httpServerInterpreter: PekkoHttpServerInterpreter = PekkoHttpServerInterpreter(serverOptions)
