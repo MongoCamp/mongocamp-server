@@ -85,6 +85,15 @@ class SecurityOperationSuite extends MongoCampBaseServerSuite {
     assertEquals(update("AUTH_EXPIRING_DURATION", "24h"), "24h")
   }
 
+  test("a wrong variable is an error at the start, not at the first use") {
+    System.setProperty("CORS_ORIGINS_ALLOWED", "https://a.example")
+    try {
+      val error = intercept[MongoCampException](ConfigurationService.registerConfig("CORS_ORIGINS_ALLOWED", "List[String]"))
+      assert(error.getMessage.contains("CORS_ORIGINS_ALLOWED"), error.getMessage)
+    }
+    finally System.clearProperty("CORS_ORIGINS_ALLOWED")
+  }
+
   test("the databases of the server and of MongoDB cannot be deleted") {
     List("admin", "config", "local", MongoDatabase.databaseProvider.DefaultDatabaseName).foreach(
       database => assertEquals(send(Method.DELETE, s"/mongodb/databases/$database")._1, 400, database)

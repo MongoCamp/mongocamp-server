@@ -190,6 +190,8 @@ trait ConfigurationRead extends LazyLogging {
     needsRestartForActivation: Boolean = false
   ): Boolean = {
     checkEnv(configKey)
+    // a stored configuration takes the variable at its first use, a wrong one has to stop the start
+    if (ConfigurationRead.TextTypes.contains(configType)) loadEnvValue(configKey).foreach(convertStringToValue(_, configType, configKey))
     if (getConfigFromDatabase(configKey).isEmpty) {
       val dbConfiguration: MongoCampConfiguration = convertToDbConfiguration(configKey, configType, value, comment, needsRestartForActivation)
       val configToInsert: MongoCampConfiguration = {
@@ -516,6 +518,20 @@ trait ConfigurationRead extends LazyLogging {
 }
 
 object ConfigurationRead {
+
+  /** The types that `convertStringToValue` knows. */
+  private val TextTypes = Set(
+    MongoCampConfiguration.confTypeStringList,
+    MongoCampConfiguration.confTypeBooleanList,
+    MongoCampConfiguration.confTypeDoubleList,
+    MongoCampConfiguration.confTypeLongList,
+    MongoCampConfiguration.confTypeDurationList,
+    MongoCampConfiguration.confTypeString,
+    MongoCampConfiguration.confTypeBoolean,
+    MongoCampConfiguration.confTypeDouble,
+    MongoCampConfiguration.confTypeLong,
+    MongoCampConfiguration.confTypeDuration
+  )
 
   /** Set by an update, missing for a stored default. */
   private[service] val ChangedAtField = "changedAt"
