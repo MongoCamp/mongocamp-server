@@ -4,9 +4,11 @@ import better.files.File
 import dev.mongocamp.driver.mongodb._
 import dev.mongocamp.driver.mongodb.GenericObservable
 import dev.mongocamp.server.converter.MongoCampBsonConverter.convertIdField
+import dev.mongocamp.server.database.LongOperation
 import dev.mongocamp.server.database.MongoDatabase
 import dev.mongocamp.server.model.BucketInformation.GridFsBucketChunksSuffix
 import dev.mongocamp.server.model.FileInformation
+import dev.mongocamp.server.model.InsertResponse
 import dev.mongocamp.server.plugin.FileContent
 import dev.mongocamp.server.plugin.FilePlugin
 import dev.mongocamp.server.service.CollectionStatusService
@@ -30,8 +32,14 @@ class GridFsFileAdapter extends FilePlugin {
     FileContent(fileInformation.length, "application/octet-stream", Source.fromPublisher(dao.download(fileInformation._id)).map(ByteString(_)))
   }
 
+  override def storeFile(bucket: String, fileName: String, file: File, metadata: Map[String, Any]): InsertResponse = {
+    object FilesDAO extends GridFSDAO(MongoDatabase.databaseProvider, bucket)
+    val result = FilesDAO.uploadFile(fileName, file, documentFromScalaMap(metadata)).result(LongOperation.MaxWait)
+    InsertResponse(wasAcknowledged = true, List(result.toHexString))
+  }
+
   override def putFile(bucket: String, fileId: String, file: File): Boolean = {
-    // GridFS stores the content together with the information about the file, see BucketFileRoutes.insertInBucket
+    // GridFS stores the content together with the information about the file, see storeFile
     throw new UnsupportedOperationException("a file for GridFS is stored by the upload itself")
   }
 
