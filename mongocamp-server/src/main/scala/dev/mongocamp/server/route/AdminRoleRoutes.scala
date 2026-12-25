@@ -44,9 +44,9 @@ object AdminRoleRoutes extends BaseRoute {
     )
 
   def listRoles(parameter: (Option[String], Paging)): Future[Either[(StatusCode, ErrorDescription, ErrorDescription), (List[Role], PaginationInfo)]] = {
-    Future.successful {
+    handle {
       val users = AuthHolder.handler.allRoles(parameter._1, parameter._2)
-      Right(users)
+      users
     }
   }
 
@@ -63,9 +63,9 @@ object AdminRoleRoutes extends BaseRoute {
     )
 
   def getRole(roleKey: String): Future[Either[(StatusCode, ErrorDescription, ErrorDescription), Role]] = {
-    Future.successful {
+    handle {
       val role = AuthHolder.handler.findRole(roleKey).getOrElse(throw exception.MongoCampException("Could not find UserRole", StatusCode.NotFound))
-      Right(role)
+      role
     }
   }
 
@@ -82,13 +82,13 @@ object AdminRoleRoutes extends BaseRoute {
     )
 
   def addRole(loggedInUser: UserInformation, role: Role): Future[Either[(StatusCode, ErrorDescription, ErrorDescription), Role]] = {
-    Future.successful {
+    handle {
       if (role.name == null || role.name.isBlank || role.name.isEmpty) {
         throw exception.MongoCampException("Role name could not be empty", StatusCode.PreconditionFailed)
       }
       val addResult = AuthHolder.editableHandler.addRole(role)
       EventSystem.publish(CreateRoleEvent(loggedInUser, role))
-      Right(addResult)
+      addResult
     }
   }
 
@@ -105,11 +105,11 @@ object AdminRoleRoutes extends BaseRoute {
     )
 
   def deleteRole(loggedInUser: UserInformation, role: String): Future[Either[(StatusCode, ErrorDescription, ErrorDescription), JsonValue[Boolean]]] = {
-    Future.successful {
+    handle {
       val deleted = AuthHolder.editableHandler.deleteRole(role)
       if (!deleted) throw ExistingResourceService.notFound("Could not find UserRole")
       EventSystem.publish(DeleteRoleEvent(loggedInUser, role))
-      Right(JsonValue(deleted))
+      JsonValue(deleted)
     }
   }
 
@@ -130,10 +130,10 @@ object AdminRoleRoutes extends BaseRoute {
     loggedInUser: UserInformation,
     parameter: (String, UpdateRoleRequest)
   ): Future[Either[(StatusCode, ErrorDescription, ErrorDescription), Role]] = {
-    Future.successful {
+    handle {
       val role = AuthHolder.editableHandler.updateRole(parameter._1, parameter._2)
       EventSystem.publish(UpdateRoleEvent(loggedInUser, parameter._1, parameter._2))
-      Right(role)
+      role
     }
   }
 

@@ -42,10 +42,10 @@ object CollectionInformationRoutes extends CollectionBaseRoute {
     )
 
   def collectionList(userInformation: UserInformation): Future[Either[(StatusCode, ErrorDescription, ErrorDescription), List[String]]] = {
-    Future.successful(Right {
+    handle {
       val result = MongoDatabase.databaseProvider.collectionNames()
       result.filter(userInformation.resolvePermissions.canRead)
-    })
+    }
   }
 
   val getCollectionStatusEndpoint = readCollectionEndpoint
@@ -115,7 +115,7 @@ object CollectionInformationRoutes extends CollectionBaseRoute {
     names: List[String],
     database: Option[String] = None
   ): Future[Either[(StatusCode, ErrorDescription, ErrorDescription), List[CollectionSummary]]] = {
-    Future.successful(Right {
+    handle {
       val provider = MongoDatabase.databaseProvider
       // the default database is addressed with the plain names, as before
       val otherDatabase = database
@@ -172,14 +172,14 @@ object CollectionInformationRoutes extends CollectionBaseRoute {
           }
         }
       )
-    })
+    }
   }
 
   def collectionStatus(
     authorizedCollectionRequest: AuthorizedCollectionRequest,
     parameter: Boolean
   ): Future[Either[(StatusCode, ErrorDescription, ErrorDescription), CollectionStatus]] = {
-    Future.successful(Right {
+    handle {
       ExistingResourceService.requireCollection(authorizedCollectionRequest.collection)
       val result = collectionStatusOf(authorizedCollectionRequest.collection)
 
@@ -189,7 +189,7 @@ object CollectionInformationRoutes extends CollectionBaseRoute {
       else {
         result.copy(map = Map())
       }
-    })
+    }
   }
 
   val getCollectionFieldsEndpoint = readCollectionEndpoint
@@ -209,11 +209,11 @@ object CollectionInformationRoutes extends CollectionBaseRoute {
     authorizedCollectionRequest: AuthorizedCollectionRequest,
     sampleSizeParameter: Int
   ): Future[Either[(StatusCode, ErrorDescription, ErrorDescription), List[String]]] = {
-    Future.successful(Right {
+    handle {
       ExistingResourceService.requireCollection(authorizedCollectionRequest.collection)
       val dao = MongoDatabase.databaseProvider.dao(authorizedCollectionRequest.collection)
       dao.columnNames(sampleOf(sampleSizeParameter).getOrElse(0))
-    })
+    }
   }
 
   val getFieldDetailsEndpoint = readCollectionEndpoint
@@ -237,10 +237,10 @@ object CollectionInformationRoutes extends CollectionBaseRoute {
     authorizedCollectionRequest: AuthorizedCollectionRequest,
     parameter: (Int, Int)
   ): Future[Either[(StatusCode, ErrorDescription, ErrorDescription), List[FieldInfo]]] = {
-    Future.successful(Right {
+    handle {
       ExistingResourceService.requireCollection(authorizedCollectionRequest.collection)
       SchemaService.fieldInfos(authorizedCollectionRequest, parameter._2, sampleOf(parameter._1))
-    })
+    }
   }
 
   val endpoints: List[ServerEndpoint[PekkoStreams with capabilities.WebSockets, Future]] =

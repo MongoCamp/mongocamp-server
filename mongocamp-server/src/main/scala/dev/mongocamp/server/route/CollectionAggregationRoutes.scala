@@ -75,7 +75,7 @@ object CollectionAggregationRoutes extends CollectionBaseRoute {
     authorizedCollectionRequest: AuthorizedCollectionRequest,
     parameter: (MongoAggregateRequest, Paging, Option[LuceneFilter], Option[String])
   ): Future[Either[(StatusCode, ErrorDescription, ErrorDescription), (List[Map[String, Any]], PaginationInfo)]] = {
-    Future.successful(Right {
+    handle {
       val mongoAggregateRequest = parameter._1
       val pagingInfo            = parameter._2
       val rowsPerPage           = pagingInfo.rowsPerPage.getOrElse(PagingFunctions.DefaultRowsPerPage)
@@ -90,7 +90,7 @@ object CollectionAggregationRoutes extends CollectionBaseRoute {
         ExtendedJsonWriter.parseMode(parameter._4)
       )
 
-    })
+    }
   }
 
   val distinctEndpoint = readCollectionEndpoint
@@ -112,7 +112,7 @@ object CollectionAggregationRoutes extends CollectionBaseRoute {
     authorizedCollectionRequest: AuthorizedCollectionRequest,
     parameter: (String, Paging)
   ): Future[Either[(StatusCode, ErrorDescription, ErrorDescription), (List[Any], PaginationInfo)]] = {
-    Future.successful(Right {
+    handle {
       SecretFieldService.checkField(authorizedCollectionRequest.collection, parameter._1)
       val fieldName   = "$" + parameter._1
       val pagingInfo  = parameter._2
@@ -135,7 +135,7 @@ object CollectionAggregationRoutes extends CollectionBaseRoute {
         ),
         response.paginationInfo
       )
-    })
+    }
   }
 
   val endpoints: List[ServerEndpoint[PekkoStreams with capabilities.WebSockets, Future]] =

@@ -55,9 +55,9 @@ object AdminUserRoutes extends BaseRoute {
     )
 
   def listUsers(parameter: (Option[String], Paging)): Future[Either[(StatusCode, ErrorDescription, ErrorDescription), (List[UserProfile], PaginationInfo)]] = {
-    Future.successful {
+    handle {
       val users = AuthHolder.handler.allUsers(parameter._1, parameter._2)
-      Right(UserInformation.toResultUsers(users._1), users._2)
+      (UserInformation.toResultUsers(users._1), users._2)
     }
   }
 
@@ -74,19 +74,19 @@ object AdminUserRoutes extends BaseRoute {
     )
 
   def addUser(authUser: UserInformation, userInformation: UserInformation): Future[Either[(StatusCode, ErrorDescription, ErrorDescription), UserProfile]] = {
-    Future.successful {
+    handle {
       if (userInformation.userId == null || userInformation.userId.isBlank || userInformation.userId.isEmpty) {
         throw MongoCampException("UserId could not be empty", StatusCode.PreconditionFailed)
       }
       val users = AuthHolder.editableHandler.addUser(userInformation)
       EventSystem.publish(CreateUserEvent(authUser, userInformation.withoutSecrets))
-      Right(users.toResultUser)
+      users.toResultUser
     }
   }
 
   def getUser(loginToUpdate: String): Future[Either[(StatusCode, ErrorDescription, ErrorDescription), UserProfile]] = {
-    Future.successful {
-      Right(AuthHolder.handler.findUser(loginToUpdate).toResultUser)
+    handle {
+      AuthHolder.handler.findUser(loginToUpdate).toResultUser
     }
   }
 
@@ -120,12 +120,12 @@ object AdminUserRoutes extends BaseRoute {
     userInformation: UserInformation,
     parameter: (String, PasswordUpdateRequest)
   ): Future[Either[(StatusCode, ErrorDescription, ErrorDescription), JsonValue[Boolean]]] = {
-    Future.successful {
+    handle {
       val response = AuthHolder.editableHandler.updatePasswordForUser(parameter._1, parameter._2.password)
       if (response) {
         EventSystem.publish(UpdatePasswordEvent(userInformation, parameter._1))
       }
-      Right(JsonValue(response))
+      JsonValue(response)
     }
   }
 
@@ -143,10 +143,10 @@ object AdminUserRoutes extends BaseRoute {
     )
 
   def updateApiKey(loggedInUser: UserInformation, userId: String): Future[Either[(StatusCode, ErrorDescription, ErrorDescription), JsonValue[String]]] = {
-    Future.successful {
+    handle {
       val result = AuthHolder.editableHandler.updateApiKeyUser(userId)
       EventSystem.publish(UpdateApiKeyEvent(loggedInUser, userId))
-      Right(JsonValue(result))
+      JsonValue(result)
     }
   }
 
@@ -163,11 +163,11 @@ object AdminUserRoutes extends BaseRoute {
     )
 
   def deleteUser(loggedInUser: UserInformation, loginToUpdate: String): Future[Either[(StatusCode, ErrorDescription, ErrorDescription), JsonValue[Boolean]]] = {
-    Future.successful {
+    handle {
       val response = AuthHolder.editableHandler.deleteUser(loginToUpdate)
       if (!response) throw ExistingResourceService.notFound(s"user $loginToUpdate does not exist")
       EventSystem.publish(DeleteUserEvent(loggedInUser, loginToUpdate))
-      Right(JsonValue(response))
+      JsonValue(response)
     }
   }
 
@@ -189,11 +189,11 @@ object AdminUserRoutes extends BaseRoute {
     loggedInUser: UserInformation,
     loginToUpdate: (String, List[String])
   ): Future[Either[(StatusCode, ErrorDescription, ErrorDescription), UserProfile]] = {
-    Future.successful(Right {
+    handle {
       val userInformation = AuthHolder.editableHandler.updateUsersRoles(loginToUpdate._1, loginToUpdate._2)
       EventSystem.publish(UpdateUserRoleEvent(loggedInUser, loginToUpdate._2, loginToUpdate._1))
       userInformation.toResultUser
-    })
+    }
   }
 
   lazy val changeEndpoints: List[ServerEndpoint[PekkoStreams with WebSockets, Future]] =

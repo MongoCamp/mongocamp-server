@@ -60,12 +60,12 @@ object CollectionSchemaRoutes extends CollectionBaseRoute {
     authorizedCollectionRequest: AuthorizedCollectionRequest,
     parameter: (Int, Int)
   ): Future[Either[(StatusCode, ErrorDescription, ErrorDescription), JsonSchema]] = {
-    Future.successful(Right {
+    handle {
       ExistingResourceService.requireCollection(authorizedCollectionRequest.collection)
       val depth  = parameter._2
       val sample = sampleOf(parameter._1)
       SchemaService.detectSchema(authorizedCollectionRequest, depth, sample)
-    })
+    }
   }
 
   val getSchemaAnalysisEndpoint = readCollectionEndpoint
@@ -87,12 +87,12 @@ object CollectionSchemaRoutes extends CollectionBaseRoute {
     authorizedCollectionRequest: AuthorizedCollectionRequest,
     parameter: (Int, Int)
   ): Future[Either[(StatusCode, ErrorDescription, ErrorDescription), SchemaAnalysis]] = {
-    Future.successful(Right {
+    handle {
       ExistingResourceService.requireCollection(authorizedCollectionRequest.collection)
       val depth  = parameter._2
       val sample = sampleOf(parameter._1)
       SchemaService.analyzeSchema(authorizedCollectionRequest, depth, sample)
-    })
+    }
   }
 
   val endpoints: List[ServerEndpoint[PekkoStreams with capabilities.WebSockets, Future]] =
