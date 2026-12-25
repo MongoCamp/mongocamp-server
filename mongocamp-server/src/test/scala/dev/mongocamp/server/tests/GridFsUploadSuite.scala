@@ -5,12 +5,12 @@ import com.mongodb.MongoGridFSException
 import dev.mongocamp.server.ActorHandler
 import dev.mongocamp.driver.mongodb._
 import dev.mongocamp.driver.mongodb.gridfs.Base
+import dev.mongocamp.server.database.FileInformationDao
 import dev.mongocamp.server.database.MongoDatabase
 import dev.mongocamp.server.file.GridFsFileAdapter
 import dev.mongocamp.server.model.FileInformation
 import dev.mongocamp.server.test.MongoCampBaseServerSuite
 import java.nio.file.NoSuchFileException
-import java.util.Date
 import org.apache.pekko.stream.Materializer
 import org.apache.pekko.util.ByteString
 import org.mongodb.scala.bson.ObjectId
@@ -65,10 +65,12 @@ class GridFsUploadSuite extends MongoCampBaseServerSuite {
     assertEquals(dao(".chunks").count().result(), chunksBefore)
   }
 
-  private def fileInformation(id: String) = FileInformation(new ObjectId(id), "", 0, ChunkSize, new Date())
+  private def fileInformation(id: String): FileInformation = FileInformation(FileInformationDao(bucket).findById(id).result())
 
-  private def download(id: String): Array[Byte] = {
-    Await.result(adapter.getFileContent(bucket, fileInformation(id)).source.runFold(ByteString.empty)(_ ++ _)(using Materializer(ActorHandler.requestActorSystem)), 30.seconds).toArray
+  private def download(id: String): Array[Byte] = download(fileInformation(id))
+
+  private def download(file: FileInformation): Array[Byte] = {
+    Await.result(adapter.getFileContent(bucket, file).source.runFold(ByteString.empty)(_ ++ _)(using Materializer(ActorHandler.requestActorSystem)), 30.seconds).toArray
   }
 
   test("a download has all chunks in their order".tag(ServerInProcess)) {
@@ -77,6 +79,21 @@ class GridFsUploadSuite extends MongoCampBaseServerSuite {
     assert(java.util.Arrays.equals(download(id), bytes))
     val empty = adapter.storeFile(bucket, "empty.bin", File.newTemporaryFile(), Map()).insertedIds.head
     assertEquals(download(empty).length, 0)
+  }
+
+  test("a download uses the known information about the file and does not load it again".tag(ServerInProcess)) {
+    val bytes       = content(ChunkSize * 2 + 3)
+    val id          = adapter.storeFile(bucket, "known.bin", File.newTemporaryFile().writeByteArray(bytes), Map()).insertedIds.head
+    val information = fileInformation(id)
+    // without the document a query of the information would find nothing
+    dao(".files").deleteMany(Map("_id" -> new ObjectId(id))).result()
+    assert(java.util.Arrays.equals(download(information), bytes))
+  }
+
+  test("a download loads the information about the file when the known one is invalid".tag(ServerInProcess)) {
+    val bytes = content(ChunkSize * 2 + 3)
+    val id    = adapter.storeFile(bucket, "invalid.bin", File.newTemporaryFile().writeByteArray(bytes), Map()).insertedIds.head
+    assert(java.util.Arrays.equals(download(fileInformation(id).copy(chunkSize = 0)), bytes))
   }
 
   test("a download with a missing chunk fails".tag(ServerInProcess)) {
