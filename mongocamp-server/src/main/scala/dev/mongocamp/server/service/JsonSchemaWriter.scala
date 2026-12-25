@@ -2,6 +2,7 @@ package dev.mongocamp.server.service
 
 import dev.mongocamp.server.model._
 import dev.mongocamp.server.service.SchemaAnalyzer.ArrayElementText
+import java.util.Locale
 import scala.collection.mutable
 import scala.collection.mutable.ArrayBuffer
 
@@ -27,76 +28,70 @@ object JsonSchemaWriter {
     val properties     = mutable.Map[String, Map[String, Any]]()
     fields.foreach(
       field => {
-        val fieldMap = mutable.Map[String, Any]()
-        // only a field with an object gets a definition and uses up a name
-        lazy val fieldObjectName = uniqueObjectName(field.name, names)
         if (field.percentageOfParent == 1.0) {
           requiredFields.addOne(field.name)
         }
-        if (field.fieldTypes.size == 1) {
-          val t = field.fieldTypes.head
-          fieldMap ++= typeSchema(t.fieldType)
-          val mapping: Map[String, Any] = if (t.fieldType.equalsIgnoreCase("array")) {
-            val items = {
-              // only empty arrays: nothing is known about the items, an empty schema allows all of them
-              val itemTypes     = field.subFields.headOption.map(_.fieldTypes.size).getOrElse(0)
-              lazy val subField = field.subFields.head
-              if (itemTypes == 0) {
-                Map[String, Any]()
-              }
-              else if (itemTypes == 1) {
-                if (subField.fieldTypes.head.fieldType.equalsIgnoreCase("object")) {
-                  fieldsToJsonSchemaDefinition(map, names, fieldObjectName, subField.subFields.toList)
-                  Map("$ref" -> s"#/definitions/$fieldObjectName")
-                }
-                else {
-                  typeSchema(subField.fieldTypes.head.fieldType)
-                }
-              }
-              else {
-                Map("oneOf" -> getOneOfMapping(field, fieldObjectName, map, names))
-              }
-            }
-            Map("type" -> "array", "items" -> items)
-          }
-          else if (t.fieldType.equalsIgnoreCase("object")) {
-            fieldsToJsonSchemaDefinition(map, names, fieldObjectName, field.subFields.toList)
-            Map("$ref" -> s"#/definitions/$fieldObjectName")
-          }
-          else {
-            typeSchema(t.fieldType)
-          }
-          mapping.foreach(
-            element => fieldMap.put(element._1, element._2)
-          )
-        }
-        else {
-          fieldMap.put("oneOf", getOneOfMapping(field, fieldObjectName, map, names))
-        }
-        properties.put(field.name, fieldMap.toMap)
+        properties.put(field.name, schemaOf(field, field.name, map, names))
       }
     )
     val jsonSchemaDefinition = JsonSchemaDefinition("object", objectName, additionalProperties = false, requiredFields.toList, properties.toMap)
     map.put(objectName, jsonSchemaDefinition)
   }
 
-  def convertFieldType(fieldType: String): JsonSchemaFieldType = {
-    val numberTypes     = List("double", "float")
-    val fullNumberTypes = List("int", "long")
-    if (fieldType.equalsIgnoreCase("objectId")) {
-      JsonSchemaFieldType("string", Some("^[0-9a-fA-F]{24}$"))
+  /** The types of MongoDB (`$type`) as types of the JSON schema, an unknown one keeps its name. */
+  def convertFieldType(fieldType: String): JsonSchemaFieldType = fieldType.toLowerCase(Locale.ROOT) match {
+    case "objectid"                                                                                => JsonSchemaFieldType("string", Some("^[0-9a-fA-F]{24}$"))
+    case "date"                                                                                    => JsonSchemaFieldType("string", None, Some("date-time"))
+    case "int" | "long"                                                                            => JsonSchemaFieldType("integer")
+    case "double" | "float" | "decimal"                                                            => JsonSchemaFieldType("number")
+    case "bool"                                                                                    => JsonSchemaFieldType("boolean")
+    case "bindata" | "regex" | "javascript" | "javascriptwithscope" | "symbol" | "dbpointer"       => JsonSchemaFieldType("string")
+    case "timestamp" | "minkey" | "maxkey"                                                         => JsonSchemaFieldType("object")
+    case "undefined"                                                                               => JsonSchemaFieldType("null")
+    case _                                                                                         => JsonSchemaFieldType(fieldType)
+  }
+
+  /** The schema of a field or of the elements of a list: `anyOf` for several types, a value can match two of them (5 is an integer and a number). `name` is for
+    * the definitions of objects.
+    */
+  private def schemaOf(
+    field: SchemaAnalysisField,
+    name: String,
+    map: mutable.Map[String, JsonSchemaDefinition],
+    names: mutable.Map[String, Int]
+  ): Map[String, Any] = {
+    val schemas = field.fieldTypes
+      .map(
+        t => schemaOfType(t.fieldType, field, name, map, names)
+      )
+      .distinct
+    schemas match {
+      // nothing is known, an empty schema allows all values
+      case Nil           => Map()
+      case single :: Nil => single
+      case several       => Map("anyOf" -> several)
     }
-    else if (fieldType.equalsIgnoreCase("date")) {
-      JsonSchemaFieldType("string", None, Some("date-time"))
+  }
+
+  private def schemaOfType(
+    fieldType: String,
+    field: SchemaAnalysisField,
+    name: String,
+    map: mutable.Map[String, JsonSchemaDefinition],
+    names: mutable.Map[String, Int]
+  ): Map[String, Any] = {
+    // a field can be an object in one document and a list in another one
+    val (elements, objectFields) = field.subFields.toList.partition(_.name == ArrayElementText)
+    if (fieldType.equalsIgnoreCase("array")) {
+      Map("type" -> "array", "items" -> elements.headOption.map(schemaOf(_, name, map, names)).getOrElse(Map()))
     }
-    else if (fullNumberTypes.exists(_.equalsIgnoreCase(fieldType))) {
-      JsonSchemaFieldType("integer")
-    }
-    else if (numberTypes.exists(_.equalsIgnoreCase(fieldType))) {
-      JsonSchemaFieldType("number")
+    else if (fieldType.equalsIgnoreCase("object")) {
+      val objectName = uniqueObjectName(name, names)
+      fieldsToJsonSchemaDefinition(map, names, objectName, objectFields)
+      Map("$ref" -> s"#/definitions/$objectName")
     }
     else {
-      JsonSchemaFieldType(fieldType)
+      typeSchema(fieldType)
     }
   }
 
@@ -111,31 +106,6 @@ object JsonSchemaWriter {
       value => mutableMap.put("format", value)
     )
     mutableMap.toMap
-  }
-
-  private def getOneOfMapping(
-    field: SchemaAnalysisField,
-    fieldObjectName: => String,
-    map: mutable.Map[String, JsonSchemaDefinition],
-    names: mutable.Map[String, Int]
-  ) = {
-    field.fieldTypes
-      .map(
-        t => {
-          if (t.fieldType.equalsIgnoreCase("array")) {
-            val arrayItemType = field.subFields.find(_.name.equalsIgnoreCase(ArrayElementText)).map(_.fieldTypes.head.fieldType).getOrElse("Error")
-            typeSchema(arrayItemType)
-          }
-          else if (t.fieldType.equalsIgnoreCase("object")) {
-            fieldsToJsonSchemaDefinition(map, names, fieldObjectName, field.subFields.toList)
-            Map("$ref" -> s"#/definitions/$fieldObjectName")
-          }
-          else {
-            typeSchema(t.fieldType)
-          }
-        }
-      )
-      .distinct
   }
 
   /** The name of a definition: letters only, `_1`, `_2`, … for a name that is already used. `names` counts the uses. */
