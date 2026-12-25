@@ -2,7 +2,6 @@ package dev.mongocamp.server.route
 
 import dev.mongocamp.server.auth.AuthHolder
 import dev.mongocamp.server.auth.LoginLimiter
-import dev.mongocamp.server.auth.MongoAuthHolder
 import dev.mongocamp.server.auth.TokenCache
 import dev.mongocamp.server.config.DefaultConfigurations
 import dev.mongocamp.server.database.MongoDatabase
@@ -140,7 +139,7 @@ object AuthRoutes extends BaseRoute {
     token: Option[String] = None
   ): Future[Either[(StatusCode, ErrorDescription, ErrorDescription), LoginResult]] = {
     Future.successful {
-      val loginResult: LoginResult = 
+      val loginResult: LoginResult =
         AuthHolder.handler.generateLoginResult(AuthHolder.handler.findUser(loginInformation.userId), token.flatMap(TokenCache.sessionStart))
       // only a known token is superseded (a call with basic auth or an api key has no bearer token), so that unknown values cannot fill the cache
       token
@@ -223,7 +222,7 @@ object AuthRoutes extends BaseRoute {
   ): Future[Either[(StatusCode, ErrorDescription, ErrorDescription), JsonValue[Boolean]]] = {
     Future.successful {
       LoginLimiter.findUser(loggedInUser.userId, loginToUpdate.currentPassword, address)
-      val result = AuthHolder.handler.asInstanceOf[MongoAuthHolder].updatePasswordForUser(loggedInUser.userId, loginToUpdate.password, token)
+      val result = AuthHolder.editableHandler.updatePasswordForUser(loggedInUser.userId, loginToUpdate.password, token)
       if (result) {
         EventSystem.publish(UpdatePasswordEvent(loggedInUser, loggedInUser.userId))
       }
@@ -252,7 +251,7 @@ object AuthRoutes extends BaseRoute {
   ): Future[Either[(StatusCode, ErrorDescription, ErrorDescription), JsonValue[String]]] = {
     Future.successful {
       LoginLimiter.findUser(loggedInUser.userId, request.currentPassword, address)
-      val result = AuthHolder.handler.asInstanceOf[MongoAuthHolder].updateApiKeyUser(loggedInUser.userId)
+      val result = AuthHolder.editableHandler.updateApiKeyUser(loggedInUser.userId)
       EventSystem.publish(UpdateApiKeyEvent(loggedInUser, loggedInUser.userId))
       Right(JsonValue(result))
     }

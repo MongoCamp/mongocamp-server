@@ -1,7 +1,6 @@
 package dev.mongocamp.server.route
 
 import dev.mongocamp.server.auth.AuthHolder
-import dev.mongocamp.server.auth.MongoAuthHolder
 import dev.mongocamp.server.database.paging.PaginationInfo
 import dev.mongocamp.server.event.role.CreateRoleEvent
 import dev.mongocamp.server.event.role.DeleteRoleEvent
@@ -83,7 +82,7 @@ object AdminRoutes extends BaseRoute with RoutesPlugin {
       if (userInformation.userId == null || userInformation.userId.isBlank || userInformation.userId.isEmpty) {
         throw MongoCampException("UserId could not be empty", StatusCode.PreconditionFailed)
       }
-      val users = AuthHolder.handler.asInstanceOf[MongoAuthHolder].addUser(userInformation)
+      val users = AuthHolder.editableHandler.addUser(userInformation)
       EventSystem.publish(CreateUserEvent(authUser, userInformation.withoutSecrets))
       Right(users.toResultUser)
     }
@@ -91,7 +90,7 @@ object AdminRoutes extends BaseRoute with RoutesPlugin {
 
   def getUser(loginToUpdate: String): Future[Either[(StatusCode, ErrorDescription, ErrorDescription), UserProfile]] = {
     Future.successful {
-      Right(AuthHolder.handler.asInstanceOf[MongoAuthHolder].findUser(loginToUpdate).toResultUser)
+      Right(AuthHolder.editableHandler.findUser(loginToUpdate).toResultUser)
     }
   }
 
@@ -126,7 +125,7 @@ object AdminRoutes extends BaseRoute with RoutesPlugin {
     parameter: (String, PasswordUpdateRequest)
   ): Future[Either[(StatusCode, ErrorDescription, ErrorDescription), JsonValue[Boolean]]] = {
     Future.successful {
-      val response = AuthHolder.handler.asInstanceOf[MongoAuthHolder].updatePasswordForUser(parameter._1, parameter._2.password)
+      val response = AuthHolder.editableHandler.updatePasswordForUser(parameter._1, parameter._2.password)
       if (response) {
         EventSystem.publish(UpdatePasswordEvent(userInformation, parameter._1))
       }
@@ -149,7 +148,7 @@ object AdminRoutes extends BaseRoute with RoutesPlugin {
 
   def updateApiKey(loggedInUser: UserInformation, userId: String): Future[Either[(StatusCode, ErrorDescription, ErrorDescription), JsonValue[String]]] = {
     Future.successful {
-      val result = AuthHolder.handler.asInstanceOf[MongoAuthHolder].updateApiKeyUser(userId)
+      val result = AuthHolder.editableHandler.updateApiKeyUser(userId)
       EventSystem.publish(UpdateApiKeyEvent(loggedInUser, userId))
       Right(JsonValue(result))
     }
@@ -169,7 +168,7 @@ object AdminRoutes extends BaseRoute with RoutesPlugin {
 
   def deleteUser(loggedInUser: UserInformation, loginToUpdate: String): Future[Either[(StatusCode, ErrorDescription, ErrorDescription), JsonValue[Boolean]]] = {
     Future.successful {
-      val response = AuthHolder.handler.asInstanceOf[MongoAuthHolder].deleteUser(loginToUpdate)
+      val response = AuthHolder.editableHandler.deleteUser(loginToUpdate)
       if (!response) throw ExistingResourceService.notFound(s"user $loginToUpdate does not exist")
       EventSystem.publish(DeleteUserEvent(loggedInUser, loginToUpdate))
       Right(JsonValue(response))
@@ -195,7 +194,7 @@ object AdminRoutes extends BaseRoute with RoutesPlugin {
     loginToUpdate: (String, List[String])
   ): Future[Either[(StatusCode, ErrorDescription, ErrorDescription), UserProfile]] = {
     Future.successful(Right {
-      val userInformation = AuthHolder.handler.asInstanceOf[MongoAuthHolder].updateUsersRoles(loginToUpdate._1, loginToUpdate._2)
+      val userInformation = AuthHolder.editableHandler.updateUsersRoles(loginToUpdate._1, loginToUpdate._2)
       EventSystem.publish(UpdateUserRoleEvent(loggedInUser, loginToUpdate._2, loginToUpdate._1))
       userInformation.toResultUser
     })
@@ -258,7 +257,7 @@ object AdminRoutes extends BaseRoute with RoutesPlugin {
       if (role.name == null || role.name.isBlank || role.name.isEmpty) {
         throw exception.MongoCampException("Role name could not be empty", StatusCode.PreconditionFailed)
       }
-      val addResult = AuthHolder.handler.asInstanceOf[MongoAuthHolder].addRole(role)
+      val addResult = AuthHolder.editableHandler.addRole(role)
       EventSystem.publish(CreateRoleEvent(loggedInUser, role))
       Right(addResult)
     }
@@ -278,7 +277,7 @@ object AdminRoutes extends BaseRoute with RoutesPlugin {
 
   def deleteRole(loggedInUser: UserInformation, role: String): Future[Either[(StatusCode, ErrorDescription, ErrorDescription), JsonValue[Boolean]]] = {
     Future.successful {
-      val deleted = AuthHolder.handler.asInstanceOf[MongoAuthHolder].deleteRole(role)
+      val deleted = AuthHolder.editableHandler.deleteRole(role)
       if (!deleted) throw ExistingResourceService.notFound("Could not find UserRole")
       EventSystem.publish(DeleteRoleEvent(loggedInUser, role))
       Right(JsonValue(deleted))
@@ -303,7 +302,7 @@ object AdminRoutes extends BaseRoute with RoutesPlugin {
     parameter: (String, UpdateRoleRequest)
   ): Future[Either[(StatusCode, ErrorDescription, ErrorDescription), Role]] = {
     Future.successful {
-      val role = AuthHolder.handler.asInstanceOf[MongoAuthHolder].updateRole(parameter._1, parameter._2)
+      val role = AuthHolder.editableHandler.updateRole(parameter._1, parameter._2)
       EventSystem.publish(UpdateRoleEvent(loggedInUser, parameter._1, parameter._2))
       Right(role)
     }
