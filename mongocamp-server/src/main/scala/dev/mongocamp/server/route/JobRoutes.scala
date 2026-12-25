@@ -1,6 +1,8 @@
 package dev.mongocamp.server.route
 import dev.mongocamp.server.exception.ErrorCodes
 import dev.mongocamp.server.exception.ErrorDescription
+import dev.mongocamp.server.event.job.ExecuteJobEvent
+import dev.mongocamp.server.event.EventSystem
 import dev.mongocamp.server.model.auth.UserInformation
 import dev.mongocamp.server.model.JobConfig
 import dev.mongocamp.server.model.JobInformation
@@ -142,12 +144,17 @@ object JobRoutes extends BaseRoute with RoutesPlugin {
     .method(Method.POST)
     .name("executeJob")
     .serverLogic(
-      _ => parameter => executeJob(parameter)
+      userInformation => parameter => executeJob(userInformation, parameter)
     )
 
-  def executeJob(parameter: (String, String)): Future[Either[(StatusCode, ErrorDescription, ErrorDescription), JsonValue[Boolean]]] = {
+  def executeJob(
+    userInformation: UserInformation,
+    parameter: (String, String)
+  ): Future[Either[(StatusCode, ErrorDescription, ErrorDescription), JsonValue[Boolean]]] = {
     Future.successful(Right {
-      JsonValue(JobPlugin.executeJob(parameter._1, parameter._2))
+      val started = JobPlugin.executeJob(parameter._1, parameter._2)
+      EventSystem.publish(ExecuteJobEvent(userInformation, parameter._2, parameter._1))
+      JsonValue(started)
     })
   }
 

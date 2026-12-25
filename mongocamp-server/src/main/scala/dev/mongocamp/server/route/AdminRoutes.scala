@@ -196,7 +196,7 @@ object AdminRoutes extends BaseRoute with RoutesPlugin {
   ): Future[Either[(StatusCode, ErrorDescription, ErrorDescription), UserProfile]] = {
     Future.successful(Right {
       val userInformation = AuthHolder.handler.asInstanceOf[MongoAuthHolder].updateUsersRoles(loginToUpdate._1, loginToUpdate._2)
-      EventSystem.publish(UpdateUserRoleEvent(loggedInUser, loginToUpdate._2))
+      EventSystem.publish(UpdateUserRoleEvent(loggedInUser, loginToUpdate._2, loginToUpdate._1))
       userInformation.toResultUser
     })
   }

@@ -4,6 +4,9 @@ import dev.mongocamp.driver.mongodb._
 import dev.mongocamp.driver.mongodb.database.MongoIndex
 import dev.mongocamp.server.database.LongOperation
 import dev.mongocamp.server.database.MongoDatabase
+import dev.mongocamp.server.event.index.CreateIndexEvent
+import dev.mongocamp.server.event.index.DropIndexEvent
+import dev.mongocamp.server.event.EventSystem
 import dev.mongocamp.server.exception.ErrorDescription
 import dev.mongocamp.server.model.auth.AuthorizedCollectionRequest
 import dev.mongocamp.server.model.index.IndexCreateRequest
@@ -162,6 +165,7 @@ object IndexRoutes extends CollectionBaseRoute with RoutesPlugin {
       val dao      = MongoDatabase.databaseProvider.dao(authorizedCollectionRequest.collection)
       val keys     = IndexCreateService.keysDocument(parameter.keys, parameter.orderedKeys)
       val response = dao.createIndex(keys, requestToDBIndexOptions(parameter.indexOptionsRequest)).result(LongOperation.MaxWait)
+      EventSystem.publish(CreateIndexEvent(authorizedCollectionRequest.userInformation, authorizedCollectionRequest.collection, response))
       IndexCreateResponse(response)
     })
   }
@@ -189,6 +193,7 @@ object IndexRoutes extends CollectionBaseRoute with RoutesPlugin {
     Future.successful(Right {
       val dao      = MongoDatabase.databaseProvider.dao(authorizedCollectionRequest.collection)
       val response = dao.createIndexForField(parameter._1, parameter._2, requestToDBIndexOptions(parameter._3)).result(LongOperation.MaxWait)
+      EventSystem.publish(CreateIndexEvent(authorizedCollectionRequest.userInformation, authorizedCollectionRequest.collection, response))
       IndexCreateResponse(response)
     })
   }
@@ -217,6 +222,7 @@ object IndexRoutes extends CollectionBaseRoute with RoutesPlugin {
     Future.successful(Right {
       val dao      = MongoDatabase.databaseProvider.dao(authorizedCollectionRequest.collection)
       val response = dao.createUniqueIndexForField(parameter._1, parameter._2, parameter._3).result(LongOperation.MaxWait)
+      EventSystem.publish(CreateIndexEvent(authorizedCollectionRequest.userInformation, authorizedCollectionRequest.collection, response))
       IndexCreateResponse(response)
     })
   }
@@ -250,6 +256,7 @@ object IndexRoutes extends CollectionBaseRoute with RoutesPlugin {
     Future.successful(Right {
       val dao      = MongoDatabase.databaseProvider.dao(authorizedCollectionRequest.collection)
       val response = dao.createExpiringIndexForField(parameter._1, IndexCreateService.parseExpireAfter(parameter._2), parameter._3, parameter._4).result(LongOperation.MaxWait)
+      EventSystem.publish(CreateIndexEvent(authorizedCollectionRequest.userInformation, authorizedCollectionRequest.collection, response))
       IndexCreateResponse(response)
     })
   }
@@ -277,6 +284,7 @@ object IndexRoutes extends CollectionBaseRoute with RoutesPlugin {
     Future.successful(Right {
       val dao      = MongoDatabase.databaseProvider.dao(authorizedCollectionRequest.collection)
       val response = dao.createTextIndexForField(parameter._1, requestToDBIndexOptions(parameter._2)).result(LongOperation.MaxWait)
+      EventSystem.publish(CreateIndexEvent(authorizedCollectionRequest.userInformation, authorizedCollectionRequest.collection, response))
       IndexCreateResponse(response)
     })
   }
@@ -303,6 +311,7 @@ object IndexRoutes extends CollectionBaseRoute with RoutesPlugin {
       // MongoDB 9.0 drops a missing index without an error
       if (dao.indexForName(parameter).isEmpty) throw ExistingResourceService.indexNotFound(parameter)
       dao.dropIndexForName(parameter).result()
+      EventSystem.publish(DropIndexEvent(authorizedCollectionRequest.userInformation, authorizedCollectionRequest.collection, parameter))
       IndexDropResponse(true)
     })
   }
