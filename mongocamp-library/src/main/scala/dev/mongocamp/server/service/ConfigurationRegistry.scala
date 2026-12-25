@@ -2,7 +2,7 @@ package dev.mongocamp.server.service
 
 import dev.mongocamp.server.config.DefaultConfigurations._
 import dev.mongocamp.server.model.MongoCampConfiguration
-import scala.collection.mutable
+import scala.collection.concurrent.TrieMap
 
 private[service] case class DefaultSetting(
   key: String,
@@ -15,9 +15,10 @@ private[service] case class DefaultSetting(
 /** The settings of the server and the state of their registration. The order of the lists is the order of the registration. */
 private[service] object ConfigurationRegistry {
 
-  val nonPersistentConfigs: mutable.Map[String, MongoCampConfiguration] = mutable.Map[String, MongoCampConfiguration]()
+  // every request reads it, a plugin can register or remove a setting at the same time
+  val nonPersistentConfigs: TrieMap[String, MongoCampConfiguration] = TrieMap[String, MongoCampConfiguration]()
 
-  var isDefaultConfigsRegistered: Boolean = false
+  @volatile var isDefaultConfigsRegistered: Boolean = false
 
   val nonPersistentDefaults: List[DefaultSetting] = List(
     DefaultSetting(ConfigKeyConnectionHost, MongoCampConfiguration.confTypeString),
