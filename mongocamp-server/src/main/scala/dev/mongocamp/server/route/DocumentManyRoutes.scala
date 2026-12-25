@@ -27,6 +27,7 @@ import dev.mongocamp.server.model.UpdateResponse
 import dev.mongocamp.server.route.JsonBody.jsonBody
 import dev.mongocamp.server.service.FilterOperatorGuard
 import dev.mongocamp.server.service.FormerDocuments
+import dev.mongocamp.server.service.SecretFieldService
 import org.bson.types.ObjectId
 import org.mongodb.scala.bson.Document
 import org.mongodb.scala.model.InsertManyOptions
@@ -141,6 +142,7 @@ object DocumentManyRoutes extends CollectionBaseRoute {
       throw MongoCampException.badRequestException("send the filter in the request body or as query parameter filter, not both", ErrorCodes.ambiguousFilter)
     }
     FilterOperatorGuard.check(bodyFilter)
+    SecretFieldService.checkFilter(collection, bodyFilter)
     if (luceneFilter.isDefined) LuceneQueryTools.toFilterMap(luceneFilter, collection) else bodyFilter
   }
 
@@ -172,7 +174,9 @@ object DocumentManyRoutes extends CollectionBaseRoute {
       val documentMap = parameter.document
       val filter      = convertFields(effectiveFilter(authorizedCollectionRequest.collection, parameter.filter, luceneFilter))
       rejectEmptyFilter(filter, matchAll)
-      val operations = documentFromScalaMap(convertToOperationMap(convertFields(documentMap)))
+      val operationMap = convertToOperationMap(convertFields(documentMap))
+      SecretFieldService.checkUpdate(authorizedCollectionRequest.collection, operationMap)
+      val operations = documentFromScalaMap(operationMap)
       FormerDocuments.around(dao, filter) {
         val result = dao.updateMany(filter, operations).result(LongOperation.MaxWait)
         UpdateResponse(
@@ -187,7 +191,7 @@ object DocumentManyRoutes extends CollectionBaseRoute {
         )
       }(
         (response, oldValues, part) =>
-          EventSystem.publish(UpdateDocumentEvent(authorizedCollectionRequest.userInformation, response, oldValues, part.number, part.count, Some(part.requestId)))
+          EventSystem.publish(UpdateDocumentEvent(authorizedCollectionRequest.userInformation, response, SecretFieldService.withoutAll(authorizedCollectionRequest.collection, oldValues), part.number, part.count, Some(part.requestId)))
       )
     })
   }
@@ -224,7 +228,7 @@ object DocumentManyRoutes extends CollectionBaseRoute {
         DeleteResponse(result.wasAcknowledged(), result.getDeletedCount)
       }(
         (response, oldValues, part) =>
-          EventSystem.publish(DeleteDocumentEvent(authorizedCollectionRequest.userInformation, response, oldValues, part.number, part.count, Some(part.requestId)))
+          EventSystem.publish(DeleteDocumentEvent(authorizedCollectionRequest.userInformation, response, SecretFieldService.withoutAll(authorizedCollectionRequest.collection, oldValues), part.number, part.count, Some(part.requestId)))
       )
     })
   }

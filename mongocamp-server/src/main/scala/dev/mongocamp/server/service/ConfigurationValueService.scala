@@ -13,11 +13,19 @@ object ConfigurationValueService {
 
   val Mask = "********"
 
-  /** The values that the API does not give away. */
-  private val SecretKeys = Set(DefaultConfigurations.ConfigKeyAuthSecret, DefaultConfigurations.ConfigKeyConnectionPassword)
+  /** The values that the API does not give away. The last ones can contain credentials (passwords of users, headers, urls with a login). */
+  private val SecretKeys = Set(
+    DefaultConfigurations.ConfigKeyAuthSecret,
+    DefaultConfigurations.ConfigKeyConnectionPassword,
+    DefaultConfigurations.ConfigKeyAuthUsers,
+    DefaultConfigurations.ConfigKeyHttpClientHeaders,
+    DefaultConfigurations.ConfigKeyPluginsMavenRepositories,
+    DefaultConfigurations.ConfigKeyPluginsUrls
+  )
 
   def masked(key: String, value: Any): Any = value match {
     case null | None | Some(null) | "" => value
+    case values: Iterable[_] if values.isEmpty => value
     case _                             => if (SecretKeys.contains(key)) Mask else value
   }
 
@@ -27,7 +35,11 @@ object ConfigurationValueService {
   /** The value to store for an update, 400 if it does not fit the type. A text is accepted for a number and a boolean (`"32"`, `"true"`), like in the env. */
   def valueForUpdate(configuration: MongoCampConfiguration, value: Any): Any = {
     val configType = configuration.configType
-    if (SecretKeys.contains(configuration.key) && value == Mask) {
+    val isMasked = value match {
+      case values: Iterable[_] => values.exists(_ == Mask)
+      case other               => other == Mask
+    }
+    if (SecretKeys.contains(configuration.key) && isMasked) {
       throw MongoCampException.badRequestException(s"the masked value of ${configuration.key} cannot be stored")
     }
     def invalid = throw MongoCampException.badRequestException(s"invalid value for configuration ${configuration.key} of type $configType")
@@ -55,6 +67,8 @@ object ConfigurationValueService {
           case count: Long if configuration.key == DefaultConfigurations.ConfigKeyRateLimitTrustedProxyCount && (count < 0 || count > 100)    => invalid
           case count: Long if configuration.key == DefaultConfigurations.ConfigKeyAuthTokensMaxPerUser && (count < 0 || count > Int.MaxValue) => invalid
           case count: Long if configuration.key == DefaultConfigurations.ConfigKeyPagingMaxRows && (count < 1 || count > Int.MaxValue)        => invalid
+          // the limits of a number are checked with the converted value, the client can send a text
+          case converted if !ProtectiveSettings.isValid(configuration.key, converted) => invalid
           case converted                                                                                                                      => converted
         }
     }

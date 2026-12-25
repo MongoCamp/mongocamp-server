@@ -404,6 +404,7 @@ object CollectionRoutes extends CollectionBaseRoute with RoutesPlugin {
       val database  = name.database.getOrElse(provider.DefaultDatabaseName)
       val requested = options.getOrElse(CollectionOptions())
       CollectionNameService.checkName(name.name, prefix, "the name of the collection")
+      CollectionNameService.refuseServerCollection(name.full)
       CollectionOptionsService.checkForCreate(requested)
       if (provider.collectionNames(database).contains(name.name)) {
         throw MongoCampException(s"the collection ${name.full} exists", StatusCode.Conflict, ErrorCodes.collectionExists)
@@ -448,6 +449,7 @@ object CollectionRoutes extends CollectionBaseRoute with RoutesPlugin {
     Future.successful(Right {
       val prefix = ConfigurationService.getConfigValue[String](DefaultConfigurations.ConfigKeyAuthPrefix)
       val name   = CollectionNameService.parse(authorizedCollectionRequest.collection)
+      CollectionNameService.refuseServerCollection(name.full)
       if (CollectionNameService.isReserved(name.name, prefix)) {
         throw MongoCampException.badRequestException(
           "the collection belongs to the server or to a bucket and cannot be changed here",
@@ -485,8 +487,10 @@ object CollectionRoutes extends CollectionBaseRoute with RoutesPlugin {
       val prefix = ConfigurationService.getConfigValue[String](DefaultConfigurations.ConfigKeyAuthPrefix)
       val source = CollectionNameService.parse(authorizedCollectionRequest.collection)
       CollectionNameService.checkSource(source, prefix)
+      CollectionNameService.refuseServerCollection(source.full)
       val provider   = MongoDatabase.databaseProvider
       val target     = CollectionNameService.resolveTarget(source, request.target, provider.DefaultDatabaseName, prefix)
+      CollectionNameService.refuseServerCollection(target.full)
       val dropTarget = request.dropTarget.getOrElse(false)
       val database   = source.database.getOrElse(provider.DefaultDatabaseName)
       if (!user.canWrite(target.full)) {
@@ -539,8 +543,10 @@ object CollectionRoutes extends CollectionBaseRoute with RoutesPlugin {
       val prefix = ConfigurationService.getConfigValue[String](DefaultConfigurations.ConfigKeyAuthPrefix)
       val source = CollectionNameService.parse(authorizedCollectionRequest.collection)
       CollectionNameService.checkSource(source, prefix)
+      CollectionNameService.refuseServerCollection(source.full)
       val provider   = MongoDatabase.databaseProvider
       val target     = CollectionNameService.resolveTarget(source, request.target, provider.DefaultDatabaseName, prefix)
+      CollectionNameService.refuseServerCollection(target.full)
       val dropTarget = request.dropTarget.getOrElse(false)
       // an aggregation with $out on a collection that does not exist would give an empty copy
       if (!provider.collectionNames(source.database.getOrElse(provider.DefaultDatabaseName)).contains(source.name)) {

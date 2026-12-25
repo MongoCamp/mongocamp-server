@@ -314,8 +314,13 @@ object SchemaService extends TapirSchema {
           )
           val mapping: Map[String, Any] = if (t.fieldType.equalsIgnoreCase("array")) {
             val items = {
-              val subField = field.subFields.head
-              if (subField.fieldTypes.size == 1) {
+              // only empty arrays: nothing is known about the items, an empty schema allows all of them
+              val itemTypes = field.subFields.headOption.map(_.fieldTypes.size).getOrElse(0)
+              lazy val subField = field.subFields.head
+              if (itemTypes == 0) {
+                Map[String, Any]()
+              }
+              else if (itemTypes == 1) {
                 if (subField.fieldTypes.head.fieldType.equalsIgnoreCase("object")) {
                   fieldsToJsonSchemaDefinition(map, names, fieldObjectName, subField.subFields.toList)
                   Map("$ref" -> s"#/definitions/$fieldObjectName")

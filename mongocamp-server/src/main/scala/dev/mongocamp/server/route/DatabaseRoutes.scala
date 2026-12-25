@@ -13,6 +13,7 @@ import dev.mongocamp.server.model.BucketInformation.BucketCollectionSuffix
 import dev.mongocamp.server.model.JsonValue
 import dev.mongocamp.server.plugin.RoutesPlugin
 import dev.mongocamp.server.route.JsonBody.jsonBody
+import dev.mongocamp.server.service.CollectionNameService
 import dev.mongocamp.server.service.ExistingResourceService
 import scala.concurrent.Future
 import sttp.capabilities
@@ -95,6 +96,9 @@ object DatabaseRoutes extends RoutesPlugin {
     databaseName: String
   ): Future[Either[(StatusCode, ErrorDescription, ErrorDescription), JsonValue[Boolean]]] = {
     Future.successful(Right {
+      if ((CollectionNameService.MongoDbDatabases + MongoDatabase.databaseProvider.DefaultDatabaseName).exists(_.equalsIgnoreCase(databaseName))) {
+        throw MongoCampException.badRequestException(s"the database $databaseName belongs to the server and cannot be deleted")
+      }
       ExistingResourceService.requireDatabase(databaseName)
       MongoDatabase.databaseProvider.dropDatabase(databaseName).result()
       EventSystem.publish(DropDatabaseEvent(userInformation, databaseName))
