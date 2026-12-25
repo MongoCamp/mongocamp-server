@@ -70,9 +70,7 @@ abstract class BaseRoute extends TapirSchema with SchemaDerivation {
     else {
       throw exception.MongoCampException("not expected setting", StatusCode.InternalServerError)
     }
-    baseEndpoint.securityIn(
-      (authInput: EndpointInput[_ <: AuthInput]).asInstanceOf[EndpointInput[AuthInput]].and(clientAddress).mapTo[AuthInputWithAddress]
-    )
+    baseEndpoint.securityIn((authInput: EndpointInput[_ <: AuthInput]).asInstanceOf[EndpointInput[AuthInput]].and(clientAddress).mapTo[AuthInputWithAddress])
   }
 
   protected val securedEndpoint = securedEndpointDefinition.serverSecurityLogic(
@@ -83,6 +81,19 @@ abstract class BaseRoute extends TapirSchema with SchemaDerivation {
   )
 
   lazy val mongoDbPath = "mongodb"
+
+  /** Login for a route of one collection or bucket, `denied` is the message if the user has not the right for it. */
+  protected def authorizeResource(loginInformation: (AuthInput, String), denied: String)(
+    allowed: (UserInformation, String) => Boolean
+  ): Future[Either[(StatusCode, ErrorDescription, ErrorDescription), AuthorizedCollectionRequest]] = {
+    Future.successful {
+      val userInformation = AuthHolder.findUserInformationByLoginRequest(loginInformation._1)
+      if (!allowed(userInformation, loginInformation._2)) {
+        throw GrantDenied.exception(denied)
+      }
+      Right(AuthorizedCollectionRequest(userInformation, loginInformation._2))
+    }
+  }
 
   def login(loginInformation: Any): Future[Either[(StatusCode, ErrorDescription, ErrorDescription), UserInformation]] = {
     Future.successful {
