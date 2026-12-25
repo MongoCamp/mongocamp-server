@@ -86,7 +86,7 @@ object AdminUserRoutes extends BaseRoute {
 
   def getUser(loginToUpdate: String): Future[Either[(StatusCode, ErrorDescription, ErrorDescription), UserProfile]] = {
     Future.successful {
-      Right(AuthHolder.editableHandler.findUser(loginToUpdate).toResultUser)
+      Right(AuthHolder.handler.findUser(loginToUpdate).toResultUser)
     }
   }
 
