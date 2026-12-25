@@ -104,6 +104,9 @@ object AuthHolder {
     }
   }
 
+  /** For the changes of users and roles. Only the mongo handler can do them, the call fails with a ClassCastException (answered with 500) for another one. */
+  def editableHandler: EditableAuthHolder = handler.asInstanceOf[EditableAuthHolder]
+
   def findUserInformationByLoginRequest(loginInformation: Any): UserInformation = loginInformation match {
     case AuthInputWithAddress(credentials, address) => findUserByCredentials(credentials, address)
     case _                                          => throw MongoCampException.badAuthConfiguration()
