@@ -26,7 +26,7 @@ import org.mongodb.scala.result.UpdateResult
 import scala.util.Try
 import sttp.model.StatusCode
 
-class MongoAuthHolder extends AuthHolder with LazyLogging {
+class MongoAuthHolder extends EditableAuthHolder with LazyLogging {
 
   private val KeyUserId     = "userId"
   private val KeyApiKey     = "apiKey"
@@ -145,7 +145,7 @@ class MongoAuthHolder extends AuthHolder with LazyLogging {
   private def requirePassword(password: String): Unit =
     if (password == null || password.isBlank) throw MongoCampException.badRequestException("the password is empty")
 
-  def addUser(userInformation: UserInformation): UserInformation = {
+  override def addUser(userInformation: UserInformation): UserInformation = {
     requirePassword(userInformation.password)
     if (findUserOption(userInformation.userId).isDefined) {
       throw MongoCampException("User already exists.", StatusCode.BadRequest)
@@ -158,7 +158,7 @@ class MongoAuthHolder extends AuthHolder with LazyLogging {
     findUser(userInformation.userId)
   }
 
-  def updateUsersRoles(userId: String, roles: List[String]): UserInformation = adminChange.synchronized {
+  override def updateUsersRoles(userId: String, roles: List[String]): UserInformation = adminChange.synchronized {
     findUser(userId)
     requireAdminAfter(
       user => if (user.userId == userId) Some(user.copy(roles = roles)) else Some(user)
@@ -192,7 +192,7 @@ class MongoAuthHolder extends AuthHolder with LazyLogging {
     if (hadAdmin && !keepsOne) throw MongoCampException("the last admin must stay an admin", StatusCode.Conflict)
   }
 
-  def deleteUser(userId: String): Boolean = adminChange.synchronized {
+  override def deleteUser(userId: String): Boolean = adminChange.synchronized {
     requireAdminAfter(
       user => if (user.userId == userId) None else Some(user)
     )
@@ -204,8 +204,7 @@ class MongoAuthHolder extends AuthHolder with LazyLogging {
     deleted
   }
 
-  /** Revokes the tokens of the user (the old password may have leaked), except `keepToken` (the token of a user who changes the own password). */
-  def updatePasswordForUser(userId: String, newPassword: String, keepToken: Option[String] = None): Boolean = {
+  override def updatePasswordForUser(userId: String, newPassword: String, keepToken: Option[String]): Boolean = {
     requirePassword(newPassword)
     findUser(userId)
     val updateResult = setFields(Map(KeyUserId -> userId), Map(KeyPassword -> SecretHash.hashPassword(newPassword)))
@@ -215,7 +214,7 @@ class MongoAuthHolder extends AuthHolder with LazyLogging {
     updateResult.wasAcknowledged() && updateResult.getModifiedCount == 1
   }
 
-  def updateApiKeyUser(userId: String): String = {
+  override def updateApiKeyUser(userId: String): String = {
     findUser(userId)
     val apiKey       = SecureRandomText.alphanumeric(ConfigurationService.getConfigValue[Long](DefaultConfigurations.ConfigKeyAuthApiKeyLength).toInt)
     val updateResult = setFields(Map(KeyUserId -> userId), apiKeyFields(apiKey))
@@ -272,7 +271,7 @@ class MongoAuthHolder extends AuthHolder with LazyLogging {
     }
   }
 
-  def addRole(role: Role): Role = {
+  override def addRole(role: Role): Role = {
     if (findRole(role.name).isDefined) {
       throw MongoCampException("UserRole already exists.", StatusCode.BadRequest)
     }
@@ -280,7 +279,7 @@ class MongoAuthHolder extends AuthHolder with LazyLogging {
     findRole(role.name).getOrElse(throw MongoCampException("could not create UserRole", StatusCode.BadRequest))
   }
 
-  def updateRole(roleKey: String, roleUpdate: UpdateRoleRequest): Role = adminChange.synchronized {
+  override def updateRole(roleKey: String, roleUpdate: UpdateRoleRequest): Role = adminChange.synchronized {
     val role = findRole(roleKey)
     if (role.isEmpty) {
       throw MongoCampException("UserRole not exists.", StatusCode.NotFound)
@@ -293,7 +292,7 @@ class MongoAuthHolder extends AuthHolder with LazyLogging {
     }
   }
 
-  def deleteRole(role: String): Boolean = adminChange.synchronized {
+  override def deleteRole(role: String): Boolean = adminChange.synchronized {
     requireAdminAfter(Some(_), deleted => deleted.isAdmin && deleted.name != role)
     val deleteResult = rolesDao.deleteOne(Map(KeyName -> role)).result()
     deleteResult.wasAcknowledged() && deleteResult.getDeletedCount == 1
