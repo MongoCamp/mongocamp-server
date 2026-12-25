@@ -82,6 +82,9 @@ abstract class BaseRoute extends TapirSchema with SchemaDerivation {
 
   lazy val mongoDbPath = "mongodb"
 
+  /** The answer of a route. The body runs in the (virtual) thread of the request and may block, an exception is answered by the exception handler. */
+  protected def handle[A](body: => A): Future[Either[(StatusCode, ErrorDescription, ErrorDescription), A]] = Future.successful(Right(body))
+
   /** Login for a route of one collection or bucket, `denied` is the message if the user has not the right for it. */
   protected def authorizeResource(loginInformation: (AuthInput, String), denied: String)(
     allowed: (UserInformation, String) => Boolean

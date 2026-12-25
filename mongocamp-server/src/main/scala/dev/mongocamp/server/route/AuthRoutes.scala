@@ -50,7 +50,7 @@ object AuthRoutes extends BaseRoute {
     )
 
   def generateAuthToken(loginInformation: Login, address: String): Future[Either[(StatusCode, ErrorDescription, ErrorDescription), LoginResult]] = {
-    Future.successful {
+    handle {
       val user                     = AuthHolder.requireEnabled(LoginLimiter.findUser(loginInformation.userId, loginInformation.password, address))
       val loginResult: LoginResult = AuthHolder.handler.generateLoginResult(user)
       // a password that was changed while this one was checked has ended the tokens before this token was there
@@ -59,7 +59,7 @@ object AuthRoutes extends BaseRoute {
         throw MongoCampException.userOrPasswordException
       }
       EventSystem.publish(LoginEvent(user))
-      Right(loginResult)
+      loginResult
     }
   }
 
@@ -75,9 +75,9 @@ object AuthRoutes extends BaseRoute {
     )
 
   def checkAuth(loginInformation: UserInformation): Future[Either[(StatusCode, ErrorDescription, ErrorDescription), JsonValue[Boolean]]] = {
-    Future.successful {
+    handle {
       // If a request comes at this point User, Token etc. is valid
-      Right(JsonValue(true))
+      JsonValue(true)
     }
   }
 
@@ -103,7 +103,7 @@ object AuthRoutes extends BaseRoute {
     )
 
   def logout(token: Option[String]): Future[Either[(StatusCode, ErrorDescription, ErrorDescription), JsonValue[Boolean]]] = {
-    Future.successful {
+    handle {
       val result = token.forall(
         tokenValue => {
           TokenCache
@@ -115,7 +115,7 @@ object AuthRoutes extends BaseRoute {
           true
         }
       )
-      Right(JsonValue(result))
+      JsonValue(result)
     }
   }
 
@@ -138,7 +138,7 @@ object AuthRoutes extends BaseRoute {
     loginInformation: UserInformation,
     token: Option[String] = None
   ): Future[Either[(StatusCode, ErrorDescription, ErrorDescription), LoginResult]] = {
-    Future.successful {
+    handle {
       val loginResult: LoginResult =
         AuthHolder.handler.generateLoginResult(AuthHolder.handler.findUser(loginInformation.userId), token.flatMap(TokenCache.sessionStart))
       // only a known token is superseded (a call with basic auth or an api key has no bearer token), so that unknown values cannot fill the cache
@@ -151,7 +151,7 @@ object AuthRoutes extends BaseRoute {
             TokenCache.supersede(oldToken, FiniteDuration(grace.toMillis, TimeUnit.MILLISECONDS))
           }
         )
-      Right(loginResult)
+      loginResult
     }
   }
 
@@ -192,8 +192,8 @@ object AuthRoutes extends BaseRoute {
   }
 
   def userProfile(loginInformation: UserInformation): Future[Either[(StatusCode, ErrorDescription, ErrorDescription), UserProfile]] = {
-    Future.successful {
-      Right(AuthHolder.handler.findUser(loginInformation.userId).toResultUser)
+    handle {
+      AuthHolder.handler.findUser(loginInformation.userId).toResultUser
     }
   }
 
@@ -220,13 +220,13 @@ object AuthRoutes extends BaseRoute {
     token: Option[String],
     address: String
   ): Future[Either[(StatusCode, ErrorDescription, ErrorDescription), JsonValue[Boolean]]] = {
-    Future.successful {
+    handle {
       LoginLimiter.findUser(loggedInUser.userId, loginToUpdate.currentPassword, address)
       val result = AuthHolder.editableHandler.updatePasswordForUser(loggedInUser.userId, loginToUpdate.password, token)
       if (result) {
         EventSystem.publish(UpdatePasswordEvent(loggedInUser, loggedInUser.userId))
       }
-      Right(JsonValue(result))
+      JsonValue(result)
     }
   }
 
@@ -249,11 +249,11 @@ object AuthRoutes extends BaseRoute {
     request: CurrentPasswordRequest,
     address: String
   ): Future[Either[(StatusCode, ErrorDescription, ErrorDescription), JsonValue[String]]] = {
-    Future.successful {
+    handle {
       LoginLimiter.findUser(loggedInUser.userId, request.currentPassword, address)
       val result = AuthHolder.editableHandler.updateApiKeyUser(loggedInUser.userId)
       EventSystem.publish(UpdateApiKeyEvent(loggedInUser, loggedInUser.userId))
-      Right(JsonValue(result))
+      JsonValue(result)
     }
   }
 

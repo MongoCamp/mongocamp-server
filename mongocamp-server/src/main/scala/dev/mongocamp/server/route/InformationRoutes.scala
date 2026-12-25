@@ -30,7 +30,7 @@ object InformationRoutes extends BaseRoute with RoutesPlugin {
     )
 
   def createVersion(): Future[Either[(StatusCode, ErrorDescription, ErrorDescription), Version]] = {
-    Future.successful(Right(Version(BuildInfo.name, BuildInfo.version, new DateTime(BuildInfo.builtAtMillis).toDate)))
+    handle(Version(BuildInfo.name, BuildInfo.version, new DateTime(BuildInfo.builtAtMillis).toDate))
   }
   override def endpoints: List[ServerEndpoint[PekkoStreams with capabilities.WebSockets, Future]] = List(version)
 }

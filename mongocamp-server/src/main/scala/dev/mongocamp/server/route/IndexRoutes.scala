@@ -47,11 +47,11 @@ object IndexRoutes extends CollectionBaseRoute with RoutesPlugin {
   def listIndicesInCollection(
     authorizedCollectionRequest: AuthorizedCollectionRequest
   ): Future[Either[(StatusCode, ErrorDescription, ErrorDescription), List[MongoIndex]]] = {
-    Future.successful(Right {
+    handle {
       val dao      = MongoDatabase.databaseProvider.dao(authorizedCollectionRequest.collection)
       val response = dao.indexList()
       response
-    })
+    }
   }
 
   val indexStatsEndpoint = administrateCollectionEndpoint
@@ -72,7 +72,7 @@ object IndexRoutes extends CollectionBaseRoute with RoutesPlugin {
   def indexStatsInCollection(
     authorizedCollectionRequest: AuthorizedCollectionRequest
   ): Future[Either[(StatusCode, ErrorDescription, ErrorDescription), List[IndexUsage]]] = {
-    Future.successful(Right {
+    handle {
       ExistingResourceService.requireCollection(authorizedCollectionRequest.collection)
       val dao = MongoDatabase.databaseProvider.dao(authorizedCollectionRequest.collection)
       dao
@@ -90,7 +90,7 @@ object IndexRoutes extends CollectionBaseRoute with RoutesPlugin {
             )
           }
         )
-    })
+    }
   }
 
   // registered before the index by name: an index with the name details is not reachable by name
@@ -112,13 +112,13 @@ object IndexRoutes extends CollectionBaseRoute with RoutesPlugin {
   def indexDetailsInCollection(
     authorizedCollectionRequest: AuthorizedCollectionRequest
   ): Future[Either[(StatusCode, ErrorDescription, ErrorDescription), List[IndexInfo]]] = {
-    Future.successful(Right {
+    handle {
       MongoDatabase.databaseProvider
         .collection(authorizedCollectionRequest.collection)
         .listIndexes[BsonDocument]()
         .resultList()
         .map(IndexInfoService.indexInfo)
-    })
+    }
   }
 
   val indexByNameEndpoint = administrateCollectionEndpoint
@@ -138,10 +138,10 @@ object IndexRoutes extends CollectionBaseRoute with RoutesPlugin {
     authorizedCollectionRequest: AuthorizedCollectionRequest,
     parameter: String
   ): Future[Either[(StatusCode, ErrorDescription, ErrorDescription), MongoIndex]] = {
-    Future.successful(Right {
+    handle {
       val dao = MongoDatabase.databaseProvider.dao(authorizedCollectionRequest.collection)
       dao.indexForName(parameter).getOrElse(throw ExistingResourceService.indexNotFound(parameter))
-    })
+    }
   }
 
   val createIndexEndpoint = administrateCollectionEndpoint
@@ -161,13 +161,13 @@ object IndexRoutes extends CollectionBaseRoute with RoutesPlugin {
     authorizedCollectionRequest: AuthorizedCollectionRequest,
     parameter: IndexCreateRequest
   ): Future[Either[(StatusCode, ErrorDescription, ErrorDescription), IndexCreateResponse]] = {
-    Future.successful(Right {
+    handle {
       val dao      = MongoDatabase.databaseProvider.dao(authorizedCollectionRequest.collection)
       val keys     = IndexCreateService.keysDocument(parameter.keys, parameter.orderedKeys)
       val response = dao.createIndex(keys, requestToDBIndexOptions(parameter.indexOptionsRequest)).result(LongOperation.MaxWait)
       EventSystem.publish(CreateIndexEvent(authorizedCollectionRequest.userInformation, authorizedCollectionRequest.collection, response))
       IndexCreateResponse(response)
-    })
+    }
   }
 
   val createIndexForFieldEndpoint = administrateCollectionEndpoint
@@ -190,12 +190,12 @@ object IndexRoutes extends CollectionBaseRoute with RoutesPlugin {
     authorizedCollectionRequest: AuthorizedCollectionRequest,
     parameter: (String, Boolean, Option[IndexOptionsRequest])
   ): Future[Either[(StatusCode, ErrorDescription, ErrorDescription), IndexCreateResponse]] = {
-    Future.successful(Right {
+    handle {
       val dao      = MongoDatabase.databaseProvider.dao(authorizedCollectionRequest.collection)
       val response = dao.createIndexForField(parameter._1, parameter._2, requestToDBIndexOptions(parameter._3)).result(LongOperation.MaxWait)
       EventSystem.publish(CreateIndexEvent(authorizedCollectionRequest.userInformation, authorizedCollectionRequest.collection, response))
       IndexCreateResponse(response)
-    })
+    }
   }
 
   val createUniqueIndexForFieldEndpoint = administrateCollectionEndpoint
@@ -219,12 +219,12 @@ object IndexRoutes extends CollectionBaseRoute with RoutesPlugin {
     authorizedCollectionRequest: AuthorizedCollectionRequest,
     parameter: (String, Boolean, Option[String])
   ): Future[Either[(StatusCode, ErrorDescription, ErrorDescription), IndexCreateResponse]] = {
-    Future.successful(Right {
+    handle {
       val dao      = MongoDatabase.databaseProvider.dao(authorizedCollectionRequest.collection)
       val response = dao.createUniqueIndexForField(parameter._1, parameter._2, parameter._3).result(LongOperation.MaxWait)
       EventSystem.publish(CreateIndexEvent(authorizedCollectionRequest.userInformation, authorizedCollectionRequest.collection, response))
       IndexCreateResponse(response)
-    })
+    }
   }
 
   val createExpiringIndexForFieldEndpoint = administrateCollectionEndpoint
@@ -253,12 +253,12 @@ object IndexRoutes extends CollectionBaseRoute with RoutesPlugin {
     authorizedCollectionRequest: AuthorizedCollectionRequest,
     parameter: (String, String, Boolean, Option[String])
   ): Future[Either[(StatusCode, ErrorDescription, ErrorDescription), IndexCreateResponse]] = {
-    Future.successful(Right {
+    handle {
       val dao      = MongoDatabase.databaseProvider.dao(authorizedCollectionRequest.collection)
       val response = dao.createExpiringIndexForField(parameter._1, IndexCreateService.parseExpireAfter(parameter._2), parameter._3, parameter._4).result(LongOperation.MaxWait)
       EventSystem.publish(CreateIndexEvent(authorizedCollectionRequest.userInformation, authorizedCollectionRequest.collection, response))
       IndexCreateResponse(response)
-    })
+    }
   }
 
   val createTextIndexForFieldEndpoint = administrateCollectionEndpoint
@@ -281,12 +281,12 @@ object IndexRoutes extends CollectionBaseRoute with RoutesPlugin {
     authorizedCollectionRequest: AuthorizedCollectionRequest,
     parameter: (String, Option[IndexOptionsRequest])
   ): Future[Either[(StatusCode, ErrorDescription, ErrorDescription), IndexCreateResponse]] = {
-    Future.successful(Right {
+    handle {
       val dao      = MongoDatabase.databaseProvider.dao(authorizedCollectionRequest.collection)
       val response = dao.createTextIndexForField(parameter._1, requestToDBIndexOptions(parameter._2)).result(LongOperation.MaxWait)
       EventSystem.publish(CreateIndexEvent(authorizedCollectionRequest.userInformation, authorizedCollectionRequest.collection, response))
       IndexCreateResponse(response)
-    })
+    }
   }
 
   val deleteIndexEndpoint = administrateCollectionEndpoint
@@ -306,14 +306,14 @@ object IndexRoutes extends CollectionBaseRoute with RoutesPlugin {
     authorizedCollectionRequest: AuthorizedCollectionRequest,
     parameter: String
   ): Future[Either[(StatusCode, ErrorDescription, ErrorDescription), IndexDropResponse]] = {
-    Future.successful(Right {
+    handle {
       val dao = MongoDatabase.databaseProvider.dao(authorizedCollectionRequest.collection)
       // MongoDB 9.0 drops a missing index without an error
       if (dao.indexForName(parameter).isEmpty) throw ExistingResourceService.indexNotFound(parameter)
       dao.dropIndexForName(parameter).result()
       EventSystem.publish(DropIndexEvent(authorizedCollectionRequest.userInformation, authorizedCollectionRequest.collection, parameter))
       IndexDropResponse(true)
-    })
+    }
   }
 
   def requestToDBIndexOptions(indexOptionsRequestOption: Option[IndexOptionsRequest]): IndexOptions = IndexCreateService.indexOptions(indexOptionsRequestOption)

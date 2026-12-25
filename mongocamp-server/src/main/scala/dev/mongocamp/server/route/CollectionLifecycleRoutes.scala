@@ -56,13 +56,13 @@ object CollectionLifecycleRoutes extends CollectionBaseRoute {
   def deleteCollection(
     authorizedCollectionRequest: AuthorizedCollectionRequest
   ): Future[Either[(StatusCode, ErrorDescription, ErrorDescription), JsonValue[Boolean]]] = {
-    Future.successful(Right {
+    handle {
       ExistingResourceService.requireCollection(authorizedCollectionRequest.collection)
       val dao = MongoDatabase.databaseProvider.dao(authorizedCollectionRequest.collection)
       dao.drop().result()
       EventSystem.publish(DropCollectionEvent(authorizedCollectionRequest.userInformation, authorizedCollectionRequest.collection))
       JsonValue(true)
-    })
+    }
   }
 
   val createCollectionEndpoint = administrateCollectionEndpoint
@@ -83,7 +83,7 @@ object CollectionLifecycleRoutes extends CollectionBaseRoute {
     authorizedCollectionRequest: AuthorizedCollectionRequest,
     options: Option[CollectionOptions]
   ): Future[Either[(StatusCode, ErrorDescription, ErrorDescription), CreateCollectionResponse]] = {
-    Future.successful(Right {
+    handle {
       val user      = authorizedCollectionRequest.userInformation
       val prefix    = ConfigurationService.getConfigValue[String](DefaultConfigurations.ConfigKeyAuthPrefix)
       val name      = CollectionNameService.parse(authorizedCollectionRequest.collection)
@@ -99,7 +99,7 @@ object CollectionLifecycleRoutes extends CollectionBaseRoute {
       provider.database(database).createCollection(name.name, CollectionOptionsService.toCreateCollectionOptions(requested)).result()
       EventSystem.publish(CreateCollectionEvent(user, name.full))
       CreateCollectionResponse(name.full)
-    })
+    }
   }
 
   val getCollectionOptionsEndpoint = readCollectionEndpoint
@@ -111,7 +111,7 @@ object CollectionLifecycleRoutes extends CollectionBaseRoute {
     .method(Method.GET)
     .name("getCollectionOptions")
     .serverLogic(
-      collectionRequest => _ => Future.successful(Right(CollectionOptionsService.read(collectionRequest.collection)))
+      collectionRequest => _ => handle(CollectionOptionsService.read(collectionRequest.collection))
     )
 
   val modifyCollectionOptionsEndpoint = administrateCollectionEndpoint
@@ -133,7 +133,7 @@ object CollectionLifecycleRoutes extends CollectionBaseRoute {
     authorizedCollectionRequest: AuthorizedCollectionRequest,
     options: CollectionOptions
   ): Future[Either[(StatusCode, ErrorDescription, ErrorDescription), CollectionOptions]] = {
-    Future.successful(Right {
+    handle {
       val prefix = ConfigurationService.getConfigValue[String](DefaultConfigurations.ConfigKeyAuthPrefix)
       val name   = CollectionNameService.parse(authorizedCollectionRequest.collection)
       CollectionNameService.refuseServerCollection(name.full)
@@ -147,7 +147,7 @@ object CollectionLifecycleRoutes extends CollectionBaseRoute {
       val result = CollectionOptionsService.modify(authorizedCollectionRequest.collection, options)
       EventSystem.publish(ModifyCollectionEvent(authorizedCollectionRequest.userInformation, name.full))
       result
-    })
+    }
   }
 
   val renameCollectionEndpoint = administrateCollectionEndpoint
@@ -169,7 +169,7 @@ object CollectionLifecycleRoutes extends CollectionBaseRoute {
     authorizedCollectionRequest: AuthorizedCollectionRequest,
     request: RenameRequest
   ): Future[Either[(StatusCode, ErrorDescription, ErrorDescription), RenameResponse]] = {
-    Future.successful(Right {
+    handle {
       val user   = authorizedCollectionRequest.userInformation
       val prefix = ConfigurationService.getConfigValue[String](DefaultConfigurations.ConfigKeyAuthPrefix)
       val source = CollectionNameService.parse(authorizedCollectionRequest.collection)
@@ -201,7 +201,7 @@ object CollectionLifecycleRoutes extends CollectionBaseRoute {
         .result(LongOperation.MaxWait)
       EventSystem.publish(RenameCollectionEvent(user, source.full, target.full))
       RenameResponse(target.full)
-    })
+    }
   }
 
   val copyCollectionEndpoint = readCollectionEndpoint
@@ -225,7 +225,7 @@ object CollectionLifecycleRoutes extends CollectionBaseRoute {
     request: CopyRequest,
     caseInsensitive: Boolean
   ): Future[Either[(StatusCode, ErrorDescription, ErrorDescription), CopyResponse]] = {
-    Future.successful(Right {
+    handle {
       val user   = authorizedCollectionRequest.userInformation
       val prefix = ConfigurationService.getConfigValue[String](DefaultConfigurations.ConfigKeyAuthPrefix)
       val source = CollectionNameService.parse(authorizedCollectionRequest.collection)
@@ -266,7 +266,7 @@ object CollectionLifecycleRoutes extends CollectionBaseRoute {
       )
       EventSystem.publish(CopyCollectionEvent(user, source.full, target.full))
       CopyResponse(target.full, result.count, result.indexes)
-    })
+    }
   }
 
   val deleteAllEndpoint = writeCollectionEndpoint
@@ -284,13 +284,13 @@ object CollectionLifecycleRoutes extends CollectionBaseRoute {
   def deleteAllInCollection(
     authorizedCollectionRequest: AuthorizedCollectionRequest
   ): Future[Either[(StatusCode, ErrorDescription, ErrorDescription), JsonValue[Boolean]]] = {
-    Future.successful(Right {
+    handle {
       ExistingResourceService.requireCollection(authorizedCollectionRequest.collection)
       val dao    = MongoDatabase.databaseProvider.dao(authorizedCollectionRequest.collection)
       val result = dao.deleteAll().result(LongOperation.MaxWait)
       EventSystem.publish(ClearCollectionEvent(authorizedCollectionRequest.userInformation, authorizedCollectionRequest.collection))
       JsonValue(result.wasAcknowledged())
-    })
+    }
   }
 
   val endpoints: List[ServerEndpoint[PekkoStreams with capabilities.WebSockets, Future]] =
