@@ -61,7 +61,8 @@ object BucketFileRoutes extends BucketBaseRoute with RoutesPlugin {
 
   private def readJsonMap(text: String): Map[String, Any] = {
     if (CirceSchema.isTooDeep(text)) throw MongoCampException.badRequestException(s"the JSON has more than ${CirceSchema.MaxJsonDepth} nested levels")
-    decode[Map[String, Any]](text).getOrElse(Map[String, Any]())
+    if (text.isBlank) Map[String, Any]()
+    else decode[Map[String, Any]](text).getOrElse(throw MongoCampException.badRequestException("the filter, sort and projection have to be JSON objects"))
   }
 
   def findAllInBucket(

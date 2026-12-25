@@ -132,8 +132,8 @@ object JobPlugin extends ServerPlugin with LazyLogging {
       true
     }
     catch {
-      case _: Throwable =>
-        throw alreadyAdded(jobConfig)
+      case _: ObjectAlreadyExistsException => throw alreadyAdded(jobConfig)
+      case e: SchedulerException           => throw MongoCampException.badRequestException(s"${jobConfig.name} could not be scheduled: ${e.getMessage}")
     }
   }
 

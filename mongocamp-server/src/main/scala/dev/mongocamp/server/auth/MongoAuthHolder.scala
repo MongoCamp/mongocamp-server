@@ -19,10 +19,10 @@ import dev.mongocamp.server.model.ModelConstants
 import dev.mongocamp.server.route.parameter.paging.Paging
 import dev.mongocamp.server.route.parameter.paging.PagingFunctions
 import dev.mongocamp.server.service.ConfigurationService
+import dev.mongocamp.server.service.SecureRandomText
 import java.util.regex.Pattern
 import org.mongodb.scala.model.Filters
 import org.mongodb.scala.result.UpdateResult
-import scala.util.Random
 import scala.util.Try
 import sttp.model.StatusCode
 
@@ -37,9 +37,12 @@ class MongoAuthHolder extends AuthHolder with LazyLogging {
   private val KeyName = "name"
 
   def createIndicesAndInitData(): Boolean = {
+    // before the first user, so that a second instance that starts at the same time cannot create it again
+    createUniqueIndex(userDao, KeyUserId)
+    createUniqueIndex(rolesDao, KeyName)
     try {
 
-      val newPassword = Random.alphanumeric.take(10).mkString
+      val newPassword = SecureRandomText.alphanumeric(16)
 
       if (userDao.count().result() == 0) {
         val generatedUserId = "admin"
@@ -47,8 +50,6 @@ class MongoAuthHolder extends AuthHolder with LazyLogging {
         userDao
           .insertOne(UserInformation(userId = generatedUserId, password = SecretHash.hashPassword(newPassword), apiKey = None, roles = List(roleName)))
           .result()
-
-        userDao.createUniqueIndexForField(KeyUserId).result()
 
         rolesDao
           .insertOne(
@@ -62,7 +63,6 @@ class MongoAuthHolder extends AuthHolder with LazyLogging {
             )
           )
           .result()
-        rolesDao.createUniqueIndexForField(KeyName).result()
 
         println("****************************************")
         println(s"* user: $generatedUserId")
@@ -74,9 +74,16 @@ class MongoAuthHolder extends AuthHolder with LazyLogging {
       true
     }
     catch {
-      case _: Exception => false
+      case e: Exception =>
+        logger.error("could not initialize the users and roles", e)
+        false
     }
   }
+
+  private def createUniqueIndex(dao: MongoDAO[?], field: String): Unit =
+    Try(dao.createUniqueIndexForField(field).result()).failed.foreach(
+      e => logger.error(s"could not create the unique index for $field: ${e.getMessage}")
+    )
 
   /** At every start: the users of an older version or of a restored backup have no index, and every request with an api key looks for its user. */
   private def createApiKeyIndices(): Unit =
@@ -129,7 +136,11 @@ class MongoAuthHolder extends AuthHolder with LazyLogging {
     rolesDao.find(searchMap).resultList()
   }
 
+  private def requirePassword(password: String): Unit =
+    if (password == null || password.isBlank) throw MongoCampException.badRequestException("the password is empty")
+
   def addUser(userInformation: UserInformation): UserInformation = {
+    requirePassword(userInformation.password)
     if (findUserOption(userInformation.userId).isDefined) {
       throw MongoCampException("User already exists.", StatusCode.BadRequest)
     }
@@ -161,6 +172,7 @@ class MongoAuthHolder extends AuthHolder with LazyLogging {
 
   /** Revokes the tokens of the user (the old password may have leaked), except `keepToken` (the token of a user who changes the own password). */
   def updatePasswordForUser(userId: String, newPassword: String, keepToken: Option[String] = None): Boolean = {
+    requirePassword(newPassword)
     findUser(userId)
     val updateResult = setFields(Map(KeyUserId -> userId), Map(KeyPassword -> SecretHash.hashPassword(newPassword)))
     if (updateResult.wasAcknowledged() && updateResult.getMatchedCount == 1) {
@@ -171,7 +183,7 @@ class MongoAuthHolder extends AuthHolder with LazyLogging {
 
   def updateApiKeyUser(userId: String): String = {
     findUser(userId)
-    val apiKey       = Random.alphanumeric.take(ConfigurationService.getConfigValue[Long](DefaultConfigurations.ConfigKeyAuthApiKeyLength).toInt).mkString
+    val apiKey       = SecureRandomText.alphanumeric(ConfigurationService.getConfigValue[Long](DefaultConfigurations.ConfigKeyAuthApiKeyLength).toInt)
     val updateResult = setFields(Map(KeyUserId -> userId), apiKeyFields(apiKey))
     if (updateResult.wasAcknowledged() && updateResult.getModifiedCount == 1) {
       TokenCache.refreshUserTokens(findUser(userId))

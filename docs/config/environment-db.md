@@ -11,7 +11,7 @@ The configurations can also change by using the configuration routes.
 |------------------------|-------------------------------------------------------------------------------|:----------:|
 | AUTH_HANDLER           | Handler for managing User and Role Data. Possible Values: `mongo` or `static` |   mongo    |
 | AUTH_APIKEYLENGTH      | Length of the generated API Key                                               |     32     |
-| AUTH_SECRET            | Private Key for JWT                                                           | secret_key |
+| AUTH_SECRET            | Private Key for JWT                                                           |   random   |
 | AUTH_CACHE_DB          | Should the JWT cached to the DB to keep it after application restart.         |    true    |
 | AUTH_REVALIDATE_DURATION | With `AUTH_CACHE_DB`: how long an instance uses its copy of a token in the memory before it asks the database again. So long a token can live on that another instance ended. `0s` asks for every request. | 15s |
 | AUTH_TOKENS_MAX_PER_USER | How many tokens a user holds at most. A login or `/auth/token/refresh` over the limit ends the oldest token of the user. `0` is no limit. | 100 |
@@ -41,9 +41,9 @@ The configurations can also change by using the configuration routes.
 
 | Configuration        | Description                                                |                                                               Default                                                                |
 |----------------------|------------------------------------------------------------|:------------------------------------------------------------------------------------------------------------------------------------:|
-| CORS_HEADERS_ALLOWED | Used as Access-Control-Allow-Origin                        |                               `["Authorization", "Content-Type", "X-Requested-With", "X-AUTH-APIKEY"]`                               |
+| CORS_HEADERS_ALLOWED | Used as Access-Control-Allow-Headers                       |                               `["Authorization", "Content-Type", "X-Requested-With", "X-AUTH-APIKEY"]`                               |
 | CORS_HEADERS_EXPOSED | Used as Access-Control-Expose-Headers                      | `["Content-Type", "x-pagination-rows-per-page", "x-pagination-current-page", "x-pagination-count-rows", "x-pagination-count-pages"]` |
-| CORS_ORIGINS_ALLOWED | Access-Control-Expose-HeadersAccess-Control-Expose-Headers |                                                     `["http://localhost:8080"]`                                                      |
+| CORS_ORIGINS_ALLOWED | Used as Access-Control-Allow-Origin, empty for all origins |                                                     `["http://localhost:8080"]`                                                      |
 
 ## File
 

@@ -5,10 +5,10 @@ import dev.mongocamp.server.exception.MongoCampExceptionHandler
 import dev.mongocamp.server.interceptor._
 import dev.mongocamp.server.interceptor.cors.CorsInterceptor
 import dev.mongocamp.server.interceptor.RequestFunctions.requestIdAttributeKey
+import dev.mongocamp.server.service.SecureRandomText
 import org.apache.pekko.http.scaladsl.server.RequestContext
 import scala.concurrent.ExecutionContext
 import scala.concurrent.Future
-import scala.util.Random
 import sttp.tapir.server.interceptor.exception.ExceptionInterceptor
 import sttp.tapir.server.interceptor.metrics.MetricsRequestInterceptor
 import sttp.tapir.server.interceptor.RequestInterceptor
@@ -23,7 +23,7 @@ object HttpServer extends LazyLogging {
       .prependInterceptor(RequestInterceptor.transformServerRequest {
         request =>
           val requestContext = request.underlying.asInstanceOf[RequestContext]
-          val changedContext = requestContext.withRequest(requestContext.request.addAttribute(requestIdAttributeKey, Random.alphanumeric.take(10).mkString))
+          val changedContext = requestContext.withRequest(requestContext.request.addAttribute(requestIdAttributeKey, SecureRandomText.alphanumeric(10)))
           Future.successful(request.withUnderlying(changedContext))
       })
       // the exception handler is added as the last (innermost) interceptor, so that its responses also get the headers of the other interceptors (cors, server, request id)

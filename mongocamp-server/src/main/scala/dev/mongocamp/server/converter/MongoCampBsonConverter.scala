@@ -93,6 +93,7 @@ object MongoCampBsonConverter {
         val mutableMap = mutable.Map.from(map)
         document.put("$" + operationType, mutableMap)
         mutableMap
+      case _ => throw MongoCampException.badRequestException(s"$$$operationType needs an object with the fields")
     }
     map.put(element._1, element._2)
   }

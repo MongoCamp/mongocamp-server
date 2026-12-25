@@ -52,6 +52,7 @@ import org.apache.pekko.http.scaladsl.Http
 import scala.collection.mutable.ArrayBuffer
 import scala.concurrent.duration.Duration
 import scala.concurrent.duration.DurationInt
+import scala.concurrent.Await
 import scala.concurrent.ExecutionContext
 import scala.concurrent.Future
 import sttp.capabilities.pekko.PekkoStreams
@@ -276,7 +277,9 @@ object Server extends LazyLogging with RouteConcatenation with RestServer {
 
   // Scala 3 has no DelayedInit: with `extends App` the body (startServer()) would run on object initialisation, e.g. as soon as
   // the server is looked up by reflection, so the server is started explicitly from main
-  def main(args: Array[String]): Unit = startServer()
+  def main(args: Array[String]): Unit =
+    // the threads of the ExecutionContext do not keep the process alive: without waiting it could end with 0 before the exit
+    Await.ready(ServerStart.exitOnFailure(startServer(), binding.isDefined, System.exit), Duration.Inf)
 
   override def registerMongoCampServerDefaultConfigs(): Unit = ConfigurationService.registerMongoCampServerDefaultConfigs()
 
