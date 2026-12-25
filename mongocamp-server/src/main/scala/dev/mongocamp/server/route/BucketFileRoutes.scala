@@ -5,11 +5,9 @@ import dev.mongocamp.driver.mongodb._
 import dev.mongocamp.server.converter.CirceSchema
 import dev.mongocamp.server.converter.MongoCampBsonConverter.convertFields
 import dev.mongocamp.server.converter.MongoCampBsonConverter.convertIdField
-import dev.mongocamp.server.database.LongOperation
 import dev.mongocamp.server.database.paging.MongoPaginatedFilter
 import dev.mongocamp.server.database.paging.PaginationInfo
 import dev.mongocamp.server.database.FileInformationDao
-import dev.mongocamp.server.database.MongoDatabase
 import dev.mongocamp.server.event.file.CreateFileEvent
 import dev.mongocamp.server.event.file.DeleteFileEvent
 import dev.mongocamp.server.event.file.UpdateFileEvent
@@ -22,17 +20,14 @@ import dev.mongocamp.server.model.auth.AuthorizedCollectionRequest
 import dev.mongocamp.server.plugin.RoutesPlugin
 import dev.mongocamp.server.route.file.FileFunctions.fileResult
 import dev.mongocamp.server.route.file.FileResult
-import dev.mongocamp.server.route.JsonBody.jsonBody
 import dev.mongocamp.server.route.parameter.paging.Paging
 import dev.mongocamp.server.route.parameter.paging.PagingFunctions
-import dev.mongocamp.server.service.FilterOperatorGuard
+import dev.mongocamp.server.route.JsonBody.jsonBody
 import dev.mongocamp.server.service.ExistingResourceService
+import dev.mongocamp.server.service.FilterOperatorGuard
 import io.circe.parser.decode
-import java.util.Date
 import org.bson.types.ObjectId
 import scala.concurrent.Future
-import scala.util.control.NonFatal
-import scala.util.Try
 import sttp.capabilities
 import sttp.capabilities.pekko.PekkoStreams
 import sttp.model.Method
@@ -162,40 +157,9 @@ object BucketFileRoutes extends BucketBaseRoute with RoutesPlugin {
       val metadata: Map[String, Any] = convertFields(readJsonMap(parameter._1.metaData))
       val uploadedFile               = better.files.File(parameter._1.file.body.getPath)
       val fileName                   = parameter._2.getOrElse(parameter._1.file.otherDispositionParams.getOrElse("filename", uploadedFile.name))
-      if (FileAdapterHolder.isGridfsHolder) {
-        object FilesDAO extends GridFSDAO(MongoDatabase.databaseProvider, authorizedCollectionRequest.collection)
-        val result         = FilesDAO.uploadFile(fileName, uploadedFile, documentFromScalaMap(metadata)).result(LongOperation.MaxWait)
-        val insertedResult = InsertResponse(wasAcknowledged = true, List(result.toHexString))
-        EventSystem.publish(CreateFileEvent(authorizedCollectionRequest.userInformation, insertedResult))
-        insertedResult
-      }
-      else {
-        val fileInformationDao = FileInformationDao(authorizedCollectionRequest.collection)
-        val fileId             = new ObjectId()
-        val insertResponse = fileInformationDao
-          .insertOne(DBFileInformation(fileId, fileName, uploadedFile.size(), 0, new Date(), Some(documentFromScalaMap(metadata))))
-          .result()
-        // without its content the file must not stay in the list. An error of the cleanup must not hide the first one
-        def discard(): Unit = {
-          Try(FileAdapterHolder.handler.deleteFile(authorizedCollectionRequest.collection, fileId.toHexString))
-          Try(fileInformationDao.deleteOne(Map("_id" -> fileId)).result())
-        }
-        val stored =
-          try FileAdapterHolder.handler.putFile(authorizedCollectionRequest.collection, fileId.toHexString, uploadedFile)
-          catch {
-            case NonFatal(e) =>
-              discard()
-              throw e
-          }
-        if (!stored) {
-          discard()
-          throw MongoCampException("the file could not be stored", StatusCode.InternalServerError)
-        }
-        val insertedResult = InsertResponse(insertResponse.wasAcknowledged(), List(fileId.toHexString))
-        EventSystem.publish(CreateFileEvent(authorizedCollectionRequest.userInformation, insertedResult))
-
-        insertedResult
-      }
+      val insertedResult             = FileAdapterHolder.handler.storeFile(authorizedCollectionRequest.collection, fileName, uploadedFile, metadata)
+      EventSystem.publish(CreateFileEvent(authorizedCollectionRequest.userInformation, insertedResult))
+      insertedResult
     })
   }
 
@@ -281,8 +245,8 @@ object BucketFileRoutes extends BucketBaseRoute with RoutesPlugin {
       checkFileId(parameter)
       val fileCollectionDelete = FileInformationDao(authorizedCollectionRequest.collection).deleteOne(Map("_id" -> convertIdField(parameter))).result()
       if (fileCollectionDelete.getDeletedCount == 0) throw ExistingResourceService.documentNotFound
-      val fileDeleted          = FileAdapterHolder.handler.deleteFile(authorizedCollectionRequest.collection, parameter)
-      val deleteResponse       = DeleteResponse(fileCollectionDelete.wasAcknowledged() && fileDeleted, fileCollectionDelete.getDeletedCount)
+      val fileDeleted    = FileAdapterHolder.handler.deleteFile(authorizedCollectionRequest.collection, parameter)
+      val deleteResponse = DeleteResponse(fileCollectionDelete.wasAcknowledged() && fileDeleted, fileCollectionDelete.getDeletedCount)
       EventSystem.publish(DeleteFileEvent(authorizedCollectionRequest.userInformation, deleteResponse))
       deleteResponse
     })

@@ -11,8 +11,6 @@ import sttp.model.StatusCode
 
 object FileAdapterHolder {
 
-  def isGridfsHolder: Boolean = handler.isInstanceOf[GridFsFileAdapter]
-
   lazy val listOfFilePlugins: List[FilePlugin] = ReflectionService
     .instancesForType(classOf[FilePlugin])
     .filterNot(
