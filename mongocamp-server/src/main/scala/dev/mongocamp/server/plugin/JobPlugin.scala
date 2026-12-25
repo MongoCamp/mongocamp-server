@@ -15,6 +15,8 @@ import dev.mongocamp.server.model.JobInformation
 import dev.mongocamp.server.service.ConfigurationRead
 import dev.mongocamp.server.service.ReflectionService
 import dev.mongocamp.server.Server
+import java.net.URLEncoder
+import java.nio.charset.StandardCharsets.UTF_8
 import java.util.Date
 import org.quartz._
 import org.quartz.impl.matchers.GroupMatcher
@@ -41,7 +43,8 @@ object JobPlugin extends ServerPlugin with LazyLogging {
     val connectionDatabase = configRead.getConfigValue[String](DefaultConfigurations.ConfigKeyConnectionDatabase)
     val connectionHost     = configRead.getConfigValue[String](DefaultConfigurations.ConfigKeyConnectionHost)
     val connectionPort     = configRead.getConfigValue[Long](DefaultConfigurations.ConfigKeyConnectionPort).toInt
-    val jdbcUrl            = s"jdbc:mongodb://$connectionHost:$connectionPort/$connectionDatabase"
+    val connectionAuthDb   = configRead.getConfigValue[String](DefaultConfigurations.ConfigKeyConnectionAuthDb)
+    val jdbcUrl            = s"jdbc:mongodb://$connectionHost:$connectionPort/$connectionDatabase?authSource=${URLEncoder.encode(connectionAuthDb, UTF_8)}"
     val userName           = configRead.getConfigValue[Option[String]](DefaultConfigurations.ConfigKeyConnectionUsername).getOrElse("")
     val password           = configRead.getConfigValue[Option[String]](DefaultConfigurations.ConfigKeyConnectionPassword).getOrElse("")
 
