@@ -12,4 +12,9 @@ class HttpServerSettingsSuite extends munit.FunSuite {
     assertEquals(sizes.toList, List(512 * 1024))
   }
 
+  // a stream holds up to 16 reads that wait for the disk, with 128 KB each 50 uploads filled the heap of a container with 512 MB
+  test("the reads of a connection are small") {
+    assertEquals(ActorHandler.requestActorSystem.settings.config.getBytes("pekko.io.tcp.direct-buffer-size").longValue(), 32 * 1024L)
+  }
+
 }
