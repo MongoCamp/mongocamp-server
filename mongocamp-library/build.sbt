@@ -2,11 +2,11 @@ name := "mongocamp-library"
 
 libraryDependencies += "io.get-coursier" %% "coursier" % "2.1.27"
 
-libraryDependencies += "dev.mongocamp" %% "mongodb-driver" % "4.0.1"
+libraryDependencies += "dev.mongocamp" %% "mongodb-driver" % "4.0.2"
 
 libraryDependencies += "org.slf4j" % "slf4j-api" % "2.0.20"
 
-libraryDependencies += "io.github.classgraph" % "classgraph" % "6.0.3"
+libraryDependencies += "io.github.classgraph" % "classgraph" % "6.0.4"
 
 libraryDependencies += ("com.github.blemale" %% "scaffeine" % "5.3.0")
 
@@ -29,7 +29,7 @@ buildInfoOptions += BuildInfoOption.BuildTime
 
 buildInfoKeys ++= Seq[BuildInfoKey]("organization" -> organization.value, "mainClass" -> "dev.mongocamp.server.Server")
 
-libraryDependencies += "org.apache.pekko" %% "pekko-actor" % "2.0.0" % Provided
+libraryDependencies += "org.apache.pekko" %% "pekko-actor" % "2.1.0" % Provided
 
 Test / testOptions += Tests.Cleanup(
   (loader: java.lang.ClassLoader) => {
