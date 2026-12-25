@@ -23,6 +23,8 @@ CONNECTION_HOST=127.0.0.1 CONNECTION_PORT=27099 CONNECTION_DATABASE=train PLUGIN
   java "${JVM[@]}" -XX:AOTMode=record "-XX:AOTConfiguration=$WORK/server.aotconf" -cp "$CLASS_PATH" dev.mongocamp.server.Server > "$LOG" 2>&1 & SERVER=$!
 for _ in {1..120}; do curl -fs "$API/version" > /dev/null 2>&1 && break; kill -0 "$SERVER" 2>/dev/null || fail "the server ended"; sleep 0.5; done
 
+# the server can answer before it has created the user admin
+for _ in {1..60}; do grep -q '^\* Password: ' "$LOG" && break; kill -0 "$SERVER" 2>/dev/null || fail "the server ended"; sleep 0.5; done
 PASSWORD="$(sed -n 's/^\* Password: //p' "$LOG")"
 [ -n "$PASSWORD" ] || fail "no password in the log"
 TOKEN="$(curl -fsS -H 'Content-Type: application/json' -d "{\"userId\":\"admin\",\"password\":\"$PASSWORD\"}" "$API/auth/login" | sed -n 's/.*"authToken":"\([^"]*\)".*/\1/p')"
