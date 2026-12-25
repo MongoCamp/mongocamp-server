@@ -79,4 +79,5 @@ Vor dem Löschen wird je Datei geprüft, ob sie auch auf der JVM gebraucht wird 
 
 - AOT-Cache ja oder nein: spart rund 1,4 s beim Start, Dokumentlisten waren in den kurzen Läufen aber rund 30 % langsamer.
 - GC und Heap-Obergrenze. Bisher vorn: G1 mit 512 MB.
+- Entschieden am 2026-12-25: G1, Heap ist das halbe Container-Limit ohne festen Deckel, ohne Limit 512 MB.
 - Welche Optionen zur Speicherrückgabe bleiben, einzelne davon bremsen Downloads.

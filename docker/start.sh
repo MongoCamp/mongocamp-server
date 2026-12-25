@@ -55,15 +55,15 @@ if [ -n "$LIMIT_MB" ] && [ "$LIMIT_MB" -lt 768 ]; then
   log "the memory limit of $LIMIT_MB MB is small, the server needs about 300 MB besides the heap: 768 MB or more are recommended"
 fi
 
-# half of the limit: classes, compiled code, threads and buffers need about 300 MB besides the heap
+# half of the limit, 512 MB without one: classes, compiled code, threads and buffers need about 300 MB besides the heap
 if ! [[ "$USER_OPTS" =~ [[:space:]](-Xmx|-XX:MaxHeapSize|-XX:MaxRAMPercentage|-XX:MaxRAMFraction) ]]; then
-  HEAP_MB="${SERVER_HEAP_MAX_MB:-512}"
-  if [[ "$HEAP_MB" == *[!0-9]* || "$HEAP_MB" == 0* ]]; then
-    log "SERVER_HEAP_MAX_MB has to be a number of MB, 512 is used"
-    HEAP_MB=512
-  fi
-  if [ -n "$LIMIT_MB" ] && [ $((LIMIT_MB / 2)) -lt "$HEAP_MB" ]; then
-    HEAP_MB=$((LIMIT_MB / 2))
+  HEAP_MB=512
+  [ -z "$LIMIT_MB" ] || HEAP_MB=$((LIMIT_MB / 2))
+  MAX_MB="${SERVER_HEAP_MAX_MB:-}"
+  if [[ "$MAX_MB" == *[!0-9]* || "$MAX_MB" == 0* ]]; then
+    log "SERVER_HEAP_MAX_MB has to be a number of MB, it is ignored"
+  elif [ -n "$MAX_MB" ] && { [ -z "$LIMIT_MB" ] || [ "$MAX_MB" -lt "$HEAP_MB" ]; }; then
+    HEAP_MB="$MAX_MB"
   fi
   # the JVM does not start with an initial heap above the upper limit
   if [[ "$USER_OPTS" =~ [[:space:]](-Xms|-XX:InitialHeapSize=|-XX:MinHeapSize=)([0-9]+[kKmMgG]?)[[:space:]] ]]; then
