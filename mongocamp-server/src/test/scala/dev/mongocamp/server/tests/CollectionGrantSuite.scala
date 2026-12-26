@@ -23,8 +23,8 @@ class CollectionGrantSuite extends MongoCampBaseServerSuite {
     assertEquals((user.canRead("test"), user.canWrite("test"), user.canAdministrate("test")), (true, true, true))
   }
 
-  test("the name of the collection is compared ignoring the case") {
-    assertEquals(user.canWrite("ACCOUNTS"), true)
+  test("a grant is not for a collection with the same name in another case") {
+    assertEquals(user.canWrite("ACCOUNTS"), false)
   }
 
   test("a collection without a grant is not accessible") {
@@ -34,7 +34,7 @@ class CollectionGrantSuite extends MongoCampBaseServerSuite {
   }
 
   test("the permissions of a collection are resolved with the same matcher") {
-    assertEquals(user.permissionsFor("ACCOUNTS").copy(name = "accounts"), dev.mongocamp.server.model.auth.CollectionPermission("accounts", true, true, false))
+    assertEquals(user.permissionsFor("accounts"), dev.mongocamp.server.model.auth.CollectionPermission("accounts", true, true, false))
     assertEquals(admin.permissionsFor("anything").administrate, true)
     assertEquals(user.permissionsFor(List("accounts", "other")).map(_.name), List("accounts"))
   }

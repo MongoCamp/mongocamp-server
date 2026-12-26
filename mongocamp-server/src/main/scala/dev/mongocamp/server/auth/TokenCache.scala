@@ -34,10 +34,8 @@ object TokenCache {
     HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(token.getBytes(StandardCharsets.UTF_8)))
   }
 
-  // entries written before 1.9.2 hold the token itself, they are still found until they expire (AUTH_EXPIRING_DURATION)
-  private def storedTokenValues(token: String): List[String] = List(hashToken(token), token)
-
-  private def tokenFilter(token: String): Map[String, Any] = Map(keyToken -> Map("$in" -> storedTokenValues(token)))
+  // only the hash is looked for: a value that is read from the collection must never work as a token
+  private def tokenFilter(token: String): Map[String, Any] = Map(keyToken -> hashToken(token))
 
   /** @param sequence
     *   the order in which the tokens were made
@@ -190,7 +188,7 @@ object TokenCache {
     tokensOfUser(userId).filterNot(keep.contains).foreach(invalidateToken)
     if (authTokenCacheDB) {
       val filter: Map[String, Any] = keep match {
-        case Some(token) => Map(keyUserId -> userId, keyToken -> Map("$nin" -> storedTokenValues(token)))
+        case Some(token) => Map(keyUserId -> userId, keyToken -> Map("$ne" -> hashToken(token)))
         case None        => Map(keyUserId -> userId)
       }
       tokenCacheDao.deleteMany(filter).result()
@@ -234,7 +232,7 @@ object TokenCache {
       val tooMany                  = tokenCacheDao.count(others).result().toInt - (max - 1)
       if (tooMany > 0) {
         val oldest = tokenCacheDao.find(others, sort = Map(keyValidTo -> 1), limit = tooMany).resultList().map(_.token).toSet
-        tokensOfUser(userId).filter(storedTokenValues(_).exists(oldest.contains)).foreach(forget)
+        tokensOfUser(userId).filter(token => oldest.contains(hashToken(token))).foreach(forget)
         tokenCacheDao.deleteMany(Map(keyToken -> Map("$in" -> oldest.toList))).result()
       }
     }

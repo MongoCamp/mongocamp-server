@@ -7,10 +7,13 @@ import io.circe.DecodingFailure
 import io.circe.Encoder
 import io.circe.HCursor
 import io.circe.Json
+import io.circe.JsonNumber
+import io.circe.JsonObject
 import java.util.Date
 import org.bson.types.ObjectId
 import org.joda.time.DateTime
 import org.mongodb.scala.Document
+import scala.collection.immutable.SeqMap
 import scala.concurrent.duration.Duration
 import scala.util.Try
 
@@ -95,7 +98,11 @@ trait CirceSchema extends LowPriorityCirceSchema {
   implicit val MapStringAnyFormat: Encoder[Map[String, Any]] & Decoder[Map[String, Any]] = new Encoder[Map[String, Any]] with Decoder[Map[String, Any]] {
     override def apply(a: Map[String, Any]): Json = encodeMapStringAny(a)
 
-    override def apply(c: HCursor): Result[Map[String, Any]] = Decoder.decodeMap[String, Any].apply(c)
+    override def apply(c: HCursor): Result[Map[String, Any]] = Decoder.decodeJsonObject
+      .emapTry(
+        fields => Try(decodeFields(fields, 0))
+      )
+      .apply(c)
   }
 
   implicit val ConfigFormat: Encoder[MongoCampConfiguration] = new Encoder[MongoCampConfiguration] {
@@ -112,6 +119,21 @@ trait CirceSchema extends LowPriorityCirceSchema {
     )
   }
 
+  // the order of the fields counts for a sort and for the stored document, a Map with more than 4 fields has none
+  private def decodeFields(fields: JsonObject, depth: Int): Map[String, Any] =
+    SeqMap.from(
+      fields.toIterable.map(
+        e => (e._1, decodeFromJson(e._2, depth))
+      )
+    )
+
+  /** The number if a Double would change it and a Decimal128 of MongoDB can hold it. A Double has up to 17 digits as text, so such a number stays one. */
+  private def exactDecimal(number: JsonNumber): Option[BigDecimal] = number.toBigDecimal.filter {
+    value =>
+      val digits = value.bigDecimal.stripTrailingZeros()
+      digits.precision > 17 && digits.precision <= 34 && math.abs(digits.scale) < 6000 && BigDecimal.decimal(number.toDouble) != value
+  }
+
   /** Throws a DecodingFailure if the value has more than [[CirceSchema.MaxJsonDepth]] nested levels. */
   def decodeFromJson(json: Json, depth: Int = 0): Any = {
     if (depth > CirceSchema.MaxJsonDepth) {
@@ -125,7 +147,7 @@ trait CirceSchema extends LowPriorityCirceSchema {
           long.get
         }
         else {
-          value.toDouble
+          exactDecimal(value).getOrElse(value.toDouble)
         }
       case a if a.isString =>
         val string = a.asString.get
@@ -136,22 +158,20 @@ trait CirceSchema extends LowPriorityCirceSchema {
           e => decodeFromJson(e, depth + 1)
         )
       case a if a.isObject =>
-        val fields = a.asObject.get.toMap
+        val fields = a.asObject.get
         // {"$string": "..."} is a text that must stay a text: the value is not read as a date, MongoCampBsonConverter unwraps it
-        if (fields.size == 1 && fields.contains(CirceSchema.TextMarker) && fields(CirceSchema.TextMarker).isString) {
-          Map(CirceSchema.TextMarker -> fields(CirceSchema.TextMarker).asString.get)
+        if (fields.size == 1 && fields(CirceSchema.TextMarker).exists(_.isString)) {
+          Map(CirceSchema.TextMarker -> fields(CirceSchema.TextMarker).flatMap(_.asString).get)
         }
         else {
-          fields.map(
-            e => (e._1, decodeFromJson(e._2, depth + 1))
-          )
+          decodeFields(fields, depth + 1)
         }
       case a if a.isNull => null
       case _             => null
     }
   }
 
-  def encodeAnyToJson(a: Any, deepth: Int = 0): Json = {
+  def encodeAnyToJson(a: Any, depth: Int = 0): Json = {
     a match {
       case s: String         => Json.fromString(s)
       case b: Boolean        => Json.fromBoolean(b)
@@ -169,14 +189,14 @@ trait CirceSchema extends LowPriorityCirceSchema {
       case seq: Seq[_] =>
         Json.arr(
           seq.map(
-            e => encodeAnyToJson(e, deepth)
+            e => encodeAnyToJson(e, depth)
           ): _*
         )
       case set: Set[_] =>
         Json.arr(
           set
             .map(
-              e => encodeAnyToJson(e, deepth)
+              e => encodeAnyToJson(e, depth)
             )
             .toList: _*
         )

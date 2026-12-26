@@ -49,6 +49,7 @@ private[service] object ConfigurationRegistry {
     DefaultSetting(ConfigKeyAuthHandler, MongoCampConfiguration.confTypeString, needsRestartForActivation = true),
     DefaultSetting(ConfigKeyAuthSecret, MongoCampConfiguration.confTypeString, Some(SecureRandomText.alphanumeric(32))),
     DefaultSetting(ConfigKeyAuthApiKeyLength, MongoCampConfiguration.confTypeLong),
+    DefaultSetting(ConfigKeyAuthPasswordMinLength, MongoCampConfiguration.confTypeLong),
     DefaultSetting(ConfigKeyAuthCacheDb, MongoCampConfiguration.confTypeBoolean),
     DefaultSetting(ConfigKeyAuthExpiringDuration, MongoCampConfiguration.confTypeDuration),
     DefaultSetting(ConfigKeyAuthRefreshGraceDuration, MongoCampConfiguration.confTypeDuration),

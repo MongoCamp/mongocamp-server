@@ -12,6 +12,7 @@ import dev.mongocamp.server.exception.ErrorDescription
 import dev.mongocamp.server.exception.MongoCampException
 import dev.mongocamp.server.model.auth.AuthorizedCollectionRequest
 import dev.mongocamp.server.route.parameter.ExtendedJsonFunctions
+import dev.mongocamp.server.route.parameter.FieldList
 import dev.mongocamp.server.service.DocumentExportService
 import dev.mongocamp.server.service.SecretFieldService
 import java.nio.charset.StandardCharsets
@@ -43,6 +44,11 @@ object DocumentExportRoutes extends CollectionBaseRoute {
     .in(query[List[String]]("projection").description("The fields to export, for csv they are the columns in this order").default(List.empty))
     .in(query[Option[Int]]("limit").description("The greatest number of documents, by default all").default(None))
     .in(ExtendedJsonFunctions.extendedJsonParameter)
+    .in(
+      query[Boolean]("escapeFormulas")
+        .description("csv only: a text that a spreadsheet would run as a formula (it starts with =, +, - or @) gets a leading apostrophe. false exports it unchanged")
+        .default(true)
+    )
     .out(header[String]("Content-Disposition"))
     .out(streamTextBody(PekkoStreams)(CodecFormat.TextPlain(), Some(StandardCharsets.UTF_8)))
     .summary("Export Documents of a Collection")
@@ -58,10 +64,10 @@ object DocumentExportRoutes extends CollectionBaseRoute {
 
   def exportDocuments(
     authorizedCollectionRequest: AuthorizedCollectionRequest,
-    parameter: (String, Option[LuceneFilter], List[String], List[String], Option[Int], Option[String])
+    parameter: (String, Option[LuceneFilter], List[String], List[String], Option[Int], Option[String], Boolean)
   ): Future[Either[(StatusCode, ErrorDescription, ErrorDescription), (String, Source[ByteString, Any])]] =
     handle {
-      val (formatName, luceneFilter, sortFields, projectionFields, limit, extendedJson) = parameter
+      val (formatName, luceneFilter, sortFields, projectionFields, limit, extendedJson, escapeFormulas) = parameter
       val format                                                                        = DocumentExportService.parseFormat(formatName)
       // a csv export is for spreadsheets
       val defaultMode = if (format == DocumentExportService.Csv) None else Some(ExtendedJsonWriter.Relaxed)
@@ -70,16 +76,8 @@ object DocumentExportRoutes extends CollectionBaseRoute {
         value => if (value <= 0) throw MongoCampException.badRequestException("limit has to be greater than 0")
       )
       val filter = convertFields(LuceneQueryTools.toFilterMap(luceneFilter, authorizedCollectionRequest.collection))
-      val sort = sortFields
-        .map(
-          field => if (field.startsWith("-")) (field.substring(1) -> -1) else (field -> 1)
-        )
-        .toMap[String, Any]
-      val projection = projectionFields
-        .map(
-          field => (field -> 1)
-        )
-        .toMap[String, Any]
+      val sort       = FieldList.sort(sortFields)
+      val projection = FieldList.projection(projectionFields)
       val collection = authorizedCollectionRequest.collection
       SecretFieldService.checkFilter(collection, filter)
       SecretFieldService.checkSort(collection, sort)
@@ -103,7 +101,7 @@ object DocumentExportRoutes extends CollectionBaseRoute {
       (
         s"""attachment; filename="$fileName"""",
         DocumentExportService
-          .render(format, documents, columns)
+          .render(format, documents, columns, escapeFormulas)
           .map(
             text => ByteString(text, StandardCharsets.UTF_8)
           )

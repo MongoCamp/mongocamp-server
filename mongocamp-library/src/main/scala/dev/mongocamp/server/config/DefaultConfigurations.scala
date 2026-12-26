@@ -13,6 +13,7 @@ object DefaultConfigurations {
   lazy val ConfigKeyAuthHandler                = "AUTH_HANDLER"
   lazy val ConfigKeyAuthSecret                 = "AUTH_SECRET"
   lazy val ConfigKeyAuthApiKeyLength           = "AUTH_APIKEYLENGTH"
+  lazy val ConfigKeyAuthPasswordMinLength      = "AUTH_PASSWORD_MIN_LENGTH"
   lazy val ConfigKeyAuthCacheDb                = "AUTH_CACHE_DB"
   lazy val ConfigKeyAuthExpiringDuration       = "AUTH_EXPIRING_DURATION"
   lazy val ConfigKeyAuthRefreshGraceDuration   = "AUTH_REFRESH_GRACE_DURATION"

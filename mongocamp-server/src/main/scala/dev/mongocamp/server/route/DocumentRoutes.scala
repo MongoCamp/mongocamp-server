@@ -9,7 +9,6 @@ import dev.mongocamp.server.converter.MongoCampBsonConverter.convertFields
 import dev.mongocamp.server.converter.MongoCampBsonConverter.convertIdValue
 import dev.mongocamp.server.converter.MongoCampBsonConverter.convertToOperationMap
 import dev.mongocamp.server.converter.MongoCampBsonConverter.idToString
-import dev.mongocamp.server.converter.MongoCampBsonConverter.pathIdFilter
 import dev.mongocamp.server.database.paging.MongoPaginatedFilter
 import dev.mongocamp.server.database.paging.PaginationInfo
 import dev.mongocamp.server.database.DocumentCount
@@ -33,6 +32,7 @@ import dev.mongocamp.server.route.JsonBody.jsonBody
 import dev.mongocamp.server.route.parameter.paging.Paging
 import dev.mongocamp.server.route.parameter.paging.PagingFunctions
 import dev.mongocamp.server.route.parameter.ExtendedJsonFunctions
+import dev.mongocamp.server.route.parameter.FieldList
 import dev.mongocamp.server.service.ExistingResourceService
 import dev.mongocamp.server.service.FilterOperatorGuard
 import dev.mongocamp.server.service.SecretFieldService
@@ -84,18 +84,9 @@ object DocumentRoutes extends CollectionBaseRoute with RoutesPlugin {
     paging: Paging,
     extendedJson: Option[String]
   ): Future[Either[(StatusCode, ErrorDescription, ErrorDescription), (List[Map[String, Any]], PaginationInfo)]] = {
-    val sort: Map[String, Any] = sortFields
-      .map(
-        s => if (s.startsWith("-")) (s.substring(1) -> -1) else (s -> 1)
-      )
-      .toMap
-    val projection: Map[String, Any] = projectionFields
-      .map(
-        value => (value -> 1)
-      )
-      .toMap
     val filter: Map[String, Any] = LuceneQueryTools.toFilterMap(luceneFilter, authorizedCollectionRequest.collection)
-    findInCollection(authorizedCollectionRequest, (MongoFindRequest(filter, sort, projection), paging), extendedJson)
+    val request                  = MongoFindRequest(filter, FieldList.sort(sortFields), FieldList.projection(projectionFields))
+    findInCollection(authorizedCollectionRequest, (request, paging), extendedJson)
   }
 
   val searchEndpoint = readCollectionEndpoint
@@ -266,7 +257,8 @@ object DocumentRoutes extends CollectionBaseRoute with RoutesPlugin {
     handle {
       val mode = ExtendedJsonWriter.parseMode(extendedJson)
       // not dao.findById: it only accepts the hex string of an ObjectId, but a document can have any value as id
-      val result   = MongoDatabase.databaseProvider.dao(authorizedCollectionRequest.collection).find(pathIdFilter(parameter)).resultOption()
+      val dao      = MongoDatabase.databaseProvider.dao(authorizedCollectionRequest.collection)
+      val result   = dao.find(ExistingResourceService.uniqueIdFilter(dao, parameter)).resultOption()
       val document = result.getOrElse(throw MongoCampException("could not find document", StatusCode.NotFound))
       val documentMap: Map[String, Any] = mode
         .map(
@@ -295,9 +287,10 @@ object DocumentRoutes extends CollectionBaseRoute with RoutesPlugin {
     parameter: String
   ): Future[Either[(StatusCode, ErrorDescription, ErrorDescription), DeleteResponse]] = {
     handle {
-      val filter         = pathIdFilter(parameter)
-      val oldValues      = MongoDatabase.databaseProvider.dao(authorizedCollectionRequest.collection).find(filter).resultList()
-      val result         = MongoDatabase.databaseProvider.dao(authorizedCollectionRequest.collection).deleteOne(filter).result()
+      val dao            = MongoDatabase.databaseProvider.dao(authorizedCollectionRequest.collection)
+      val filter         = ExistingResourceService.uniqueIdFilter(dao, parameter)
+      val oldValues      = dao.find(filter).resultList()
+      val result         = dao.deleteOne(filter).result()
       if (result.getDeletedCount == 0) throw ExistingResourceService.documentNotFound
       val deleteResponse = DeleteResponse(result.wasAcknowledged(), result.getDeletedCount)
       EventSystem.publish(DeleteDocumentEvent(authorizedCollectionRequest.userInformation, deleteResponse, SecretFieldService.withoutAll(authorizedCollectionRequest.collection, oldValues)))
@@ -327,7 +320,7 @@ object DocumentRoutes extends CollectionBaseRoute with RoutesPlugin {
       val dao                = MongoDatabase.databaseProvider.dao(authorizedCollectionRequest.collection)
       val documentMap        = parameter._2
       val originalDocumentId = convertIdValue(parameter._1)
-      val filter             = pathIdFilter(parameter._1)
+      val filter             = ExistingResourceService.uniqueIdFilter(dao, parameter._1)
       val oldValues          = dao.find(filter).resultList()
       val result             = dao.replaceOne(filter, documentFromScalaMap(convertFields(documentMap))).result()
       if (result.getMatchedCount == 0) throw ExistingResourceService.documentNotFound
@@ -368,7 +361,7 @@ object DocumentRoutes extends CollectionBaseRoute with RoutesPlugin {
       val dao = MongoDatabase.databaseProvider.dao(authorizedCollectionRequest.collection)
 
       val originalDocumentId = convertIdValue(parameter._1)
-      val filter             = pathIdFilter(parameter._1)
+      val filter             = ExistingResourceService.uniqueIdFilter(dao, parameter._1)
       val operations         = convertToOperationMap(convertFields(parameter._2))
       SecretFieldService.checkUpdate(authorizedCollectionRequest.collection, operations)
       val oldValues          = dao.find(filter).resultList()

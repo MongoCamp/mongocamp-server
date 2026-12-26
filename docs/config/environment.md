@@ -19,6 +19,24 @@ The network buffer for the data that a client sends is limited to 512 KB for eve
 Without memory the server ends with the code `3`, so use a restart policy (`-XX:-ExitOnOutOfMemoryError` in `SERVER_OPTS` switches this off). When the container is stopped the server waits up to 10 seconds for running requests and up to 30 seconds for running jobs, give it more time than the 10 seconds of Docker (`stop_grace_period: 90s`, `docker stop -t 90`).
 
 
+### Health
+
+| Route | Answer |
+|---|---|
+| `GET /health` | `200` as soon as the server answers requests, also without a database. Use it for a liveness probe |
+| `GET /ready` | `200` if the server also reaches its database, otherwise `503`. Use it for a readiness probe |
+
+Both need no login. The image has a health check for Docker, which asks `/health`.
+
+### Several instances
+
+Several instances can use the same database. They send their events to each other over TCP, encrypted with `AUTH_SECRET`. By default an instance only listens on its own host.
+
+- All instances need the same version and the same `AUTH_SECRET`. Without the variable they share the one that the first instance stored in the database.
+- To reach other hosts set the address with `-Djgroups.bind.address=...` and a fixed port with `-Djgroups.bind.port=...` in `SERVER_OPTS`. The port plus 50000 is used to notice a failed instance, so choose a port below 15000.
+- Only the instances may reach these ports: use a private network and do not publish them. The messages with which the instances find each other are not encrypted.
+- Set `RATE_LIMIT_STORE=mongo`, otherwise every instance counts failed logins on its own.
+
 ## MongoDb Connection
 | Configuration       |  Default  |      Type      |
 |---------------------|:---------:|:--------------:|

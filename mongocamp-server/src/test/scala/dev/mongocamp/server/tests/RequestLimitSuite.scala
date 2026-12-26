@@ -320,7 +320,7 @@ class RequestLimitSuite extends MongoCampBaseServerSuite {
   }
 
   test("a request with an api key looks for the user with an index and not once per route".tag(ServerInProcess)) {
-    val apiKey   = executeRequestToResponse(AdminApi().gnerateNewApiKeyForUser("", "", adminBearerToken, "")(TestAdditions.testUser)).value
+    val apiKey   = executeRequestToResponse(AdminApi().generateNewApiKeyForUser("", "", adminBearerToken, "")(TestAdditions.testUser)).value
     val database = MongoDatabase.databaseProvider.database()
     database.runCommand(Document("profile" -> 2)).result()
     try assertEquals(send(Method.GET, "users/documents", headers = Map("X-AUTH-APIKEY" -> apiKey)).code.code, 200)

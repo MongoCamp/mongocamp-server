@@ -17,8 +17,14 @@ class HeadersInterceptor extends EndpointInterceptor[Future] {
   implicit val ex: ExecutionContext = ActorHandler.requestExecutionContext
 
   private def addHeaders(request: ServerRequest): List[Header] = {
-    // the browser must not guess another type than the one of the answer
-    List(Header("server", s"${BuildInfo.name}/${BuildInfo.version}"), Header("X-Content-Type-Options", "nosniff")) ++ RequestFunctions
+    List(
+      Header("server", s"${BuildInfo.name}/${BuildInfo.version}"),
+      // the browser must not guess another type than the one of the answer
+      Header("X-Content-Type-Options", "nosniff"),
+      // an address can contain a filter with data of the documents
+      Header("Referrer-Policy", "no-referrer"),
+      Header("X-Frame-Options", "SAMEORIGIN")
+    ) ++ RequestFunctions
       .getRequestIdOption(request)
       .map(
         requestId => Header(mongoCampRequestIdKey, s"${requestId}")

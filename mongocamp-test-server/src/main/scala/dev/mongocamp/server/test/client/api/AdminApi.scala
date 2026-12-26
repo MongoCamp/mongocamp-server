@@ -169,7 +169,7 @@ class AdminApi(baseUrl: String) extends ClientCirceSchema {
     * @param userId
     *   UserId to Update
     */
-  def gnerateNewApiKeyForUser(username: String, password: String, bearerToken: String, apiKey: String)(userId: String) =
+  def generateNewApiKeyForUser(username: String, password: String, bearerToken: String, apiKey: String)(userId: String) =
     basicRequest
       .method(Method.PATCH, uri"$baseUrl/admin/users/${userId}/apikey")
       .contentType("application/json")

@@ -99,18 +99,18 @@ object RequestLogging {
                   m.eval {
                     val headOfTags     = endpoint.info.tags.headOption.getOrElse("NOT_SET")
                     val controllerName = headOfTags.replace("/", "").split(' ').map(_.capitalize).mkString("")
-                    val methodeName    = endpoint.info.name.getOrElse(headOfTags)
+                    val methodName     = endpoint.info.name.getOrElse(headOfTags)
                     val requestCompletedEvent = HttpRequestCompletedEvent(
                       requestId,
                       request.method.method,
-                      methodeName,
+                      methodName,
                       withoutValues(request.uri),
                       remoteAddress,
                       user,
                       new org.joda.time.Duration(requestStart, new DateTime()),
                       response.code.code,
                       controllerName,
-                      methodeName,
+                      methodName,
                       endpoint.info.description.getOrElse("NOT_SET")
                     )
                     EventSystem.publish(requestCompletedEvent)
@@ -130,18 +130,18 @@ object RequestLogging {
 
                     val headOfTags     = endpoint.info.tags.headOption.getOrElse("NOT_SET")
                     val controllerName = headOfTags.replace("/", "").split(' ').map(_.capitalize).mkString("")
-                    val methodeName    = endpoint.info.name.getOrElse(headOfTags)
+                    val methodName     = endpoint.info.name.getOrElse(headOfTags)
                     val requestCompletedEvent = HttpRequestCompletedEvent(
                       requestId,
                       request.method.method,
-                      methodeName,
+                      methodName,
                       withoutValues(request.uri),
                       remoteAddress,
                       user,
                       new org.joda.time.Duration(requestStart, new DateTime()),
                       statusCode,
                       controllerName,
-                      methodeName,
+                      methodName,
                       endpoint.info.description.getOrElse("NOT_SET")
                     )
                     EventSystem.publish(requestCompletedEvent)
@@ -153,18 +153,18 @@ object RequestLogging {
                   m.eval {
                     val headOfTags     = endpoint.info.tags.headOption.getOrElse("NOT_SET")
                     val controllerName = headOfTags.replace("/", "").split(' ').map(_.capitalize).mkString("")
-                    val methodeName    = endpoint.info.name.getOrElse(headOfTags)
+                    val methodName     = endpoint.info.name.getOrElse(headOfTags)
 
                     val requestStartEvent =
                       HttpRequestStartEvent(
                         requestId,
                         request.method.method,
-                        methodeName,
+                        methodName,
                         withoutValues(request.uri),
                         remoteAddress,
                         user,
                         controllerName,
-                        methodeName,
+                        methodName,
                         endpoint.info.description.getOrElse("NOT_SET")
                       )
 

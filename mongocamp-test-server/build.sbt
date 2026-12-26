@@ -10,7 +10,7 @@ libraryDependencies += "org.quartz-scheduler" % "quartz" % "2.5.2" % Provided
 
 enablePlugins(BuildInfoPlugin)
 
-buildInfoPackage := "dev.mongocamp.server.server.test"
+buildInfoPackage := "dev.mongocamp.server.test"
 
 buildInfoOptions += BuildInfoOption.BuildTime
 
