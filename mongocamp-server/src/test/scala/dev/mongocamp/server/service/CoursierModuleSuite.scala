@@ -52,17 +52,28 @@ class CoursierModuleSuite extends MongoCampBaseServerSuite with LazyLogging {
     assertEquals(mavenFiles.size, 15)
   }
 
-  test("fetch dependencies for sample plugin with own repository") {
+  // a repository on this machine: a public one that did not answer broke the build again and again
+  test("a plugin and its dependency are loaded from the own repository") {
+    def pom(name: String, dependencies: String = "") =
+      s"<project><modelVersion>4.0.0</modelVersion><groupId>dev.mongocamp.sample</groupId><artifactId>$name</artifactId><version>1.0.0</version>$dependencies</project>"
+    val needsOther =
+      "<dependencies><dependency><groupId>dev.mongocamp.sample</groupId><artifactId>other</artifactId><version>1.0.0</version></dependency></dependencies>"
+    val repository = File.newTemporaryDirectory("maven-repository")
     try {
-      System.setProperty("PLUGINS_MAVEN_REPOSITORIES", "[]")
-      val samplePlugin              = "org.springframework:spring-core:6.0.0-M1"
-      val mavenFilesWithoutRegistry = load(samplePlugin)
-      assertEquals(mavenFilesWithoutRegistry.size, 0)
-      System.setProperty("PLUGINS_MAVEN_REPOSITORIES", "[\"https://repo.spring.io/milestone\"]")
-      val mavenFiles = load(samplePlugin)
-      assertEquals(mavenFiles.size, 2)
+      List("plugin" -> pom("plugin", needsOther), "other" -> pom("other")).foreach {
+        case (name, description) =>
+          val folder = (repository / "dev" / "mongocamp" / "sample" / name / "1.0.0").createDirectories()
+          (folder / s"$name-1.0.0.pom").write(description)
+          (folder / s"$name-1.0.0.jar").write(name)
+      }
+      System.setProperty("PLUGINS_MAVEN_REPOSITORIES", s"[\"user:password@${repository.uri}\"]")
+      val loaded = load("dev.mongocamp.sample:plugin:1.0.0")
+      assertEquals(loaded.map(_.contentAsString).toSet, Set("plugin", "other"))
     }
-    finally System.clearProperty("PLUGINS_MAVEN_REPOSITORIES")
+    finally {
+      System.clearProperty("PLUGINS_MAVEN_REPOSITORIES")
+      repository.delete()
+    }
   }
 
 }
