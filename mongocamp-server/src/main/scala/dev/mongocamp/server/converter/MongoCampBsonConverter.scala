@@ -8,6 +8,7 @@ import org.joda.time.DateTime
 import org.mongodb.scala.bson.Document
 import org.mongodb.scala.bsonDocumentToDocument
 import scala.collection.mutable
+import scala.collection.immutable.SeqMap
 
 object MongoCampBsonConverter {
   def documentToMap(document: Document): Map[String, Any] = {
@@ -55,7 +56,8 @@ object MongoCampBsonConverter {
 
   def convertToOperationMap(conversionMap: Map[String, Any]): Map[String, Any] = {
 
-    val document = mutable.Map[String, Any]()
+    // new fields are stored in the order of the request
+    val document = mutable.LinkedHashMap[String, Any]()
 
     // the operators first, the plain fields are added to them
     val (operators, fields) = convertFields(conversionMap).toList.partition(_._1.startsWith("$"))
@@ -75,13 +77,13 @@ object MongoCampBsonConverter {
 
       }
     )
-    document.toMap
+    SeqMap.from(document)
   }
 
   private def addToOperationMap(document: mutable.Map[String, Any], operationType: String, element: (String, Any)): Option[Any] = {
     val setMap = document.getOrElse(
       "$" + operationType, {
-        val map = mutable.Map[String, Any]()
+        val map = mutable.LinkedHashMap[String, Any]()
         document.put("$" + operationType, map)
         map
       }
@@ -90,7 +92,7 @@ object MongoCampBsonConverter {
       case value: mutable.Map[String, Any] =>
         value
       case map: Map[String, Any] =>
-        val mutableMap = mutable.Map.from(map)
+        val mutableMap = mutable.LinkedHashMap.from(map)
         document.put("$" + operationType, mutableMap)
         mutableMap
       case _ => throw MongoCampException.badRequestException(s"$$$operationType needs an object with the fields")

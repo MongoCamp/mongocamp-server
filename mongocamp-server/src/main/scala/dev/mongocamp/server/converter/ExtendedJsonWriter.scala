@@ -21,6 +21,7 @@ import org.bson.BsonNull
 import org.bson.BsonObjectId
 import org.bson.BsonString
 import org.bson.BsonValue
+import scala.collection.immutable.SeqMap
 
 /** The documents of a response with the types of the values, as MongoDB Extended JSON: the query parameter `extendedJson`.
   *   - `relaxed`, the default: numbers are numbers except integers beyond 2^53 (`{"$numberLong": ...}`, a JavaScript client would round them), the other types are wrappers (`{"$oid": ...}`, `{"$date": "2024-06-15T12:00:00Z"}`, `{"$numberDecimal": "10.25"}`)
@@ -82,8 +83,9 @@ object ExtendedJsonWriter {
       )
       .getOrElse(default)
 
+  /** In the order of the document: MongoDB compares embedded documents with it, and a client sends back what it has read. */
   def toMap(document: BsonDocument, mode: Mode): Map[String, Any] = {
-    val fields = Map.newBuilder[String, Any]
+    val fields = SeqMap.newBuilder[String, Any]
     document.forEach(
       (key, value) => fields.addOne((key, toValue(value, mode)))
     )
@@ -135,9 +137,12 @@ object ExtendedJsonWriter {
       json =>
         json.asObject
           .map(
-            _.toMap.map(
-              entry => (entry._1, toValue(entry._2))
-            )
+            fields =>
+              SeqMap.from(
+                fields.toIterable.map(
+                  entry => (entry._1, toValue(entry._2))
+                )
+              )
           )
           .getOrElse(Map())
     )
@@ -160,8 +165,10 @@ object ExtendedJsonWriter {
             entry => (entry._1, entry._2.asString.get)
           )
         else
-          obj.toMap.map(
-            entry => (entry._1, toValue(entry._2))
+          SeqMap.from(
+            obj.toIterable.map(
+              entry => (entry._1, toValue(entry._2))
+            )
           )
     )
 }
