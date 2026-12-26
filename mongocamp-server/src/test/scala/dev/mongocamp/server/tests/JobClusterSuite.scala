@@ -4,8 +4,10 @@ import better.files.Resource
 import dev.mongocamp.driver.mongodb._
 import dev.mongocamp.server.database.MongoDatabase
 import dev.mongocamp.server.jobs.CleanUpTokenJob
+import dev.mongocamp.server.jobs.FailedJobListener
 import dev.mongocamp.server.jobs.MongoDbJdbcDelegate
 import dev.mongocamp.server.jobs.MongoDbLockHandler
+import dev.mongocamp.server.service.FailureCounter
 import dev.mongocamp.server.test.MongoCampBaseServerSuite
 import java.sql.Connection
 import java.util.concurrent.atomic.AtomicInteger
@@ -22,6 +24,7 @@ import org.quartz.utils.HikariCpPoolingConnectionProvider
 import org.quartz.Job
 import org.quartz.JobBuilder
 import org.quartz.JobDetail
+import org.quartz.JobKey
 import org.quartz.Scheduler
 import org.quartz.SimpleScheduleBuilder
 import org.quartz.TriggerBuilder
@@ -87,7 +90,7 @@ class JobClusterSuite extends MongoCampBaseServerSuite {
     thread
   }
 
-  private def newScheduler(instanceId: String, delegate: Class[?] = classOf[SlowJdbcDelegate]): Scheduler = {
+  private def newScheduler(instanceId: String, delegate: Class[?] = classOf[SlowJdbcDelegate], port: String = System.getProperty("CONNECTION_PORT")): Scheduler = {
     val properties = new Properties()
     properties.load(Resource.getAsStream("quartz.properties"))
     properties.setProperty("org.quartz.scheduler.instanceName", schedulerName)
@@ -96,7 +99,7 @@ class JobClusterSuite extends MongoCampBaseServerSuite {
     properties.setProperty("org.quartz.jobStore.driverDelegateClass", delegate.getName)
     // a scheduler closes its data source on shutdown, so it must not be the one of the server
     val dataSource = s"clusterTest-$instanceId"
-    val jdbcUrl    = s"jdbc:mongodb://${System.getProperty("CONNECTION_HOST")}:${System.getProperty("CONNECTION_PORT")}/${System.getProperty("CONNECTION_DATABASE")}"
+    val jdbcUrl    = s"jdbc:mongodb://${System.getProperty("CONNECTION_HOST")}:$port/${System.getProperty("CONNECTION_DATABASE")}"
     DBConnectionManager
       .getInstance()
       .addConnectionProvider(
@@ -222,10 +225,82 @@ class JobClusterSuite extends MongoCampBaseServerSuite {
       while (scheduler.getTrigger(new TriggerKey("standstill", "cluster")) != null && System.currentTimeMillis() < deadline) Thread.sleep(100)
     }
     finally scheduler.shutdown(true)
+    assert(FailureCounter.JobTakenOver.count > 0)
     val lost = StandstillJdbcDelegate.lostFireInstances.asScala.toList
     assertEquals(lost.size, 1)
     assertEquals(executed.asScala.toList.intersect(lost), Nil)
     // nobody else has executed it here, so it is fired again
     assertEquals(executed.size(), 1)
+  }
+
+  private def scheduleEvery(scheduler: Scheduler, name: String, millis: Long): Unit =
+    scheduler.scheduleJob(
+      JobBuilder.newJob(classOf[CleanUpTokenJob]).withIdentity(name, "cluster").build(),
+      TriggerBuilder
+        .newTrigger()
+        .withIdentity(name, "cluster")
+        .startNow()
+        .withSchedule(SimpleScheduleBuilder.simpleSchedule().withIntervalInMilliseconds(millis).repeatForever())
+        .build()
+    )
+
+  private def eventually(what: String)(condition: => Boolean): Unit = {
+    val deadline = System.currentTimeMillis() + 60.seconds.toMillis
+    while (!condition && System.currentTimeMillis() < deadline) Thread.sleep(100)
+    assert(condition, what)
+  }
+
+  test("a job that fails is counted and is executed again at its next time") {
+    val before    = FailureCounter.Job.count
+    val runs      = new AtomicInteger(0)
+    val scheduler = newScheduler("failing", classOf[MongoDbJdbcDelegate])
+    val job: Job  = _ => if (runs.incrementAndGet() <= 2) throw new IllegalStateException("the job fails")
+    scheduler.setJobFactory((_, _) => job)
+    scheduler.getListenerManager.addJobListener(new FailedJobListener)
+    try {
+      scheduleEvery(scheduler, "failing", 300)
+      scheduler.start()
+      eventually("the job is not executed after its failures")(runs.get() >= 4)
+      assertEquals(FailureCounter.Job.count - before, 2L)
+    }
+    finally {
+      scheduler.deleteJob(new JobKey("failing", "cluster"))
+      scheduler.shutdown(true)
+    }
+  }
+
+  test("jobs go on after the database was not reachable") {
+    val proxy     = new InterruptibleProxy(System.getProperty("CONNECTION_HOST"), System.getProperty("CONNECTION_PORT").toInt)
+    val runs      = new AtomicInteger(0)
+    val scheduler = newScheduler("interrupted", classOf[MongoDbJdbcDelegate], proxy.port.toString)
+    val job: Job  = _ => runs.incrementAndGet()
+    scheduler.setJobFactory((_, _) => job)
+    try {
+      scheduleEvery(scheduler, "interrupted", 300)
+      scheduler.start()
+      eventually("the job is not executed")(runs.get() >= 2)
+      proxy.interrupt()
+      Thread.sleep(3000)
+      val atRestore = runs.get()
+      proxy.restore()
+      eventually("the job is not executed after the interruption")(runs.get() >= atRestore + 3)
+      scheduler.deleteJob(new JobKey("interrupted", "cluster"))
+    }
+    finally {
+      scheduler.shutdown(true)
+      proxy.close()
+    }
+  }
+
+  test("a lock that another instance took is counted") {
+    val before = FailureCounter.JobLock.count
+    val holder = newLockHandler(leaseMillis = 600)
+    holder.obtainLock(null, "LOST")
+    MongoDatabase.databaseProvider
+      .collection(s"${tablePrefix}LOCKS")
+      .updateOne(Document("_id" -> s"$schedulerName:LOST"), Document("$set" -> Document("owner" -> "other")))
+      .result()
+    eventually("the lost lock is not counted")(FailureCounter.JobLock.count > before)
+    holder.releaseLock("LOST")
   }
 }

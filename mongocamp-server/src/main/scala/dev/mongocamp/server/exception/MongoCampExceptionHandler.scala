@@ -2,6 +2,7 @@ package dev.mongocamp.server.exception
 
 import com.typesafe.scalalogging.LazyLogging
 import dev.mongocamp.server.exception.ErrorDefinition.errorEndpointDefinition
+import dev.mongocamp.server.service.FailureCounter
 import scala.concurrent.Future
 import sttp.model.HeaderNames
 import sttp.model.StatusCode
@@ -28,6 +29,7 @@ class MongoCampExceptionHandler extends ExceptionHandler[Future] with LazyLoggin
         val databaseException = DatabaseErrorDescription.findDatabaseException(ex)
         val description       = databaseException.map(DatabaseErrorDescription.describe).getOrElse(ErrorDescription(-1, "internal server error, the log of the server has the details"))
         val statusCode        = databaseException.map(DatabaseErrorDescription.statusCode).getOrElse(internalErrorStatusCode)
+        if (statusCode.isServerError && databaseException.isDefined) FailureCounter.DatabaseRequest.increment()
         if (statusCode.isServerError) logger.error(ex.getMessage, ex) else logger.warn(ex.getMessage)
         ValuedEndpointOutput(errorEndpointDefinition, (statusCode, description, description))
       case any: Any =>

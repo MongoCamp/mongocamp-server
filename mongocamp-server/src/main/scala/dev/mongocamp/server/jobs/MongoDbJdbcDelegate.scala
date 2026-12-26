@@ -1,5 +1,6 @@
 package dev.mongocamp.server.jobs
 
+import dev.mongocamp.server.service.FailureCounter
 import java.sql.Connection
 import java.sql.SQLException
 import org.quartz.impl.jdbcjobstore.StdJDBCDelegate
@@ -17,6 +18,7 @@ class MongoDbJdbcDelegate extends StdJDBCDelegate {
   override def updateFiredTrigger(connection: Connection, trigger: OperableTrigger, state: String, job: JobDetail): Int = {
     val changed = super.updateFiredTrigger(connection, trigger, state, job)
     if (changed == 0) {
+      FailureCounter.JobTakenOver.increment()
       throw new SQLException(s"the trigger ${trigger.getKey} was taken over by another instance, it is not executed here")
     }
     changed

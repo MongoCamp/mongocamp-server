@@ -9,6 +9,7 @@ import dev.mongocamp.server.exception.ErrorCodes.jobClassNotFound
 import dev.mongocamp.server.exception.ErrorCodes.jobCouldNotFound
 import dev.mongocamp.server.exception.MongoCampException
 import dev.mongocamp.server.jobs.CronExpressions
+import dev.mongocamp.server.jobs.FailedJobListener
 import dev.mongocamp.server.model.auth.UserInformation
 import dev.mongocamp.server.model.JobConfig
 import dev.mongocamp.server.model.JobInformation
@@ -57,6 +58,7 @@ object JobPlugin extends ServerPlugin with LazyLogging {
   }
 
   override def activate(): Unit = {
+    scheduler.getListenerManager.addJobListener(new FailedJobListener)
     scheduler.startDelayed(1)
     Server.registerServerShutdownCallBacks(
       () => {
