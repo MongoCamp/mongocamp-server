@@ -141,6 +141,15 @@ object AuthRoutes extends BaseRoute {
     handle {
       val loginResult: LoginResult =
         AuthHolder.handler.generateLoginResult(AuthHolder.handler.findUser(loginInformation.userId), token.flatMap(TokenCache.sessionStart))
+      // the token or the password of this call can have been revoked before the new token was there, that must end the new one too
+      val stillLoggedIn = token match {
+        case Some(oldToken) if ConfigurationService.getConfigValue[Boolean](DefaultConfigurations.ConfigKeyAuthBearer) => TokenCache.isActive(oldToken)
+        case _ => AuthHolder.handler.findUserOption(loginInformation.userId).exists(_.password == loginInformation.password)
+      }
+      if (!stillLoggedIn) {
+        TokenCache.invalidateToken(loginResult.authToken)
+        throw MongoCampException.unauthorizedException()
+      }
       // only a known token is superseded (a call with basic auth or an api key has no bearer token), so that unknown values cannot fill the cache
       token
         .filter(_ != loginResult.authToken)

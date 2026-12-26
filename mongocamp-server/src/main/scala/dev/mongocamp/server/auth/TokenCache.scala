@@ -52,6 +52,18 @@ object TokenCache {
 
   private val sequence = new AtomicLong()
 
+  // Counts the ended tokens and the changed users. A check that read the database before such a change must not put its result into the memory after it.
+  private val changes = new AtomicLong()
+
+  private def change(update: => Unit): Unit = changes.synchronized {
+    changes.incrementAndGet()
+    update
+  }
+
+  private def cacheUnlessChanged(changesAtRead: Long, token: String, cached: CachedToken): Unit = changes.synchronized {
+    if (changes.get() == changesAtRead) internalTokenCache.put(token, cached)
+  }
+
   private lazy val internalTokenCache = {
     val cache = Scaffeine().recordStats().expireAfterWrite(cacheDuration)
     // a token that is pushed out is read from the database again, without the database it would be lost
@@ -105,6 +117,7 @@ object TokenCache {
   private def validateKnownToken(token: String): Option[UserInformation] = {
     val cachedToken = internalTokenCache.getIfPresent(token).filter(_.validTo.isAfterNow)
     if (authTokenCacheDB && !cachedToken.exists(isFresh)) {
+      val changesAtRead = changes.get()
       val userOption = tokenCacheDao
         .find(tokenFilter(token))
         .resultOption()
@@ -128,7 +141,7 @@ object TokenCache {
       userOption match {
         case Some((user, stored)) =>
           val order = cachedToken.map(_.sequence).getOrElse(sequence.incrementAndGet())
-          internalTokenCache.put(token, CachedToken(user, order, stored.validTo, stored.sessionStart))
+          cacheUnlessChanged(changesAtRead, token, CachedToken(user, order, stored.validTo, stored.sessionStart))
         // ended by another instance
         case None => forget(token)
       }
@@ -176,16 +189,21 @@ object TokenCache {
   }
 
   def invalidateToken(token: String): Unit = {
-    forget(token)
-    tokenCacheDao.deleteMany(tokenFilter(token)).resultOption()
+    // first the database: a check in between would read the token from there again
+    try tokenCacheDao.deleteMany(tokenFilter(token)).resultOption()
+    finally forget(token)
   }
+
+  /** Whether the token was not ended, also not by another instance. */
+  def isActive(token: String): Boolean =
+    if (authTokenCacheDB) tokenCacheDao.find(tokenFilter(token)).resultOption().exists(stored => new DateTime(stored.validTo).isAfterNow)
+    else internalTokenCache.getIfPresent(token).exists(_.validTo.isAfterNow)
 
   /** Revokes the tokens of a user (password changed, user deleted). `keep` stays valid, so that a user who changes the own password stays logged in.
     *
     * Other instances that share the token database keep their in-memory copy for up to AUTH_REVALIDATE_DURATION.
     */
   def invalidateUserTokens(userId: String, keep: Option[String] = None): Unit = {
-    tokensOfUser(userId).filterNot(keep.contains).foreach(invalidateToken)
     if (authTokenCacheDB) {
       val filter: Map[String, Any] = keep match {
         case Some(token) => Map(keyUserId -> userId, keyToken -> Map("$ne" -> hashToken(token)))
@@ -193,10 +211,11 @@ object TokenCache {
       }
       tokenCacheDao.deleteMany(filter).result()
     }
+    change(tokensOfUser(userId).filterNot(keep.contains).foreach(forget))
   }
 
   /** A token holds a copy of its user (roles, api key) from the login, it is replaced when the user is changed. */
-  def refreshUserTokens(userInformation: UserInformation): Unit = {
+  def refreshUserTokens(userInformation: UserInformation): Unit = change {
     cachedTokensOfUser(userInformation.userId).foreach {
       case (token, cached) => internalTokenCache.put(token, cached.copy(user = userInformation))
     }
@@ -247,8 +266,8 @@ object TokenCache {
     }
   }
 
-  private def forget(token: String): Unit = {
-    supersededTokens.remove(token)
+  private def forget(token: String): Unit = change {
     internalTokenCache.invalidate(token)
+    supersededTokens.remove(token)
   }
 }
