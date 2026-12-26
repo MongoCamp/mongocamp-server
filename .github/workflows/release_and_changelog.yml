@@ -5,21 +5,24 @@ on:
     tags:
       - v[0-9]+.[0-9]+.[0-9]+
 
+permissions:
+  contents: write
+
 jobs:
   update-change-infos:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@main
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Update CHANGELOG
         id: changelog
-        uses: requarks/changelog-action@main
+        uses: requarks/changelog-action@bb0f257cc9bf3b652c06448c67233d79121e9cf9 # v1.12.0
         with:
           token: ${{ github.token }}
           tag: ${{ github.ref_name }}
 
       - name: Create Release
-        uses: ncipollo/release-action@main
+        uses: ncipollo/release-action@339a81892b84b4eeb0f6e744e4574d79d0d9b8dd # v1.21.0
         with:
           allowUpdates: true
           draft: false
@@ -30,29 +33,29 @@ jobs:
 
       - name: Update versions file
         run: |
-          echo "{\"mongocamp\": \"${{ github.ref_name }}\"}" > ./docs/versions.json;
+          echo "{\"mongocamp\": \"$GITHUB_REF_NAME\"}" > ./docs/versions.json;
           git add ./docs/versions.json
 
       - name: Commit CHANGELOG.md
-        uses: stefanzweifel/git-auto-commit-action@master
+        uses: stefanzweifel/git-auto-commit-action@ba8f12b1ba51822476f48735ae8e6308bd9f8be6 # v7.3.1
         with:
           branch: main
           commit_message: 'docs: update CHANGELOG.md for ${{ github.ref_name }}'
           file_pattern: CHANGELOG.md
 
       - name: Set up JDK
-        uses: coursier/setup-action@main
+        uses: coursier/setup-action@6eefb29fad2c9de9f52a5f2cef1154195c9d4609 # v3.1.1
         with:
           jvm: temurin:25
           apps: sbt scala scalac
 
       - name: Set up Node
-        uses: actions/setup-node@main
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: lts/*
 
       - name: Install pnpm
-        uses: pnpm/action-setup@master
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
       - name: Build and deploy Docu
         env:
