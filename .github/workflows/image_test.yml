@@ -4,32 +4,42 @@ name: Test Docker Image
 on:
   workflow_call:
 
+permissions:
+  contents: read
+
 jobs:
   image-test:
     runs-on: ubuntu-latest
     steps:
       - name: Git Checkout
-        uses: actions/checkout@main
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Setup TimeZone
-        uses: szenius/set-timezone@master
+        uses: szenius/set-timezone@1f9716b0f7120e344f0c62bb7b1ee98819aefd42 # v2.0
         with:
           timezoneLinux: "Europe/Berlin"
       - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@master
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       - name: Test the start script
         run: docker run --rm -v "$PWD/docker:/docker:ro" --entrypoint bash eclipse-temurin:25-jre /docker/test-start.sh
       - name: Build Docker Container
         run: docker buildx build --platform=linux/amd64 . --load --tag mongocamp-server:test
+      - name: Known vulnerabilities of the image
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: 'mongocamp-server:test'
+          severity: 'CRITICAL,HIGH'
+          ignore-unfixed: true
+          exit-code: '1'
       # Maven Central limits the requests of the runners (HTTP 429)
       - name: Cache of the dependencies
-        uses: coursier/cache-action@v9
+        uses: coursier/cache-action@ee0650f98295f27a505e4bfd284c9bfaa913a465 # v9.0.1
       - name: Set up JDK
-        uses: coursier/setup-action@main
+        uses: coursier/setup-action@6eefb29fad2c9de9f52a5f2cef1154195c9d4609 # v3.1.1
         with:
           jvm: temurin:25
           apps: sbt scala scalac
       - name: Start MongoDB
-        uses: MongoCamp/mongodb-github-action@main
+        uses: MongoCamp/mongodb-github-action@345f53271d5865c3de7ea280aea1207cb692095e # 1.4.0
         with:
           mongodb-version: '8.0'
           mongodb-port: 4711
@@ -47,6 +57,7 @@ jobs:
         run: sbt mongocamp-server/testFull
       - name: AOT cache, restart and stop of the image
         run: |
+          docker exec mongocamp-image /opt/mongocamp/healthcheck.sh
           docker run --rm --entrypoint bash mongocamp-server:test -c 'IFS=:; java -Xmx512m -XX:+UseG1GC -XX:+UseCompactObjectHeaders -XX:AOTMode=on -XX:AOTCache=/opt/mongocamp/server.aot -cp "$(printf "%s\n" /opt/mongocamp/jars/*.jar | paste -sd:)" -version'
           docker run -d --name image-restart --network host -e SERVER_PORT=8081 -e CONNECTION_HOST=localhost -e CONNECTION_PORT=4711 -e CONNECTION_DATABASE=restart mongocamp-server:test
           up() { timeout 60 bash -c 'until curl -fs http://localhost:8081/version; do sleep 1; done'; }

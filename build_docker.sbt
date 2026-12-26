@@ -14,8 +14,8 @@ commands += Command.command("ci-docker")(
         )
         .mkString(" --tag ")
       val containerName = s"mongocamp/mongocamp-server:${version.value}"
-      val buildCommand  = s"docker buildx build --platform=${listOfPlatforms.mkString(",")} --tag $containerNameList --push ."
-      state.log.error(s"BuildCommand: $buildCommand")
+      val buildCommand  = s"docker buildx build --platform=${listOfPlatforms.mkString(",")} --tag $containerNameList --sbom=true --provenance=mode=max --push ."
+      state.log.info(s"BuildCommand: $buildCommand")
       if (buildCommand.!(ProcessLogger(stout => state.log.info(stout), sterr => state.log.info(sterr))) != 0) {
         throw new Exception(s"Not zero exit code for build base images: ${containerNameList}")
       }

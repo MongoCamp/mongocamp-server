@@ -56,8 +56,9 @@ releaseProcess := {
     commitReleaseVersion,
     tagRelease,
     releaseStepCommandAndRemaining("+publishSigned"),
-    releaseStepCommand("sonaRelease"),
+    // the release on Maven Central cannot be taken back, so the image has to work before
     releaseStepCommand("ci-docker"),
+    releaseStepCommand("sonaRelease"),
     setToMyNextVersion,
     releaseStepCommand("scalafmtAll"),
     gitAddAllTask,
