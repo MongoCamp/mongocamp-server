@@ -1,6 +1,7 @@
 package dev.mongocamp.server.tests
 
 import dev.mongocamp.driver.mongodb._
+import dev.mongocamp.server.auth.LoginLimiter
 import dev.mongocamp.server.database.MongoDatabase
 import dev.mongocamp.server.database.TestAdditions
 import dev.mongocamp.server.test.client.api.AdminApi
@@ -65,6 +66,7 @@ class LoginLimitSuite extends MongoCampBaseServerSuite {
 
   // more than 100 logins fail in this suite
   override def beforeAll(): Unit = {
+    LoginLimiter.clearMemory()
     super.beforeAll()
     assertEquals(updateConfiguration("RATE_LIMIT_ADDRESS", "\"\"").code.code, 200)
   }
@@ -226,5 +228,24 @@ class LoginLimitSuite extends MongoCampBaseServerSuite {
 
   test("an unknown store is refused") {
     assertEquals(updateConfiguration("RATE_LIMIT_STORE", "\"redis\"").code.code, 400)
+  }
+
+  test("with the shared store an address with an earlier login is known to the other instances".tag(ServerInProcess)) {
+    def set(key: String, value: String) = assertEquals(updateConfiguration(key, s"\"$value\"").code.code, 200)
+    set("RATE_LIMIT_STORE", "mongo")
+    try
+      withUser("limitKnownUser") {
+        assertEquals(login("limitKnownUser", "password-1").code.code, 200)
+        // like another instance, or this one after a restart
+        LoginLimiter.clearMemory()
+        set("RATE_LIMIT_ADDRESS", "2/15m")
+        assertEquals((1 to 3).map(i => login(s"limitUnknown$i", "wrong").code.code).toList, List(401, 401, 429))
+        assertEquals(login("limitKnownUser", "password-1").code.code, 200)
+      }
+    finally {
+      set("RATE_LIMIT_ADDRESS", "100/15m")
+      set("RATE_LIMIT_STORE", "memory")
+      MongoDatabase.databaseProvider.collection(MongoDatabase.CollectionNameRateLimits).drop().result()
+    }
   }
 }

@@ -105,7 +105,7 @@ class SecurityBypassSuite extends MongoCampBaseServerSuite {
   }
 
   test("the events of an update do not contain secret fields") {
-    EventSystem.subscribe(EventSystem.startActor(Props(new SecurityBypassSuite.UpdateListener), "securityUpdates"), classOf[UpdateDocumentEvent])
+    EventSystem.subscribe(EventSystem.startActor(Props(new SecurityBypassSuite.UpdateListener), s"securityUpdates-${System.nanoTime()}"), classOf[UpdateDocumentEvent])
     val path = "/mongodb/collections/mc_configuration/documents"
     def former(): Map[String, Any] = {
       val event = SecurityBypassSuite.updates.poll(10, TimeUnit.SECONDS)

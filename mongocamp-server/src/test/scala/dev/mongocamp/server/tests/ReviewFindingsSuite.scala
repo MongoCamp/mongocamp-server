@@ -163,7 +163,7 @@ class ReviewFindingsSuite extends MongoCampBaseServerSuite {
   }
 
   test("changes of indexes and roles tell who changed what") {
-    EventSystem.subscribe(EventSystem.startActor(Props(new ReviewFindingsSuite.Listener), "reviewEvents"), classOf[Event])
+    EventSystem.subscribe(EventSystem.startActor(Props(new ReviewFindingsSuite.Listener), s"reviewEvents-${System.nanoTime()}"), classOf[Event])
     def next[E](check: PartialFunction[Event, E]): Option[E] =
       Iterator.continually(ReviewFindingsSuite.events.poll(10, TimeUnit.SECONDS)).takeWhile(_ != null).collectFirst(check)
     ok(send(Method.PUT, "/mongodb/collections/reviewEvents/index", """{"keys":{"a":1},"indexOptionsRequest":{"name":"byA"}}"""))

@@ -50,7 +50,7 @@ class SecurityOperationSuite extends MongoCampBaseServerSuite {
   }
 
   test("a client cannot choose the address in the request events") {
-    EventSystem.subscribe(EventSystem.startActor(Props(new SecurityOperationSuite.RequestListener), "securityRequests"), classOf[HttpRequestCompletedEvent])
+    EventSystem.subscribe(EventSystem.startActor(Props(new SecurityOperationSuite.RequestListener), s"securityRequests-${System.nanoTime()}"), classOf[HttpRequestCompletedEvent])
     TestAdditions.backend.send(basicRequest.get(Uri.unsafeParse(TestServer.serverBaseUrl + "/version")).header("X-Forwarded-For", "6.6.6.6"))
     // other suites can send requests in the same server
     val event = Iterator.continually(SecurityOperationSuite.requests.poll(10, TimeUnit.SECONDS)).takeWhile(_ != null).find(_.uri.endsWith("/version"))

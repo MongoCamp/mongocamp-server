@@ -69,6 +69,8 @@ class LoginCounter(protected val clock: () => Long = () => System.currentTimeMil
 
   def size: Int = synchronized(windows.size)
 
+  def clear(): Unit = synchronized(windows.clear())
+
   private def rotated(key: String, windowMillis: Long): Window = {
     val index = clock() / windowMillis
     windows.get(key).filter(_.windowMillis == windowMillis) match {
@@ -248,6 +250,12 @@ object LoginLimiter extends LazyLogging {
         Some(default)
       }
     }
+  }
+
+  /** Forgets the counts and the known addresses in the memory. For tests, which can run more than once in a process. */
+  private[server] def clearMemory(): Unit = {
+    memoryCounter.clear()
+    knownAddresses.invalidateAll()
   }
 
   private def isKnown(key: String): Boolean =
