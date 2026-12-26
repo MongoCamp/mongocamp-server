@@ -243,9 +243,13 @@ object BucketFileRoutes extends BucketBaseRoute with RoutesPlugin {
   ): Future[Either[(StatusCode, ErrorDescription, ErrorDescription), DeleteResponse]] = {
     handle {
       checkFileId(parameter)
-      val fileCollectionDelete = FileInformationDao(authorizedCollectionRequest.collection).deleteOne(Map("_id" -> convertIdField(parameter))).result()
+      val fileInformationDao = FileInformationDao(authorizedCollectionRequest.collection)
+      val fileFilter         = Map("_id" -> convertIdField(parameter))
+      if (fileInformationDao.find(fileFilter).resultOption().isEmpty) throw ExistingResourceService.documentNotFound
+      // the content first: if that fails, the file is still in the list and can be deleted again
+      val fileDeleted          = FileAdapterHolder.handler.deleteFile(authorizedCollectionRequest.collection, parameter)
+      val fileCollectionDelete = fileInformationDao.deleteOne(fileFilter).result()
       if (fileCollectionDelete.getDeletedCount == 0) throw ExistingResourceService.documentNotFound
-      val fileDeleted    = FileAdapterHolder.handler.deleteFile(authorizedCollectionRequest.collection, parameter)
       val deleteResponse = DeleteResponse(fileCollectionDelete.wasAcknowledged() && fileDeleted, fileCollectionDelete.getDeletedCount)
       EventSystem.publish(DeleteFileEvent(authorizedCollectionRequest.userInformation, deleteResponse))
       deleteResponse
