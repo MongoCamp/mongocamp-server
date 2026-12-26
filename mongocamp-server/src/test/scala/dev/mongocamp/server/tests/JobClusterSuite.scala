@@ -10,6 +10,7 @@ import dev.mongocamp.server.jobs.MongoDbLockHandler
 import dev.mongocamp.server.service.FailureCounter
 import dev.mongocamp.server.test.MongoCampBaseServerSuite
 import java.sql.Connection
+import java.sql.SQLException
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.ThreadLocalRandom
@@ -53,6 +54,16 @@ class StandstillJdbcDelegate extends MongoDbJdbcDelegate {
     }
     super.updateFiredTrigger(connection, trigger, state, job)
   }
+}
+
+// the connection breaks after the trigger is marked as acquired and before its fired trigger is written, MongoDB takes nothing back
+object BrokenConnectionJdbcDelegate {
+  val breaks = new AtomicInteger(0)
+}
+class BrokenConnectionJdbcDelegate extends MongoDbJdbcDelegate {
+  override def insertFiredTrigger(connection: Connection, trigger: OperableTrigger, state: String, job: JobDetail): Int =
+    if (BrokenConnectionJdbcDelegate.breaks.incrementAndGet() == 2) throw new SQLException("the connection is broken")
+    else super.insertFiredTrigger(connection, trigger, state, job)
 }
 
 // two server instances on the same database are simulated by two schedulers (or lock handlers) that only share the database
@@ -265,6 +276,22 @@ class JobClusterSuite extends MongoCampBaseServerSuite {
     }
     finally {
       scheduler.deleteJob(new JobKey("failing", "cluster"))
+      scheduler.shutdown(true)
+    }
+  }
+
+  test("a trigger whose acquisition broke off is executed again") {
+    val runs      = new AtomicInteger(0)
+    val scheduler = newScheduler("broken", classOf[BrokenConnectionJdbcDelegate])
+    val job: Job  = _ => runs.incrementAndGet()
+    scheduler.setJobFactory((_, _) => job)
+    try {
+      scheduleEvery(scheduler, "broken", 300)
+      scheduler.start()
+      eventually(s"the job is not executed after the break, ${BrokenConnectionJdbcDelegate.breaks.get()} attempts")(runs.get() >= 4)
+    }
+    finally {
+      scheduler.deleteJob(new JobKey("broken", "cluster"))
       scheduler.shutdown(true)
     }
   }
