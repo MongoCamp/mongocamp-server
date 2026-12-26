@@ -52,10 +52,12 @@ to_mb() {
 
 LIMIT_MB="$(container_limit_mb)"
 # The heap is the limit without the memory the server needs besides it, 512 MB without a limit. Measured with 20 parallel transfers of files: classes and AOT cache
-# 140 MB, compiled code 45 MB, garbage collector 40 MB, buffers and threads 20 MB. The share of the limit is for the parts that grow with heap and load.
+# 140 MB, compiled code 45 MB, garbage collector 40 MB, buffers and threads 20 MB. The share of the limit is for the parts that grow with the load: 100 parallel
+# uploads need about 100 MB for the buffers of their connections and more for data that is not on the disk yet.
 MIN_HEAP_MB=128
+LARGE_READS_HEAP_MB=600
 if [ -n "$LIMIT_MB" ]; then
-  LIMIT_HEAP_MB=$((LIMIT_MB - 256 - LIMIT_MB / 10))
+  LIMIT_HEAP_MB=$((LIMIT_MB - 205 - LIMIT_MB / 5))
   if [ "$LIMIT_HEAP_MB" -lt "$MIN_HEAP_MB" ]; then
     log "the memory limit of $LIMIT_MB MB is too small, the server needs 512 MB or more"
     LIMIT_HEAP_MB="$MIN_HEAP_MB"
@@ -78,6 +80,10 @@ if ! [[ "$USER_OPTS" =~ [[:space:]](-Xmx|-XX:MaxHeapSize|-XX:MaxRAMPercentage|-X
     [ "${INITIAL_MB:-0}" -le "$HEAP_MB" ] || HEAP="$INITIAL"
   fi
   OPTS+=("-Xmx${HEAP:-${HEAP_MB}m}")
+  # Larger reads are faster for uploads of files. They need up to 2 MB of the heap for every upload, so a small heap keeps the 32 KB of application.conf
+  if [ "$HEAP_MB" -ge "$LARGE_READS_HEAP_MB" ] && [[ "$USER_OPTS" != *pekko.io.tcp.direct-buffer-size* ]]; then
+    OPTS+=("-Dpekko.io.tcp.direct-buffer-size=128KiB")
+  fi
 fi
 
 # without a choice the JVM takes the serial GC in small containers
