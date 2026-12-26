@@ -83,6 +83,7 @@ See [Lucene filters](/guide/api-behaviour#lucene-filters).
 | Files are sent with `Cache-Control: private`, so a shared cache does not keep them | |
 | A download has an `ETag` and can send a part of the file (`Range`). The defaults of `CORS_HEADERS_ALLOWED` and `CORS_HEADERS_EXPOSED` have the headers for it | Add them if you set your own values |
 | The header `Referer` does not count as origin any more, only `Origin` | |
+| New: [signed links](/guide/api-behaviour#signed-links) download a file without a login until they expire | |
 | The update of the information of a file changes only the name and the metadata, dates in the metadata are stored as dates | |
 | `DELETE` of a bucket and `DELETE .../clear` need the administrate grant, 1.x needed the write grant | Extend the grant of the users who do that |
 | A `filter`, `sort` or `projection` for files that is no JSON is a `400`, 1.x ignored it and answered all files | |
@@ -117,6 +118,7 @@ See [Lucene filters](/guide/api-behaviour#lucene-filters).
 |---|---|
 | `rowsPerPage` is at most 5000, a greater one answers `400` | Read page by page, use the [export](/guide/api-behaviour#export), or change `PAGING_MAX_ROWS` |
 | `$where`, `$function` and `$accumulator` in a filter or a projection answer `403` | Use `$expr`, or allow them with `FILTER_OPERATORS_DENIED` |
+| New: `after` and the header `x-pagination-next` read the [pages of a large collection](/guide/api-behaviour#pages-of-large-collections) without skipping | Add the header to `CORS_HEADERS_EXPOSED` if you set your own values |
 | The database stops a list, a search, a count or an aggregation after 60 seconds (`503`, code `5033`), an export after one hour | Add an index, or change `QUERY_MAX_TIME` and `EXPORT_MAX_TIME` |
 | `updateMany` and `deleteMany` publish several `UpdateDocumentEvent` or `DeleteDocumentEvent` if they change more than 100 documents or about 4 MiB | Plugins read `oldValues` of all `parts` and count `updateResponse` or `deleteResponse` only for `part` 1. Update all instances of a cluster together, instances of 1.x cannot read these events. |
 | `UpdateUserRoleEvent` has the changed user in `updatedUserId`. New events: `CreateIndexEvent`, `DropIndexEvent`, `ExecuteJobEvent`, `ShutdownRequestedEvent` | |

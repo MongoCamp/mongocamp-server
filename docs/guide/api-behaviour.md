@@ -116,7 +116,7 @@ The configurations are kept in the memory for 15 seconds. An update counts at on
 
 A user with `disabled: true` gets 401 with the code 4013 for a login and for every request, also with a token or an API key. An administrator can set the field when the user is added (`PUT /admin/users`).
 
-The token database (`AUTH_CACHE_DB`) holds the SHA-256 of each token, not the token, so reading the collection does not give usable tokens. Entries written before 1.9.2 hold the token itself; they stay valid until they expire (`AUTH_EXPIRING_DURATION`), so nobody has to log in again after the upgrade.
+The token database (`AUTH_CACHE_DB`) holds the SHA-256 of each token, not the token, so reading the collection does not give usable tokens. Entries of versions before 1.9.2 hold the token itself and are not accepted any more, their users have to log in again.
 
 ## Passwords and API keys
 With the `mongo` auth handler the server stores passwords as salted scrypt hashes and API keys as their SHA-256, in the same format as `nuxt-mongocamp-server`.
@@ -151,6 +151,18 @@ Without a parameter only the collections of the default database with at least o
 The lists of documents and files have the exact number of all matching elements and pages in the headers `x-pagination-count-rows` and `x-pagination-count-pages`. With `count=none` the database does not count and the two headers are missing, that makes a page of a large collection much faster.
 
 The count works for every filter of a list, also with `$near`, `$nearSphere` and an allowed `$where`. For these three the database command `count` is used, which can count too many documents in a sharded cluster (orphaned documents).
+
+## Pages of large collections
+
+With `page` the database reads and skips everything before the page, so a page far back is slow. With the query parameter `after` every page is as fast as the first one, if an index fits the sort. It works for the lists and the search of documents and files.
+
+1. Send the first request with an empty `after`: `GET .../documents?after=&rowsPerPage=100&sort=name`.
+2. The header `x-pagination-next` of the answer has the text for the next request: `after=<text>`. It is missing on the last page.
+
+- Send the same filter and sort with every request, another sort is a `400`. `after` and `page` together are a `400`.
+- The server adds `_id` to the sort, so elements with the same values are neither lost nor sent twice. A document that is inserted before the position while you read is not in the later pages.
+- The values of a sort field should have one type. Documents with a list in a sort field are not paged correctly.
+- With `count=none` the database does not count for every page.
 
 ## Operators in filters
 
@@ -273,7 +285,7 @@ A pipeline that has to start with a special stage (`$geoNear`, `$search`, `$sear
 [{ "name": "accounts", "collectionType": "Standard", "count": 1000, "size": 480000, "storageSize": 215000, "avgObjSize": 480, "nindexes": 1, "totalIndexSize": 36000, "available": true }]
 ```
 
-With `?name=a&name=b` only these collections are given (a collection that the user may not read is never given). A collection without statistics, for example a view, is listed with `available: false` and zeros. The database is asked once per collection, so on a server with very many collections restrict the answer with `name`. A collection with the name `info` is shadowed for `GET /mongodb/collections/info`, its information is available with the other routes of the collection.
+With `?name=a&name=b` only these collections are given (a collection that the user may not read is never given). A collection without statistics, for example a view, is listed with `available: false` and zeros. The database is asked once per collection, eight at the same time, so on a server with very many collections restrict the answer with `name`. A collection with the name `info` is shadowed for `GET /mongodb/collections/info`, its information is available with the other routes of the collection.
 
 With `?database=geodata` the collections of that database are given, with their full names (`geodata:locations`, the form that every other route takes in its path); the read grant is the one of the full name, so a user needs a grant on `geodata:locations`. `name` then filters the names inside that database (`locations` or `geodata:locations`). The default database by its name is the same as no `database`. A database that does not exist is `404` (`database not found`) for an administrator and an empty list for every other user: they cannot find out which databases exist.
 
@@ -407,6 +419,23 @@ In the request body of `POST .../documents/search` every field is optional (`{"f
 | `If-None-Match` with the `ETag` of an earlier answer | `304` without content if the file is the same |
 
 The `ETag` belongs to the content and the name of a file, another name changes it.
+
+### Signed links
+`POST /mongodb/buckets/{bucketName}/files/{fileId}/link` makes a link that downloads this one file **without a login** until it expires, for an `<img>`, a mail or another service. It needs the read grant on the bucket.
+
+```json
+{ "token": "eyJi...", "url": "/files/signed/eyJi...", "expiresAt": "2026-12-26T13:00:00Z" }
+```
+
+- The body is optional: `{"expiresIn": 600}` in seconds or `{"expiresIn": "2h"}`, default one hour, at most `FILE_LINK_MAX_DURATION` (7 days).
+- `url` is the path on this server. The download knows `Range` and `If-None-Match` like the one with a login.
+- A changed or revoked link answers `403` (code `4034`), an expired one `410` (code `4101`), a deleted file `404`.
+- `DELETE /mongodb/buckets/{bucketName}/links` ends all links of the bucket at once and needs the administrate right. A new `AUTH_SECRET` ends all links of the server.
+- The server does not write the token to its log, a proxy in front of it may do so.
+
+::: warning
+Whoever has the link can download the file, also after the user who made it was deleted or lost the grant. Keep the time short and revoke the links of the bucket if one got into the wrong hands.
+:::
 
 ## Export
 

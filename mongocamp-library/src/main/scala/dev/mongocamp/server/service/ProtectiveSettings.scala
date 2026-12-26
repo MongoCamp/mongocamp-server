@@ -10,6 +10,7 @@ object ProtectiveSettings {
 
   private val OperatorLists = Set(DefaultConfigurations.ConfigKeyFilterOperatorsDenied, DefaultConfigurations.ConfigKeyAggregationStagesDenied)
   private val TimeLimits    = Set(DefaultConfigurations.ConfigKeyQueryMaxTime, DefaultConfigurations.ConfigKeyExportMaxTime)
+  private val Lifetimes     = Set(DefaultConfigurations.ConfigKeyAuthExpiringDuration, DefaultConfigurations.ConfigKeyFileLinkMaxDuration)
 
   private val NumberRanges = Map(
     DefaultConfigurations.ConfigKeyAuthApiKeyLength   -> (16L, 1024L),
@@ -25,7 +26,7 @@ object ProtectiveSettings {
       else Some(s"""$key has to be a JSON list of operators, for example ["$$where"]. The shell must not replace the $$ in it""")
     }
     else if (TimeLimits.contains(key) && !isTimeLimit(text)) Some(s"$key has to be a time from 1ms to 24d, for example 60s, or 0s for no limit")
-    else if (key == DefaultConfigurations.ConfigKeyAuthExpiringDuration && !isLifetime(text)) Some(s"$key has to be a time greater than 0s, for example 24h")
+    else if (Lifetimes.contains(key) && !isLifetime(text)) Some(s"$key has to be a time greater than 0s, for example 24h")
     else if (key == DefaultConfigurations.ConfigKeyAuthSessionMaxDuration && !isSessionTime(text)) Some(s"$key has to be a time, for example 30d, or 0s for no limit")
     else if (NumberRanges.contains(key) && !text.trim.toLongOption.exists(isInRange(key, _))) {
       val (min, max) = NumberRanges(key)
@@ -36,7 +37,7 @@ object ProtectiveSettings {
   def isValid(key: String, value: Any): Boolean = value match {
     case list: Iterable[?] if OperatorLists.contains(key) => areOperators(list)
     case text: String if TimeLimits.contains(key)         => isTimeLimit(text)
-    case text: String if key == DefaultConfigurations.ConfigKeyAuthExpiringDuration => isLifetime(text)
+    case text: String if Lifetimes.contains(key) => isLifetime(text)
     case text: String if key == DefaultConfigurations.ConfigKeyAuthSessionMaxDuration => isSessionTime(text)
     case number: Long                                     => isInRange(key, number)
     case _                                                => true

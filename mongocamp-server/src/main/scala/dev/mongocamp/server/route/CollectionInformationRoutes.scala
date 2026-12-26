@@ -15,6 +15,7 @@ import dev.mongocamp.server.route.CollectionSchemaRoutes.sampleOf
 import dev.mongocamp.server.route.CollectionSchemaRoutes.sampleSize
 import dev.mongocamp.server.route.JsonBody.jsonBody
 import dev.mongocamp.server.service.CollectionNameService
+import dev.mongocamp.server.service.ParallelReads
 import dev.mongocamp.server.service.CollectionStatusService
 import dev.mongocamp.server.service.ExistingResourceService
 import dev.mongocamp.server.service.SchemaService
@@ -150,8 +151,8 @@ object CollectionInformationRoutes extends CollectionBaseRoute {
         case None => names
       }
       val selected = if (names.isEmpty) readable else readable.filter(wanted.contains)
-      selected.map(
-        collection => {
+      ParallelReads.map(selected) {
+        collection =>
           val name = prefix + collection
           try {
             val status = collectionStatusOf(name)
@@ -170,8 +171,7 @@ object CollectionInformationRoutes extends CollectionBaseRoute {
           catch {
             case _: Exception => CollectionSummary(name, "unknown", 0, 0, 0, 0, 0, 0, available = false)
           }
-        }
-      )
+      }
     }
   }
 

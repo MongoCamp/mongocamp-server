@@ -181,9 +181,6 @@ object DocumentRoutes extends CollectionBaseRoute with RoutesPlugin {
       val mode          = ExtendedJsonWriter.parseMode(extendedJson)
       val searchRequest = parameter._1
       val collection    = authorizedCollectionRequest.collection
-      val pagingInfo    = parameter._2
-      val rowsPerPage   = pagingInfo.rowsPerPage.getOrElse(PagingFunctions.DefaultRowsPerPage)
-      val page          = pagingInfo.page.getOrElse(1L)
 
       SecretFieldService.checkFilter(collection, searchRequest.filter)
       SecretFieldService.checkSort(collection, searchRequest.sort)
@@ -197,7 +194,7 @@ object DocumentRoutes extends CollectionBaseRoute with RoutesPlugin {
         searchRequest.projection
       )
 
-      val findResult = mongoPaginatedFilter.paginate(rowsPerPage, page, pagingInfo.count)
+      val findResult = mongoPaginatedFilter.paginate(parameter._2)
       val documents = findResult.databaseObjects.map(
         document => SecretFieldService.without(collection, MongoCampBsonConverter.documentToMap(document, mode))
       )

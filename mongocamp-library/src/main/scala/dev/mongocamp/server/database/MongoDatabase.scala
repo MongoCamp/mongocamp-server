@@ -26,10 +26,11 @@ object MongoDatabase extends LazyLogging {
   lazy val CollectionNameTokenCache    = s"${collectionPrefix}token_cache"
   lazy val CollectionNameRateLimits    = s"${collectionPrefix}rate_limits"
   lazy val CollectionNameJobs          = s"${collectionPrefix}jobs"
+  lazy val CollectionNameFileLinks     = s"${collectionPrefix}file_links"
 
   /** The users, roles, configurations and other collections that the server keeps for itself (name without the database). */
   def isServerCollection(name: String): Boolean = {
-    val names = Set(CollectionNameConfiguration, CollectionNameUsers, CollectionNameRoles, CollectionNameTokenCache, CollectionNameRateLimits, CollectionNameJobs)
+    val names = Set(CollectionNameConfiguration, CollectionNameUsers, CollectionNameRoles, CollectionNameTokenCache, CollectionNameRateLimits, CollectionNameJobs, CollectionNameFileLinks)
     names.contains(name) || (collectionPrefix.nonEmpty && name.startsWith(collectionPrefix))
   }
 

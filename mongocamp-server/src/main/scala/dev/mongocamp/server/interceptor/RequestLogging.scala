@@ -11,6 +11,7 @@ import dev.mongocamp.server.event.http.HttpRequestStartEvent
 import dev.mongocamp.server.event.EventSystem
 import dev.mongocamp.server.exception.MongoCampException
 import dev.mongocamp.server.service.ConfigurationService
+import dev.mongocamp.server.service.FileLinkService
 import java.nio.charset.StandardCharsets.UTF_8
 import java.util.Base64
 import org.joda.time.DateTime
@@ -26,14 +27,17 @@ object RequestLogging {
 
   private val LoggedParameters = Set("page", "rowsPerPage", "count")
 
-  /** The address without the values of the query: a filter contains data of the documents. */
-  private[interceptor] def withoutValues(uri: Uri): String = uri
-    .copy(querySegments = uri.querySegments.map {
+  private val SignedLink = s"(${FileLinkService.Path}/)[^/?#]+/?".r
+
+  /** The address without the values of the query: a filter contains data of the documents. Whoever has the token of a file link can download the file. */
+  private[server] def withoutValues(uri: Uri): String = {
+    val withoutQuery = uri.copy(querySegments = uri.querySegments.map {
       case Uri.QuerySegment.KeyValue(key, value, _, _) if !LoggedParameters.contains(key) && value.nonEmpty => Uri.QuerySegment.KeyValue(key, "***")
       case segment: Uri.QuerySegment.KeyValue                                                               => segment
       case _                                                                                                => Uri.QuerySegment.Value("***")
     })
-    .toString
+    SignedLink.replaceAllIn(withoutQuery.toString, found => s"${found.group(1)}***")
+  }
 
   // only a name for the log, the request itself always checks the key in the database
   private val apiKeyUsers = Scaffeine().expireAfterWrite(1.minute).maximumSize(10000).build[String, String]()
