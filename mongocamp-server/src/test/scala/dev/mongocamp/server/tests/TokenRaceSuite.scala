@@ -142,6 +142,20 @@ class TokenRaceSuite extends MongoCampBaseServerSuite {
     assertEquals(tokenCacheDao.count(Map(TokenCache.keyUserId -> userId)).result(), 0L, "a token stayed in the database")
   }
 
+  test("a token that another instance ended is valid for AUTH_REVALIDATE_DURATION at most".tag(ServerInProcess)) {
+    try withUser {
+        user =>
+          revalidateAfter("2s")
+          val token = savedToken(user, 0)
+          // the other instance only changes the database
+          tokenCacheDao.deleteMany(Map("userId" -> userId)).result()
+          assert(TokenCache.validateToken(token).isDefined, "the copy in the memory is not used")
+          Thread.sleep(2100)
+          assertEquals(TokenCache.validateToken(token), None)
+      }
+    finally revalidateAfter("15s")
+  }
+
   test("two refreshs of a token at the same time both get a token that works".tag(ServerInProcess)) {
     withUser {
       user =>
