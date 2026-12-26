@@ -119,9 +119,10 @@ See [Lucene filters](/guide/api-behaviour#lucene-filters).
 | Several instances send their events encrypted with `AUTH_SECRET`, all of them need the same secret and version | Update all instances together |
 | Unexpected errors answer `internal server error` without details | Read the log |
 | The search for users and roles looks for the text, 1.x read it as regular expression | |
+| The definitions in the JSON schema are in `$defs` instead of `definitions`, `$ref` is `#/$defs/Name` | Read `$defs` |
 | Names of definitions in the JSON schema are `Name_1` instead of `Name}_1` | |
 | A field with several types has `anyOf` in the JSON schema instead of `oneOf`, a list in it is described as a list with its elements | Read `anyOf` |
-| The JSON schema only has types of the standard, for example `boolean` instead of `bool` | |
+| The JSON schema only has types of the standard, for example `boolean` instead of `bool`. The type of MongoDB is in `x-bsonType` if it has no equivalent in JSON | |
 
 ## Jobs
 

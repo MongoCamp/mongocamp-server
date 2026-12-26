@@ -1,24 +1,16 @@
-package dev.mongocamp.server.model
+package dev.mongocamp.server.converter
+
+import dev.mongocamp.driver.mongodb.schema.SchemaAnalysisField
 import io.circe.generic.auto._
 import io.circe.generic.semiauto.deriveDecoder
 import io.circe.generic.semiauto.deriveEncoder
 import io.circe.Decoder
 import io.circe.Encoder
-import scala.collection.mutable.ArrayBuffer
 import sttp.tapir.generic.auto._
 import sttp.tapir.Schema
 
-case class SchemaAnalysisField(
-  name: String,
-  fullName: String,
-  fieldTypes: List[SchemaAnalysisFieldType],
-  count: Long,
-  percentageOfParent: Double,
-  subFields: ArrayBuffer[SchemaAnalysisField]
-)
-
 // recursive type: circe auto derivation can not resolve it on Scala 3, so the codecs are derived explicitly (and lazily)
-object SchemaAnalysisField {
+object SchemaAnalysisCodec {
   implicit lazy val schemaAnalysisFieldEncoder: Encoder[SchemaAnalysisField] = deriveEncoder[SchemaAnalysisField]
   implicit lazy val schemaAnalysisFieldDecoder: Decoder[SchemaAnalysisField] = deriveDecoder[SchemaAnalysisField]
   // must be a def, not a lazy val: the derivation needs this schema again for subFields while it is still running and a
