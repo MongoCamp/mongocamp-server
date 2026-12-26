@@ -45,8 +45,8 @@ The configurations can also change by using the configuration routes.
 
 | Configuration        | Description                                                |                                                               Default                                                                |
 |----------------------|------------------------------------------------------------|:------------------------------------------------------------------------------------------------------------------------------------:|
-| CORS_HEADERS_ALLOWED | Used as Access-Control-Allow-Headers                       |                               `["Authorization", "Content-Type", "X-Requested-With", "X-AUTH-APIKEY"]`                               |
-| CORS_HEADERS_EXPOSED | Used as Access-Control-Expose-Headers                      | `["Content-Type", "x-pagination-rows-per-page", "x-pagination-current-page", "x-pagination-count-rows", "x-pagination-count-pages", "x-request-id"]` |
+| CORS_HEADERS_ALLOWED | Used as Access-Control-Allow-Headers                       |                               `["Authorization", "Content-Type", "X-Requested-With", "X-AUTH-APIKEY", "Range", "If-Range", "If-None-Match"]`                               |
+| CORS_HEADERS_EXPOSED | Used as Access-Control-Expose-Headers                      | `["Content-Type", "ETag", "Content-Range", "Accept-Ranges", "x-pagination-rows-per-page", "x-pagination-current-page", "x-pagination-count-rows", "x-pagination-count-pages", "x-request-id"]` |
 | CORS_ORIGINS_ALLOWED | Used as Access-Control-Allow-Origin, empty for all origins |                                                     `["http://localhost:8080"]`                                                      |
 
 ## File

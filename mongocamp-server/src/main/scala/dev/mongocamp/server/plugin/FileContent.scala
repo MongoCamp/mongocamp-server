@@ -1,0 +1,36 @@
+package dev.mongocamp.server.plugin
+
+import org.apache.pekko.stream.scaladsl.Flow
+import org.apache.pekko.stream.scaladsl.Source
+import org.apache.pekko.util.ByteString
+import org.apache.pekko.NotUsed
+
+/** The content of a file for a download.
+  *
+  * @param readPart
+  *   reads a number of bytes from a position (position, number of bytes). Without it the server reads the file from its start and skips what is not needed.
+  */
+case class FileContent(length: Long, contentType: String, source: Source[ByteString, Any], readPart: Option[(Long, Long) => Source[ByteString, Any]] = None) {
+
+  def part(start: Long, bytes: Long): Source[ByteString, Any] = readPart.map(_(start, bytes)).getOrElse(source.via(FileContent.slice(start, bytes)))
+
+}
+
+object FileContent {
+
+  /** Skips the first bytes, sends the given number of bytes and ends the source then. */
+  def slice(skip: Long, bytes: Long): Flow[ByteString, ByteString, NotUsed] =
+    Flow[ByteString]
+      .statefulMap(() => (skip, bytes))(
+        {
+          case ((toSkip, toSend), chunk) =>
+            val rest = chunk.drop(math.min(toSkip, chunk.length.toLong).toInt)
+            val sent = rest.take(math.min(toSend, rest.length.toLong).toInt)
+            ((toSkip - (chunk.length - rest.length), toSend - sent.length), (sent, toSend > sent.length))
+        },
+        _ => None
+      )
+      .takeWhile({ case (_, isMoreNeeded) => isMoreNeeded }, inclusive = true)
+      .collect { case (sent, _) if sent.nonEmpty => sent }
+
+}

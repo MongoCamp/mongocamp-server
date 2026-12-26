@@ -394,6 +394,20 @@ A plain string like `"2024-06-15T12:00:00Z"` in a request body is stored as a da
 
 In the request body of `POST .../documents/search` every field is optional (`{"filter": "name:John"}` is enough). A request that sends all three works as before.
 
+## Download of files
+
+`GET /mongodb/buckets/{bucketName}/files/{fileId}/file` can send a part of a file, to go on with a download or to jump in a video.
+
+| Header of the request | Answer |
+|---|---|
+| `Range: bytes=0-1023`, `bytes=1024-` or `bytes=-500` (the last 500 bytes) | `206` with the bytes and `Content-Range` |
+| `Range` behind the end of the file | `416`, `Content-Range` has the length of the file |
+| `Range` with several parts, or one that is not valid | `200` with the whole file |
+| `Range` and `If-Range` with the `ETag` of an earlier answer | `206` if the file is the same, otherwise `200` with the whole file |
+| `If-None-Match` with the `ETag` of an earlier answer | `304` without content if the file is the same |
+
+The `ETag` belongs to the content and the name of a file, another name changes it.
+
 ## Export
 
 `GET /mongodb/collections/{name}/documents/export` downloads the documents of a collection (read grant). The answer is a stream: every document is written when the database delivers it, so the size of the collection does not matter for the memory of the server, and a client that stops reading stops the export.

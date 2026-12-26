@@ -39,7 +39,26 @@ class GridFsFileAdapter extends FilePlugin {
         // every chunk is an array of its own, no copy needed
         chunk => ByteString.fromArrayUnsafe(chunk.array(), chunk.arrayOffset() + chunk.position(), chunk.remaining())
       )
-    FileContent(fileInformation.length, "application/octet-stream", content)
+    val readPart = Option.when(fileInformation.chunkSize > 0)(readChunks(bucket, fileInformation))
+    FileContent(fileInformation.length, "application/octet-stream", content, readPart)
+  }
+
+  // only the chunks with the wanted bytes, over the index of GridFS
+  private def readChunks(bucket: String, fileInformation: FileInformation)(start: Long, bytes: Long): Source[ByteString, Any] = {
+    val firstChunk = start / fileInformation.chunkSize
+    val lastChunk  = (start + bytes - 1) / fileInformation.chunkSize
+    val chunks = MongoDatabase.databaseProvider
+      .dao(s"$bucket$GridFsBucketChunksSuffix")
+      .collection
+      .find(Map("files_id" -> fileInformation._id, "n" -> Map("$gte" -> firstChunk, "$lte" -> lastChunk)))
+      .sort(Map("n" -> 1))
+      .batchSize(Base.DefaultDownloadChunksPerBatch)
+    Source
+      .fromPublisher(chunks)
+      .map(
+        chunk => ByteString.fromArrayUnsafe(chunk.toBsonDocument.getBinary("data").getData)
+      )
+      .via(FileContent.slice(start - firstChunk * fileInformation.chunkSize, bytes))
   }
 
   override def storeFile(bucket: String, fileName: String, file: File, metadata: Map[String, Any]): InsertResponse = {

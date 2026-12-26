@@ -10,8 +10,8 @@ All URIs are relative to *http://localhost*
 | [**distinct**](CollectionApi.md#distinct) | **POST** /mongodb/collections/{collectionName}/distinct/{field} | Distinct in Collection |
 | [**getCollectionFields**](CollectionApi.md#getCollectionFields) | **GET** /mongodb/collections/{collectionName}/fields | Collection Fields |
 | [**getCollectionInformation**](CollectionApi.md#getCollectionInformation) | **GET** /mongodb/collections/{collectionName} | Collection Information |
-| [**getJsonSchema**](CollectionApi.md#getJsonSchema) | **GET** /mongodb/collections/{collectionName}/schema | Collection Fields |
-| [**getSchemaAnalysis**](CollectionApi.md#getSchemaAnalysis) | **GET** /mongodb/collections/{collectionName}/schema/analysis | Collection Fields |
+| [**getJsonSchema**](CollectionApi.md#getJsonSchema) | **GET** /mongodb/collections/{collectionName}/schema | JSON Schema of a Collection |
+| [**getSchemaAnalysis**](CollectionApi.md#getSchemaAnalysis) | **GET** /mongodb/collections/{collectionName}/schema/analysis | Schema Analysis of a Collection |
 | [**listCollections**](CollectionApi.md#listCollections) | **GET** /mongodb/collections | List of Collections |
 | [**listCollectionsByDatabase**](CollectionApi.md#listCollectionsByDatabase) | **GET** /mongodb/databases/{databaseName}/collections | List of Collections |
 
@@ -190,9 +190,9 @@ Collection Information
 # **getJsonSchema**
 > JsonSchema getJsonSchema(collectionName, sampleSize, depth)
 
-Collection Fields
+JSON Schema of a Collection
 
-    List the Fields in a given collection
+    JSON Schema of the documents in a given collection, detected from a sample
 
 ### Parameters
 
@@ -219,9 +219,9 @@ Collection Fields
 # **getSchemaAnalysis**
 > SchemaAnalysis getSchemaAnalysis(collectionName, sampleSize, depth)
 
-Collection Fields
+Schema Analysis of a Collection
 
-    List the Fields in a given collection
+    Fields of the documents in a given collection with their types and how often they occur
 
 ### Parameters
 
