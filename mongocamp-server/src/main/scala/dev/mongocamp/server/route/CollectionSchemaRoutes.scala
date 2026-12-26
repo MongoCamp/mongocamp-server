@@ -1,11 +1,12 @@
 package dev.mongocamp.server.route
 
 import dev.mongocamp.driver.mongodb._
+import dev.mongocamp.driver.mongodb.schema.JsonSchema
+import dev.mongocamp.driver.mongodb.schema.SchemaAnalysis
+import dev.mongocamp.server.converter.SchemaAnalysisCodec._
 import dev.mongocamp.server.exception.ErrorDescription
 import dev.mongocamp.server.exception.MongoCampException
 import dev.mongocamp.server.model.auth.AuthorizedCollectionRequest
-import dev.mongocamp.server.model.JsonSchema
-import dev.mongocamp.server.model.SchemaAnalysis
 import dev.mongocamp.server.route.JsonBody.jsonBody
 import dev.mongocamp.server.service.ExistingResourceService
 import dev.mongocamp.server.service.SchemaService

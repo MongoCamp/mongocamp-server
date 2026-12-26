@@ -50,7 +50,7 @@ class ResourceUsageSuite extends MongoCampBaseServerSuite {
       (inner, _) => Map("level" -> inner)
     )
     val schema = schemaOf(nested, 8)
-    assertEquals(schema.definitions.keySet, Set("ResourceUsageSchema", "Level", "Level_1", "Level_2", "Level_3", "Level_4", "Level_5"))
+    assertEquals(schema.$defs.keySet, Set("ResourceUsageSchema", "Level", "Level_1", "Level_2", "Level_3", "Level_4", "Level_5"))
   }
 
   test("numbers as keys of an object do not make the json schema grow out of proportion") {
@@ -61,8 +61,8 @@ class ResourceUsageSuite extends MongoCampBaseServerSuite {
       .toMap
     val schema = schemaOf(Map("orders" -> orders), 3)
     // the collection, `orders` and every order
-    assertEquals(schema.definitions.size, 502)
-    assert(schema.definitions.keySet.forall(_.matches("[A-Za-z]+(_[0-9]+)?")), schema.definitions.keySet.take(5).toString)
+    assertEquals(schema.$defs.size, 502)
+    assert(schema.$defs.keySet.forall(_.matches("[A-Za-z]+(_[0-9]+)?")), schema.$defs.keySet.take(5).toString)
   }
 
   test("plain fields are added to the operator of an update, whatever comes first") {
