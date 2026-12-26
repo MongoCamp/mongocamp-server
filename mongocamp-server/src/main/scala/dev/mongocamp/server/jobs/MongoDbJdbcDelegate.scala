@@ -28,17 +28,24 @@ class MongoDbJdbcDelegate extends StdJDBCDelegate {
     changed
   }
 
-  /** Without transactions a trigger can be marked as acquired while its fired trigger is missing, because the connection broke in between. Nobody would execute it
-    * again before all instances are restarted. Quartz selects and acquires within the lock of the cluster, so no other instance is between these two steps now.
+  /** Without transactions a broken connection leaves a trigger that is marked as acquired but that nobody has in hand. It would not be executed again before all
+    * instances are restarted. There are two cases: its fired trigger was not written, or it was written and only the answer got lost.
+    *
+    * Quartz selects and acquires within the lock of the cluster, so no other instance is between the two writes now. The thread that asks here is the only one of
+    * this instance that acquires triggers, and it has executed or released the former ones: a fired trigger of this instance that is only acquired is a remainder.
     */
   override def selectTriggerToAcquire(connection: Connection, noLaterThan: Long, noEarlierThan: Long, maxCount: Int): JList[TriggerKey] = {
-    selectTriggersInState(connection, Constants.STATE_ACQUIRED).asScala
-      .filter(key => selectFiredTriggerRecords(connection, key.getName, key.getGroup).isEmpty)
-      .foreach {
-        key =>
+    selectTriggersInState(connection, Constants.STATE_ACQUIRED).asScala.foreach {
+      key =>
+        val (remainders, others) = selectFiredTriggerRecords(connection, key.getName, key.getGroup).asScala.partition(
+          fired => fired.getSchedulerInstanceId == instanceId && fired.getFireInstanceState == Constants.STATE_ACQUIRED
+        )
+        remainders.foreach(fired => deleteFiredTrigger(connection, fired.getFireInstanceId))
+        if (!others.exists(_.getFireInstanceState == Constants.STATE_ACQUIRED)) {
           logger.warn(s"the trigger $key was acquired by nobody after an interruption, it is released")
           updateTriggerStateFromOtherState(connection, key, Constants.STATE_WAITING, Constants.STATE_ACQUIRED)
-      }
+        }
+    }
     super.selectTriggerToAcquire(connection, noLaterThan, noEarlierThan, maxCount)
   }
 }

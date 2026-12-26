@@ -56,14 +56,19 @@ class StandstillJdbcDelegate extends MongoDbJdbcDelegate {
   }
 }
 
-// the connection breaks after the trigger is marked as acquired and before its fired trigger is written, MongoDB takes nothing back
+// the connection breaks after the trigger is marked as acquired: before its fired trigger is written, or before the answer to it. MongoDB takes nothing back
 object BrokenConnectionJdbcDelegate {
   val breaks = new AtomicInteger(0)
 }
 class BrokenConnectionJdbcDelegate extends MongoDbJdbcDelegate {
   override def insertFiredTrigger(connection: Connection, trigger: OperableTrigger, state: String, job: JobDetail): Int =
-    if (BrokenConnectionJdbcDelegate.breaks.incrementAndGet() == 2) throw new SQLException("the connection is broken")
-    else super.insertFiredTrigger(connection, trigger, state, job)
+    BrokenConnectionJdbcDelegate.breaks.incrementAndGet() match {
+      case 2 => throw new SQLException("the connection is broken")
+      case 4 =>
+        super.insertFiredTrigger(connection, trigger, state, job)
+        throw new SQLException("the connection is broken")
+      case _ => super.insertFiredTrigger(connection, trigger, state, job)
+    }
 }
 
 // two server instances on the same database are simulated by two schedulers (or lock handlers) that only share the database
@@ -288,7 +293,7 @@ class JobClusterSuite extends MongoCampBaseServerSuite {
     try {
       scheduleEvery(scheduler, "broken", 300)
       scheduler.start()
-      eventually(s"the job is not executed after the break, ${BrokenConnectionJdbcDelegate.breaks.get()} attempts")(runs.get() >= 4)
+      eventually(s"the job is not executed after the break, ${BrokenConnectionJdbcDelegate.breaks.get()} attempts")(runs.get() >= 6)
     }
     finally {
       scheduler.deleteJob(new JobKey("broken", "cluster"))
@@ -306,6 +311,14 @@ class JobClusterSuite extends MongoCampBaseServerSuite {
       scheduleEvery(scheduler, "interrupted", 300)
       scheduler.start()
       eventually("the job is not executed")(runs.get() >= 2)
+      // at different steps of the scheduler
+      (1 to 12).foreach {
+        _ =>
+          proxy.interrupt()
+          Thread.sleep(100)
+          proxy.restore()
+          Thread.sleep(ThreadLocalRandom.current().nextLong(400, 900))
+      }
       proxy.interrupt()
       Thread.sleep(3000)
       val atRestore = runs.get()
