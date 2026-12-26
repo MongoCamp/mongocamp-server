@@ -29,6 +29,8 @@ object ErrorCodes {
 
   val rateLimited: Int = 4291
 
+  val tooManyTransfers: Int = 5034
+
   val jobAlreadyAdded: Int    = 4121
   val jobCouldNotUpdated: Int = 4122
   val jobCouldNotFound: Int   = 4041

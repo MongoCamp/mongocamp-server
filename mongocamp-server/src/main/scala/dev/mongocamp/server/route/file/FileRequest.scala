@@ -7,7 +7,7 @@ import java.util.HexFormat
 import scala.util.Try
 
 /** What a client wants of a file, RFC 9110: only if it has another version, or only a part. */
-case class FileRequest(range: Option[String], ifRange: Option[String], ifNoneMatch: Option[String]) {
+case class FileRequest(range: Option[String], ifRange: Option[String], ifNoneMatch: Option[String], isPatient: Boolean = false) {
 
   def isKnown(entityTag: String): Boolean =
     ifNoneMatch.exists(_.split(',').map(_.trim).exists(tag => tag == "*" || tag.stripPrefix("W/") == entityTag))

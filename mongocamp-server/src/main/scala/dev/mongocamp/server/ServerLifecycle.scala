@@ -1,5 +1,6 @@
 package dev.mongocamp.server
 
+import dev.mongocamp.server.file.FileTransfers
 import dev.mongocamp.driver.mongodb.jdbc.MongoJdbcDriver
 import dev.mongocamp.server.auth.AuthHolder
 import dev.mongocamp.server.config.DefaultConfigurations
@@ -18,6 +19,7 @@ import org.apache.pekko.actor.ActorSystem
 import org.apache.pekko.http.scaladsl.server.Route
 import org.apache.pekko.http.scaladsl.Http
 import scala.collection.mutable.ArrayBuffer
+import scala.concurrent.duration.Duration
 import scala.concurrent.duration.DurationInt
 import scala.concurrent.ExecutionContext
 import scala.concurrent.Future
@@ -47,10 +49,11 @@ private[server] trait ServerLifecycle extends RestServer {
     PluginService.loadPlugins()
     ReflectionService.registerClassLoaders(getClass)
     doBeforeServerStartUp()
+    FileTransfers.init()
     Http()
       .newServerAt(interface, port)
       // the address of the client, for the limit of the failed logins
-      .adaptSettings(_.withRemoteAddressAttribute(true))
+      .adaptSettings(settings => settings.withRemoteAddressAttribute(true).withTimeouts(settings.timeouts.withIdleTimeout(idleTimeout(settings.idleTimeout))))
       .bindFlow(runningRequests.count(serverRoute))
       .map(
         serverBinding => {
@@ -71,6 +74,9 @@ private[server] trait ServerLifecycle extends RestServer {
         }
       )
   }
+
+  /** A transfer that waits sends nothing: its connection must not be closed before `FILE_TRANSFER_WAIT_MAX`. */
+  private def idleTimeout(configured: Duration): Duration = configured.max(FileTransfers.longestWait + 1.minute)
 
   /** The version of the database in the log, a warning for a version that is not supported. A database that does not answer never stops the start. */
   private def logMongoDbVersion(): Unit =
@@ -123,6 +129,7 @@ private[server] trait ServerLifecycle extends RestServer {
   override def shutdown(): Unit = synchronized {
     if (!shutdownStarted) {
       shutdownStarted = true
+      FileTransfers.close()
       // first of all: a running request still needs the event system and the request log
       runningRequests.finish(() => binding, MaxWaitForRequests)
       // the last one first: the event system was the first to start and is used by the others

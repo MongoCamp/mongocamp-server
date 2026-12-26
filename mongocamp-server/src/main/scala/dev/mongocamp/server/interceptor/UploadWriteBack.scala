@@ -1,5 +1,6 @@
 package dev.mongocamp.server.interceptor
 
+import dev.mongocamp.server.file.FileTransfers
 import java.io.File
 import java.nio.channels.FileChannel
 import java.nio.file.NoSuchFileException
@@ -14,6 +15,7 @@ import org.apache.pekko.stream.ActorAttributes
 import org.apache.pekko.stream.Attributes
 import org.apache.pekko.util.ByteString
 import org.apache.pekko.NotUsed
+import scala.concurrent.ExecutionContext
 
 /** Writes the temporary files of an upload to the disk step by step. What the system has not written yet counts as memory of the container: some large uploads
   * at the same time filled a container of 512 MB with it, and the system ended the server.
@@ -89,11 +91,16 @@ object UploadWriteBack {
   def prepare(request: HttpRequest): HttpRequest = {
     if (request.entity.contentType.mediaType.isMultipart) {
       val upload                = new UploadWriteBack()
+      val slot                  = request.attribute(FileTransfers.UploadSlotKey)
+      // the body is only read after the login: who has no rights takes no place
+      def flow: Flow[ByteString, ByteString, Any] =
+        slot.fold[Flow[ByteString, ByteString, Any]](upload.flow)(s => Flow.lazyFutureFlow(() => s.start().map(_ => upload.flow)(ExecutionContext.parasitic)))
       val entity: RequestEntity = request.entity match {
         // keeps the length, the limit for the size of a request needs it
-        case default: HttpEntity.Default => default.copy(data = default.data.via(upload.flow))
+        case default: HttpEntity.Default => default.copy(data = default.data.via(flow))
+        case strict: HttpEntity.Strict if slot.isDefined && strict.data.nonEmpty => HttpEntity.Default(strict.contentType, strict.data.length.toLong, strict.dataBytes.via(flow))
         case strict: HttpEntity.Strict   => strict
-        case other                       => other.transformDataBytes(upload.flow)
+        case other                       => other.transformDataBytes(flow)
       }
       request.withEntity(entity).addAttribute(Key, upload)
     }
