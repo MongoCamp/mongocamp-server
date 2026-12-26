@@ -131,7 +131,7 @@ class RequestLimitSuite extends MongoCampBaseServerSuite {
 
   test("the events of update and delete many have all old values, in parts".tag(ServerInProcess)) {
     val events = new LinkedBlockingQueue[Event]()
-    val actor  = EventSystem.startActor(Props(new RequestLimitSuite.QueueActor(events)), "requestLimitSuite")
+    val actor  = EventSystem.startActor(Props(new RequestLimitSuite.QueueActor(events)), s"requestLimitSuite-${System.nanoTime()}")
     EventSystem.subscribe(actor, classOf[UpdateDocumentEvent])
     EventSystem.subscribe(actor, classOf[DeleteDocumentEvent])
     val dao = MongoDatabase.databaseProvider.dao("requestLimitEvents")
