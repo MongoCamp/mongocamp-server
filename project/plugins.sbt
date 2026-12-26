@@ -12,4 +12,3 @@ addSbtPlugin("com.github.sbt" % "sbt-pgp" % "2.3.2")
 addSbtPlugin("dev.quadstingray" % "sbt-json" % "0.8.1")
 
 libraryDependencies += ("com.vdurmont" % "semver4j" % "3.1.0")
-
