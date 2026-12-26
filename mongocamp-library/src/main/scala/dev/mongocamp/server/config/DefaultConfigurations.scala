@@ -51,6 +51,7 @@ object DefaultConfigurations {
   lazy val ConfigKeyConnectionAuthDb           = "CONNECTION_AUTHDB"
   lazy val ConfigKeyFileHandler                = "FILE_HANDLER"
   lazy val ConfigKeyFileCache                  = "FILE_CACHE_AGE"
+  lazy val ConfigKeyFileLinkMaxDuration        = "FILE_LINK_MAX_DURATION"
   lazy val ConfigKeyCorsHeadersAllowed         = "CORS_HEADERS_ALLOWED"
   lazy val ConfigKeyCorsHeadersExposed         = "CORS_HEADERS_EXPOSED"
   lazy val ConfigKeyCorsOriginsAllowed         = "CORS_ORIGINS_ALLOWED"

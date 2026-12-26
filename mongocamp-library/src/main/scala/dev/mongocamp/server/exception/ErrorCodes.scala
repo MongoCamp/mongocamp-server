@@ -23,6 +23,9 @@ object ErrorCodes {
 
   val forbiddenStage: Int             = 4031
   val forbiddenCollectionInStage: Int = 4032
+  val invalidFileLink: Int            = 4034
+
+  val fileLinkExpired: Int = 4101
 
   val rateLimited: Int = 4291
 

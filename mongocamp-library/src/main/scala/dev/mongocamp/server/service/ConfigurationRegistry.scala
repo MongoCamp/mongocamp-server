@@ -75,6 +75,7 @@ private[service] object ConfigurationRegistry {
     DefaultSetting(ConfigKeyAuthToken, MongoCampConfiguration.confTypeBoolean, needsRestartForActivation = true),
     DefaultSetting(ConfigKeyFileHandler, MongoCampConfiguration.confTypeString, needsRestartForActivation = true),
     DefaultSetting(ConfigKeyFileCache, MongoCampConfiguration.confTypeString),
+    DefaultSetting(ConfigKeyFileLinkMaxDuration, MongoCampConfiguration.confTypeDuration),
     DefaultSetting(ConfigKeyCorsHeadersAllowed, MongoCampConfiguration.confTypeStringList),
     DefaultSetting(ConfigKeyCorsHeadersExposed, MongoCampConfiguration.confTypeStringList),
     DefaultSetting(ConfigKeyCorsOriginsAllowed, MongoCampConfiguration.confTypeStringList),

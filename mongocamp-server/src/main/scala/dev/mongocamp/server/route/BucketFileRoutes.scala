@@ -110,9 +110,6 @@ object BucketFileRoutes extends BucketBaseRoute with RoutesPlugin {
   ): Future[Either[(StatusCode, ErrorDescription, ErrorDescription), (List[FileInformation], PaginationInfo)]] = {
     handle {
       val searchRequest = parameter._1
-      val pagingInfo    = parameter._2
-      val rowsPerPage   = pagingInfo.rowsPerPage.getOrElse(PagingFunctions.DefaultRowsPerPage)
-      val page          = pagingInfo.page.getOrElse(1L)
 
       FilterOperatorGuard.check(searchRequest.filter, searchRequest.projection)
       val mongoPaginatedFilter = MongoPaginatedFilter(
@@ -122,7 +119,7 @@ object BucketFileRoutes extends BucketBaseRoute with RoutesPlugin {
         searchRequest.projection
       )
 
-      val findResult = mongoPaginatedFilter.paginate(rowsPerPage, page, pagingInfo.count)
+      val findResult = mongoPaginatedFilter.paginate(parameter._2)
       (
         findResult.databaseObjects.map(
           dbFile => FileInformation(dbFile)
