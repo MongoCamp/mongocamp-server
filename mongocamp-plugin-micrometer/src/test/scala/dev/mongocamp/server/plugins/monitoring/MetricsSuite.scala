@@ -30,6 +30,8 @@ class MetricsSuite extends MicrometerBaseServerSuite {
     // there before the first failure, for alerts
     val failures = eventMetrics.map(_.name).filter(_.startsWith("mongocamp.failures."))
     assert(failures.contains("mongocamp.failures.job") && failures.contains("mongocamp.failures.database.request"), failures.toString)
+    val transfers = eventMetrics.map(_.name).filter(_.startsWith("mongocamp.transfers."))
+    assertEquals(transfers.size, 8, transfers.toString)
   }
 
 }
