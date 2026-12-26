@@ -1,0 +1,67 @@
+package dev.mongocamp.server.plugin.s3
+
+import com.sun.net.httpserver.HttpServer
+import java.net.InetSocketAddress
+import java.net.URI
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import org.apache.pekko.actor.ActorSystem
+import org.apache.pekko.stream.scaladsl.Sink
+import org.apache.pekko.util.ByteString
+import scala.concurrent.duration.DurationInt
+import scala.concurrent.Await
+import software.amazon.awssdk.auth.credentials.AwsBasicCredentials
+import software.amazon.awssdk.auth.credentials.StaticCredentialsProvider
+import software.amazon.awssdk.http.urlconnection.UrlConnectionHttpClient
+import software.amazon.awssdk.regions.Region
+import software.amazon.awssdk.services.s3.S3Client
+
+class S3StorageSuite extends munit.FunSuite {
+
+  private val Content = Array.tabulate[Byte](300000)(i => (i * 31).toByte)
+
+  test("downloads that S3 does not answer yet do not stop the other ones") {
+    val waiting = new CountDownLatch(40)
+    val answer  = new CountDownLatch(1)
+    val server  = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0)
+    server.setExecutor(Executors.newVirtualThreadPerTaskExecutor())
+    server.createContext(
+      "/",
+      exchange => {
+        if (exchange.getRequestURI.getPath.endsWith("slow")) {
+          waiting.countDown()
+          answer.await(60, TimeUnit.SECONDS)
+        }
+        exchange.sendResponseHeaders(200, Content.length)
+        exchange.getResponseBody.write(Content)
+        exchange.close()
+      }
+    )
+    server.start()
+    implicit val system: ActorSystem = ActorSystem("s3-storage")
+    try {
+      val client = S3Client
+        .builder()
+        .httpClient(UrlConnectionHttpClient.create())
+        .region(Region.US_EAST_1)
+        .credentialsProvider(StaticCredentialsProvider.create(AwsBasicCredentials.create("test", "test")))
+        .endpointOverride(URI.create(s"http://127.0.0.1:${server.getAddress.getPort}"))
+        .forcePathStyle(true)
+        .build()
+      val storage           = new S3Storage(client, "bucket")
+      def read(key: String) = storage.read(key).runWith(Sink.fold(ByteString.empty)(_ ++ _))
+      val slow              = List.fill(40)(read("slow"))
+      assert(waiting.await(20, TimeUnit.SECONDS), s"${waiting.getCount} downloads were not sent to S3")
+      assertEquals(Await.result(read("fast"), 10.seconds), ByteString(Content))
+      answer.countDown()
+      slow.foreach(download => assertEquals(Await.result(download, 20.seconds), ByteString(Content)))
+    }
+    finally {
+      answer.countDown()
+      Await.result(system.terminate(), 20.seconds)
+      server.stop(0)
+    }
+  }
+
+}

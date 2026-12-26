@@ -6,9 +6,13 @@ import dev.mongocamp.server.service.ConfigurationService
 import java.net.URI
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
+import java.util.concurrent.Executors
 import org.apache.pekko.stream.scaladsl.Source
 import org.apache.pekko.util.ByteString
+import org.apache.pekko.Done
 import org.apache.pekko.NotUsed
+import scala.concurrent.ExecutionContext
+import scala.concurrent.Future
 import scala.jdk.CollectionConverters._
 import software.amazon.awssdk.core.checksums.RequestChecksumCalculation
 import software.amazon.awssdk.core.checksums.ResponseChecksumValidation
@@ -55,10 +59,14 @@ class S3Storage(client: S3Client, val bucket: String) {
     *   the position of the first byte and the number of bytes
     */
   def read(key: String, part: Option[(Long, Long)] = None): Source[ByteString, NotUsed] =
-    Source.unfoldResource[ByteString, Download](
-      () => new Download(client.getObject(getRequest(key, part))),
-      _.next(),
-      _.close()
+    Source.unfoldResourceAsync[ByteString, Download](
+      () => Future(new Download(client.getObject(getRequest(key, part)))),
+      download => Future(download.next()),
+      download =>
+        Future {
+          download.close()
+          Done
+        }
     )
 
   private def getRequest(key: String, part: Option[(Long, Long)]): GetObjectRequest = {
@@ -88,6 +96,10 @@ object S3Storage {
 
   private val ChunkBytes = 64 * 1024
 
+  /** The threads of Pekko for blocking calls are only 16 for all: if S3 answers slowly, they all wait for new downloads and nobody reads the running ones. */
+  private implicit val virtualThreads: ExecutionContext =
+    ExecutionContext.fromExecutor(Executors.newThreadPerTaskExecutor(Thread.ofVirtual().name("mongocamp-s3-", 0).factory()))
+
   /** The settings need a restart, so there is one client for all requests. */
   lazy val default: S3Storage = {
     val bucket = text(S3Plugin.ConfigKeyBucket)
@@ -112,7 +124,7 @@ object S3Storage {
   private def text(key: String): Option[String] = Option(ConfigurationService.getConfigValue[String](key)).map(_.trim).filter(_.nonEmpty)
 
   private class Download(content: ResponseInputStream[GetObjectResponse]) {
-    private var isComplete = false
+    @volatile private var isComplete = false
 
     def next(): Option[ByteString] = {
       val bytes = content.readNBytes(ChunkBytes)
