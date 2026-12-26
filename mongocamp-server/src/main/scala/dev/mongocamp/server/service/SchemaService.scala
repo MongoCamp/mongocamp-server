@@ -1,34 +1,39 @@
 package dev.mongocamp.server.service
 
-import dev.mongocamp.server.converter.TapirSchema
+import dev.mongocamp.driver.mongodb.schema.JsonSchema
+import dev.mongocamp.driver.mongodb.schema.SchemaAnalysis
+import dev.mongocamp.driver.mongodb.schema.SchemaAnalysisField
+import dev.mongocamp.driver.mongodb.schema.SchemaExplorer
+import dev.mongocamp.server.database.MongoDatabase
 import dev.mongocamp.server.model.auth.AuthorizedCollectionRequest
-import dev.mongocamp.server.model.JsonSchema
+import dev.mongocamp.server.model.FieldInfo
+import dev.mongocamp.server.model.FieldTypeCount
 
-/** The entry point for everything about the schema of a collection. */
-object SchemaService extends TapirSchema {
+/** The schema of a collection, the analysis itself is part of the mongodb-driver. */
+object SchemaService {
 
-  export JsonSchemaWriter.convertFieldType
-  export JsonSchemaWriter.JsonSchemaFieldType
-  export SchemaAnalyzer.analyzeSchema
-  export SchemaAnalyzer.emptyField
-  export SchemaAnalyzer.fieldInfos
-  export SchemaAnalyzer.flattenFields
-  export SchemaPipelineBuilder.addToParents
-  export SchemaPipelineBuilder.createBranch
-  export SchemaPipelineBuilder.createLet
-  export SchemaPipelineBuilder.createTypeField
-  export SchemaPipelineBuilder.fieldValue
-  export SchemaPipelineBuilder.generateFieldName
-  export SchemaPipelineBuilder.processArray
-  export SchemaPipelineBuilder.processArrayField
-  export SchemaPipelineBuilder.processField
-  export SchemaPipelineBuilder.processObject
-  export SchemaPipelineBuilder.processObjectField
-  export SchemaPipelineBuilder.AggregationField
+  private val explorer = new SchemaExplorer()
 
-  def detectSchema(authorizedCollectionRequest: AuthorizedCollectionRequest, depth: Int, sample: Option[Int]): JsonSchema = {
-    val analysis = analyzeSchema(authorizedCollectionRequest, depth, sample)
-    JsonSchemaWriter.write(authorizedCollectionRequest.collection, analysis.fields.toList)
-  }
+  def analyzeSchema(authorizedCollectionRequest: AuthorizedCollectionRequest, depth: Int, sample: Option[Int]): SchemaAnalysis =
+    explorer.analyzeSchema(MongoDatabase.databaseProvider.dao(authorizedCollectionRequest.collection), depth, sample)
+
+  def detectSchema(authorizedCollectionRequest: AuthorizedCollectionRequest, depth: Int, sample: Option[Int]): JsonSchema =
+    explorer.detectSchema(MongoDatabase.databaseProvider.dao(authorizedCollectionRequest.collection), depth, sample)
+
+  /** The fields of the analysis as a flat list: one entry per path with the types of its values and how often they were found. */
+  def fieldInfos(authorizedCollectionRequest: AuthorizedCollectionRequest, depth: Int, sample: Option[Int]): List[FieldInfo] =
+    flattenFields(analyzeSchema(authorizedCollectionRequest, depth, sample).fields)
+
+  private def flattenFields(fields: Iterable[SchemaAnalysisField]): List[FieldInfo] =
+    fields.toList.flatMap(
+      field =>
+        FieldInfo(
+          // the driver separates the elements of a list like a field: `tags.[]`
+          field.fullName.replace(".[]", "[]"),
+          field.fieldTypes.map(
+            fieldType => FieldTypeCount(fieldType.fieldType, fieldType.count)
+          )
+        ) :: flattenFields(field.subFields)
+    )
 
 }

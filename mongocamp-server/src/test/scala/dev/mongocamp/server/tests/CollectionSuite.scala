@@ -4,6 +4,7 @@ import dev.mongocamp.driver.mongodb._
 import dev.mongocamp.server.database.MongoDatabase
 import dev.mongocamp.server.test.client.api.CollectionApi
 import dev.mongocamp.server.test.client.api.DatabaseApi
+import dev.mongocamp.server.test.client.api.DocumentApi
 import dev.mongocamp.server.test.client.model.MongoAggregateRequest
 import dev.mongocamp.server.test.client.model.PipelineStage
 import dev.mongocamp.server.test.MongoCampBaseServerSuite
@@ -12,6 +13,7 @@ class CollectionSuite extends MongoCampBaseServerSuite {
 
   lazy val collectionApi: CollectionApi = CollectionApi()
   lazy val databaseApi: DatabaseApi     = DatabaseApi()
+  lazy val documentsApi: DocumentApi    = DocumentApi()
 
   test("list all collections as admin".tag(ServerInProcess)) {
     // Quartz creates this collection when the first one-shot trigger is stored, which depends on the order of the suites
@@ -217,15 +219,30 @@ class CollectionSuite extends MongoCampBaseServerSuite {
     def jsonSchema(collection: String) = executeRequestToResponse(collectionApi.getJsonSchema("", "", adminBearerToken, "")(collection))
     val users                          = jsonSchema("users")
     val pokemon                        = jsonSchema("pokemon")
-    assertEquals(pokemon.definitions.contains(users.$ref), false, s"definitions of `users` (${users.$ref}) are part of the schema of `pokemon`")
-    assertEquals(users.definitions.contains(pokemon.$ref), false, s"definitions of `pokemon` (${pokemon.$ref}) are part of the schema of `users`")
-    assertEquals(jsonSchema("users").definitions.keySet, users.definitions.keySet)
+    assertEquals(pokemon.$defs.contains(users.$ref), false, s"definitions of `users` (${users.$ref}) are part of the schema of `pokemon`")
+    assertEquals(users.$defs.contains(pokemon.$ref), false, s"definitions of `pokemon` (${pokemon.$ref}) are part of the schema of `users`")
+    assertEquals(jsonSchema("users").$defs.keySet, users.$defs.keySet)
   }
 
   test("check schema of `pokemon` collection") {
     val jsonSchema = executeRequestToResponse(collectionApi.getJsonSchema("", "", adminBearerToken, "")("pokemon"))
     assertEquals(jsonSchema.$schema, "https://json-schema.org/draft/2020-12/schema")
-    ""
+    assertEquals(jsonSchema.$ref, "#/$defs/Pokemon")
+    assert(jsonSchema.$defs.contains("Pokemon"), jsonSchema.$defs.keySet.toString)
+  }
+
+  test("a list and a field with several types in the json schema") {
+    val collection = "jsonSchemaTypes"
+    val documents  = Seq[Map[String, Any]](Map("tags" -> List("a", 1), "value" -> "text"), Map("tags" -> List("b"), "value" -> Map("city" -> "c")))
+    executeRequestToResponse(documentsApi.insertMany("", "", adminBearerToken, "")(collection, documents))
+    val definitions = executeRequestToResponse(collectionApi.getJsonSchema("", "", adminBearerToken, "")(collection)).$defs
+    executeRequestToResponse(collectionApi.deleteCollection("", "", adminBearerToken, "")(collection))
+    val properties = definitions("JsonSchemaTypes").properties
+    assertEquals(properties("_id")("type").toString, "string")
+    assertEquals(properties("tags")("type").toString, "array")
+    assert(properties("tags")("items").toString.contains("anyOf"), properties("tags").toString)
+    assert(properties("value")("anyOf").toString.contains("#/$defs/Value"), properties("value").toString)
+    assertEquals(definitions("Value").properties.keySet, Set("city"))
   }
 
 }
