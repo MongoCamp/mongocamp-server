@@ -26,7 +26,11 @@ object FileTransfers extends LazyLogging {
 
   private val MB = 1024L * 1024
 
-  // measured, see the guide for operators
+  // classes, compiled code, garbage collector and threads, see docker/start.sh
+  private val BesidesTheHeap = 245 * MB
+  private val SmallestBudget = 8 * MB
+
+  // measured with 100 clients: with 512 MB 20 MB for uploads are stable, 46 MB ended the container
   private[file] val LargestUpload   = 2 * MB
   private[file] val LargestDownload = 2 * MB
 
@@ -36,10 +40,9 @@ object FileTransfers extends LazyLogging {
   private lazy val initialized: Unit = {
     val heap       = Runtime.getRuntime.maxMemory()
     val limit      = containerLimit.filter(_ > heap)
-    val waitingMax = setting(DefaultConfigurations.ConfigKeyFileTransferWaitingMax).getOrElse(limit.map(l => (l - heap) / (2 * MB)).getOrElse(256L))
-    val waiting    = math.min(math.max(waitingMax, 1), Int.MaxValue).toInt
+    val waiting    = ConfigurationService.getConfigValue[Long](DefaultConfigurations.ConfigKeyFileTransferWaitingMax).toInt
     if (uploads == null) {
-      val automatic = limit.map(l => (l - heap) * 15 / 100).getOrElse(heap / 10)
+      val automatic = limit.map(l => math.max((l - heap - BesidesTheHeap) / 3, SmallestBudget)).getOrElse(heap / 10)
       uploads = new TransferBudget(setting(DefaultConfigurations.ConfigKeyFileUploadMemoryMaxBytes).getOrElse(automatic), LargestUpload, waiting)
     }
     if (downloads == null) {
@@ -58,6 +61,16 @@ object FileTransfers extends LazyLogging {
       .find(_ < (1L << 50))
 
   def init(): Unit = initialized
+
+  def uploadState: TransferState = {
+    init()
+    uploads.state
+  }
+
+  def downloadState: TransferState = {
+    init()
+    downloads.state
+  }
 
   /** Transfers that still wait must not delay the end of the server. */
   def close(): Unit = List(uploads, downloads).filter(_ != null).foreach(_.close())

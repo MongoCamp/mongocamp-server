@@ -64,6 +64,7 @@ See [Lucene filters](/guide/api-behaviour#lucene-filters).
 | An empty password is refused with `400` | |
 | A new password needs at least 8 characters | Nothing for the existing ones, they still work. Change `AUTH_PASSWORD_MIN_LENGTH` for another minimum |
 | `429` also after 100 wrong API keys of one address, a key that was used before still works | Change `RATE_LIMIT_ADDRESS` |
+| `503` with `Retry-After` for an upload or download of a file if the server has no memory for a further one after 30 seconds | Send the request again, or use `?wait=true`. More memory for the server allows more transfers at the same time |
 | The sessions of versions before 1.9.2 end | A new login |
 | Deleting a role removes its name from all users, a later role with the same name does not give them its rights | Give the users the new role |
 | The name of a collection or bucket in a grant has to match exactly, 1.x ignored upper and lower case | Correct the names in the roles |
