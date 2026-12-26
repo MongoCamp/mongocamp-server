@@ -6,8 +6,9 @@ import dev.mongocamp.server.database.MongoDatabase
 import java.util.concurrent.TimeUnit
 import java.util.Date
 import org.mongodb.scala.bson.conversions.Bson
+import org.mongodb.scala.model.FindOneAndUpdateOptions
 import org.mongodb.scala.model.IndexOptions
-import org.mongodb.scala.model.UpdateOptions
+import org.mongodb.scala.model.ReturnDocument
 import org.mongodb.scala.Document
 import scala.util.Try
 
@@ -27,29 +28,31 @@ class MongoLoginCounter(protected val clock: () => Long = () => System.currentTi
   private def idFilter(key: String): Bson = Map("_id" -> s"$key#s")
 
   def count(key: String, windowMillis: Long): Double = {
-    val now   = clock()
-    val index = now / windowMillis
+    val now = clock()
     collection
       .find[Document](idFilter(key))
       .resultOption()
-      .map {
-        found =>
-          val document        = found.toBsonDocument
-          def number(f: String) = document.getNumber(f).longValue()
-          number("index") match {
-            // a later window: the clock of another instance is ahead
-            case stored if stored >= index     => weighted(number("current"), number("previous"), windowMillis, now)
-            case stored if stored == index - 1 => weighted(0, number("current"), windowMillis, now)
-            case _                             => 0.0
-          }
-      }
+      .map(countOf(_, windowMillis, now))
       .getOrElse(0.0)
   }
 
+  private def countOf(found: Document, windowMillis: Long, now: Long): Double = {
+    val index             = now / windowMillis
+    val document          = found.toBsonDocument
+    def number(f: String) = document.getNumber(f).longValue()
+    number("index") match {
+      // a later window: the clock of another instance is ahead
+      case stored if stored >= index     => weighted(number("current"), number("previous"), windowMillis, now)
+      case stored if stored == index - 1 => weighted(0, number("current"), windowMillis, now)
+      case _                             => 0.0
+    }
+  }
+
   /** The window is rotated and counted in one update, which is atomic across the instances. */
-  def add(key: String, windowMillis: Long): Unit = {
+  def add(key: String, windowMillis: Long): Double = {
     indexes
-    val index                                 = clock() / windowMillis
+    val now                                   = clock()
+    val index                                 = now / windowMillis
     def or(field: String, default: Any)       = Map("$ifNull" -> List("$" + field, default))
     val same                                  = Map("$gte" -> List(or("index", -1L), index))
     val following                             = Map("$eq" -> List(or("index", -1L), index - 1))
@@ -67,7 +70,8 @@ class MongoLoginCounter(protected val clock: () => Long = () => System.currentTi
         "expiresAt" -> Map("$max" -> List(or("expiresAt", new Date(0)), new Date((index + 2) * windowMillis)))
       )
     )
-    def run() = collection.updateOne(idFilter(key), Seq(update), UpdateOptions().upsert(true)).result()
+    val options = FindOneAndUpdateOptions().upsert(true).returnDocument(ReturnDocument.AFTER)
+    def run()   = countOf(collection.findOneAndUpdate(idFilter(key), Seq(update), options).result(), windowMillis, now)
     try run()
     catch {
       // two instances inserted the document at the same time: count again

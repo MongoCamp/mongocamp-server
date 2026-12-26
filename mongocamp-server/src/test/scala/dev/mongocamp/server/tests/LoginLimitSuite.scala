@@ -7,6 +7,7 @@ import dev.mongocamp.server.test.client.api.AdminApi
 import dev.mongocamp.server.test.client.model.UserInformation
 import dev.mongocamp.server.test.MongoCampBaseServerSuite
 import dev.mongocamp.server.test.TestServer
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.Executors
 import java.util.Base64
 import scala.concurrent.duration.DurationInt
@@ -97,6 +98,17 @@ class LoginLimitSuite extends MongoCampBaseServerSuite {
     withUser("limitParallelUser") {
       assertEquals(parallel(60)(login("limitParallelUser", "wrong" + math.random()).code.code), Map(401 -> 10, 429 -> 50))
     }
+  }
+
+  test("failed logins of one user from many addresses at the same time do not get past the limit of the user") {
+    val addresses = new AtomicInteger()
+    assertEquals(updateConfiguration("RATE_LIMIT_USER", "\"5/15m\"").code.code, 200)
+    try
+      withProxyCount(1) {
+        val codes = parallel(40)(login("limitSprayedUser", "wrong", Map("X-Forwarded-For" -> s"10.9.8.${addresses.incrementAndGet()}")).code.code)
+        assertEquals(codes, Map(401 -> 5, 429 -> 35))
+      }
+    finally assertEquals(updateConfiguration("RATE_LIMIT_USER", "\"100/15m\"").code.code, 200)
   }
 
   test("many requests at the same time with the right password are not refused") {
