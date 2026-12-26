@@ -15,7 +15,6 @@ import sttp.client3.Response
 import sttp.client3.ResponseException
 
 trait MongoCampBaseServerSuite extends munit.FunSuite {
-  System.setProperty("PLUGINS_MODULES", "[\"dev.mongocamp:mongocamp-test-server_2.13:0.5.0\"]")
   System.setProperty("DOCS_SWAGGER", "true")
 
   /** Tests that change or read the state of the server process, they are ignored if the server is not running in this JVM. */
@@ -83,6 +82,7 @@ trait MongoCampBaseServerSuite extends munit.FunSuite {
   private def resetDatabase(): Unit = synchronized {
     if (TestServer.isServerRunning) {
       val databasesToIgnore = List("admin", "config", "local")
+      TestDatabaseGuard.check(databasesToIgnore)
       MongoDatabase.databaseProvider.databaseNames.foreach(
         db => {
           if (!databasesToIgnore.contains(db)) {
