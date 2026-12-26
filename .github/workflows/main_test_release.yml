@@ -59,6 +59,8 @@ jobs:
   release:
     needs: image-test
     runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.released.outputs.version }}
     permissions:
       contents: write
     steps:
@@ -106,7 +108,42 @@ jobs:
           echo "$DOCKERHUB_PASSWORD" | docker login -u "$DOCKERHUB_USER" --password-stdin
           git config --global user.email "ci@mongocamp.dev"
           git config --global user.name "MongoCamp CI"
+          git describe --tags --abbrev=0 --match 'v*' > "$RUNNER_TEMP/tag-before"
           sbt ci-release
+      - name: Released version
+        id: released
+        run: |
+          TAG="$(git describe --tags --abbrev=0 --match 'v*')"
+          if [ "$TAG" != "$(cat "$RUNNER_TEMP/tag-before")" ]; then echo "version=${TAG#v}" >> "$GITHUB_OUTPUT"; fi
+
+  # the image of the release for arm64. The AOT cache has to be made on this architecture, an emulation is not enough
+  image-arm64:
+    needs: release
+    if: needs.release.outputs.version != ''
+    runs-on: ubuntu-24.04-arm
+    env:
+      IMAGE: mongocamp/mongocamp-server
+      VERSION: ${{ needs.release.outputs.version }}
+    steps:
+      - name: Git Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: v${{ needs.release.outputs.version }}
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - name: Login to Docker Hub
+        env:
+          DOCKERHUB_USER: ${{ secrets.DOCKERHUB_USER }}
+          DOCKERHUB_PASSWORD: ${{ secrets.DOCKERHUB_PASSWORD }}
+        run: echo "$DOCKERHUB_PASSWORD" | docker login -u "$DOCKERHUB_USER" --password-stdin
+      - name: Build and push the image for arm64
+        run: docker buildx build --platform=linux/arm64 --tag "$IMAGE:$VERSION-arm64" --sbom=true --provenance=mode=max --push .
+      - name: One tag for both architectures
+        run: |
+          docker buildx imagetools create --tag "$IMAGE:$VERSION" --tag "$IMAGE:${VERSION%.*}" --tag "$IMAGE:${VERSION%%.*}" --tag "$IMAGE:latest" \
+            "$IMAGE:$VERSION-amd64" "$IMAGE:$VERSION-arm64"
+          docker buildx imagetools inspect "$IMAGE:$VERSION" | tee "$RUNNER_TEMP/platforms"
+          grep -q linux/amd64 "$RUNNER_TEMP/platforms" && grep -q linux/arm64 "$RUNNER_TEMP/platforms"
 
   sync-readme:
     needs: release

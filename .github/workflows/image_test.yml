@@ -9,7 +9,12 @@ permissions:
 
 jobs:
   image-test:
-    runs-on: ubuntu-latest
+    # the AOT cache only works on the architecture that made it, so each image is built and tested on its own one
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ ubuntu-latest, ubuntu-24.04-arm ]
     steps:
       - name: Git Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -22,7 +27,7 @@ jobs:
       - name: Test the start script
         run: docker run --rm -v "$PWD/docker:/docker:ro" --entrypoint bash eclipse-temurin:25-jre /docker/test-start.sh
       - name: Build Docker Container
-        run: docker buildx build --platform=linux/amd64 . --load --tag mongocamp-server:test
+        run: docker buildx build . --load --tag mongocamp-server:test
       - name: Known vulnerabilities of the image
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
