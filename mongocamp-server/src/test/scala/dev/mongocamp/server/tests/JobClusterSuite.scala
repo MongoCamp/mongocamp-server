@@ -4,6 +4,7 @@ import better.files.Resource
 import dev.mongocamp.driver.mongodb._
 import dev.mongocamp.server.database.MongoDatabase
 import dev.mongocamp.server.jobs.CleanUpTokenJob
+import dev.mongocamp.server.jobs.MongoDbJdbcDelegate
 import dev.mongocamp.server.jobs.MongoDbLockHandler
 import dev.mongocamp.server.test.MongoCampBaseServerSuite
 import java.sql.Connection
@@ -13,7 +14,6 @@ import java.util.concurrent.ThreadLocalRandom
 import java.util.Date
 import java.util.Properties
 import org.mongodb.scala.bson.collection.immutable.Document
-import org.quartz.impl.jdbcjobstore.StdJDBCDelegate
 import org.quartz.impl.SchedulerRepository
 import org.quartz.impl.StdSchedulerFactory
 import org.quartz.spi.OperableTrigger
@@ -21,6 +21,7 @@ import org.quartz.utils.DBConnectionManager
 import org.quartz.utils.HikariCpPoolingConnectionProvider
 import org.quartz.Job
 import org.quartz.JobBuilder
+import org.quartz.JobDetail
 import org.quartz.Scheduler
 import org.quartz.SimpleScheduleBuilder
 import org.quartz.TriggerBuilder
@@ -29,11 +30,25 @@ import scala.concurrent.duration.DurationInt
 import scala.jdk.CollectionConverters._
 
 // a slow database: another instance can fire the trigger between reading it and changing its state
-class SlowJdbcDelegate extends StdJDBCDelegate {
+class SlowJdbcDelegate extends MongoDbJdbcDelegate {
   override def selectTrigger(connection: Connection, triggerKey: TriggerKey): OperableTrigger = {
     val trigger = super.selectTrigger(connection, triggerKey)
     Thread.sleep(ThreadLocalRandom.current().nextLong(60))
     trigger
+  }
+}
+
+// the instance stood still between acquiring and firing the trigger: another one took it for failed and removed its fired triggers
+object StandstillJdbcDelegate {
+  val lostFireInstances = new ConcurrentLinkedQueue[String]()
+}
+class StandstillJdbcDelegate extends MongoDbJdbcDelegate {
+  override def updateFiredTrigger(connection: Connection, trigger: OperableTrigger, state: String, job: JobDetail): Int = {
+    if (StandstillJdbcDelegate.lostFireInstances.isEmpty) {
+      StandstillJdbcDelegate.lostFireInstances.add(trigger.getFireInstanceId)
+      deleteFiredTriggers(connection, instanceId)
+    }
+    super.updateFiredTrigger(connection, trigger, state, job)
   }
 }
 
@@ -72,13 +87,13 @@ class JobClusterSuite extends MongoCampBaseServerSuite {
     thread
   }
 
-  private def newScheduler(instanceId: String): Scheduler = {
+  private def newScheduler(instanceId: String, delegate: Class[?] = classOf[SlowJdbcDelegate]): Scheduler = {
     val properties = new Properties()
     properties.load(Resource.getAsStream("quartz.properties"))
     properties.setProperty("org.quartz.scheduler.instanceName", schedulerName)
     properties.setProperty("org.quartz.scheduler.instanceId", instanceId)
     properties.setProperty("org.quartz.jobStore.tablePrefix", tablePrefix)
-    properties.setProperty("org.quartz.jobStore.driverDelegateClass", classOf[SlowJdbcDelegate].getName)
+    properties.setProperty("org.quartz.jobStore.driverDelegateClass", delegate.getName)
     // a scheduler closes its data source on shutdown, so it must not be the one of the server
     val dataSource = s"clusterTest-$instanceId"
     val jdbcUrl    = s"jdbc:mongodb://${System.getProperty("CONNECTION_HOST")}:${System.getProperty("CONNECTION_PORT")}/${System.getProperty("CONNECTION_DATABASE")}"
@@ -162,7 +177,7 @@ class JobClusterSuite extends MongoCampBaseServerSuite {
   }
 
   test("every fire time of a trigger is executed once in the cluster") {
-    val schedulers = List("instance-1", "instance-2", "instance-3").map(newScheduler)
+    val schedulers = List("instance-1", "instance-2", "instance-3").map(newScheduler(_))
     val fireCount  = 40
     val start      = new Date(System.currentTimeMillis() + 3000)
     val triggers   = (1 to 2).map(i => s"trigger-$i")
@@ -192,4 +207,25 @@ class JobClusterSuite extends MongoCampBaseServerSuite {
     assertEquals(executions.size, triggers.size * fireCount)
   }
 
+  test("a trigger that another instance took over during a standstill is not executed") {
+    val executed  = new ConcurrentLinkedQueue[String]()
+    val scheduler = newScheduler("standstill", classOf[StandstillJdbcDelegate])
+    val job: Job  = context => executed.add(context.getFireInstanceId)
+    scheduler.setJobFactory((_, _) => job)
+    try {
+      scheduler.scheduleJob(
+        JobBuilder.newJob(classOf[CleanUpTokenJob]).withIdentity("standstill", "cluster").build(),
+        TriggerBuilder.newTrigger().withIdentity("standstill", "cluster").startNow().build()
+      )
+      scheduler.start()
+      val deadline = System.currentTimeMillis() + 60.seconds.toMillis
+      while (scheduler.getTrigger(new TriggerKey("standstill", "cluster")) != null && System.currentTimeMillis() < deadline) Thread.sleep(100)
+    }
+    finally scheduler.shutdown(true)
+    val lost = StandstillJdbcDelegate.lostFireInstances.asScala.toList
+    assertEquals(lost.size, 1)
+    assertEquals(executed.asScala.toList.intersect(lost), Nil)
+    // nobody else has executed it here, so it is fired again
+    assertEquals(executed.size(), 1)
+  }
 }
