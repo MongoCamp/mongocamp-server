@@ -219,7 +219,8 @@ class MongoAuthHolder extends EditableAuthHolder with LazyLogging {
     updateResult.wasAcknowledged() && updateResult.getModifiedCount == 1
   }
 
-  override def updateApiKeyUser(userId: String): String = {
+  // synchronized: the tokens must not get the user from before a change of the roles
+  override def updateApiKeyUser(userId: String): String = adminChange.synchronized {
     findUser(userId)
     val apiKey       = SecureRandomText.alphanumeric(ConfigurationService.getConfigValue[Long](DefaultConfigurations.ConfigKeyAuthApiKeyLength).toInt)
     val updateResult = setFields(Map(KeyUserId -> userId), apiKeyFields(apiKey))
