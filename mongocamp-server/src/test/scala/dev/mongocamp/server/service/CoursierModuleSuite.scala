@@ -1,5 +1,6 @@
 package dev.mongocamp.server.service
 
+import better.files.File
 import com.typesafe.scalalogging.LazyLogging
 import coursier.core.Module
 import coursier.core.ModuleName
@@ -16,7 +17,13 @@ class CoursierModuleSuite extends MongoCampBaseServerSuite with LazyLogging {
   override protected def onlyServerInProcess: Boolean = true
 
   // the tests load from public repositories, a slow answer is not an error
-  override val munitTimeout: Duration = 3.minutes
+  override val munitTimeout: Duration = 5.minutes
+
+  // the limit of munit cannot stop a waiting thread: a repository that did not answer kept a run for almost an hour
+  private def load(module: String): List[File] =
+    CoursierModuleService
+      .withinTime(2.minutes, CoursierModuleService.loadMavenConfiguredDependencies(List(module)))
+      .getOrElse(fail(s"$module was not loaded within 2 minutes"))
 
   test("plugin resolution excludes the server and the scala libraries for every scala version") {
     val excluded = CoursierModuleService.resolutionExclusions.map(
@@ -41,7 +48,7 @@ class CoursierModuleSuite extends MongoCampBaseServerSuite with LazyLogging {
   }
 
   test("fetch dependencies for mongocamp driver") {
-    val mavenFiles = CoursierModuleService.loadMavenConfiguredDependencies(List("dev.mongocamp:mongodb-driver_2.13:2.5.3"))
+    val mavenFiles = load("dev.mongocamp:mongodb-driver_2.13:2.5.3")
     assertEquals(mavenFiles.size, 15)
   }
 
@@ -49,10 +56,10 @@ class CoursierModuleSuite extends MongoCampBaseServerSuite with LazyLogging {
     try {
       System.setProperty("PLUGINS_MAVEN_REPOSITORIES", "[]")
       val samplePlugin              = "org.springframework:spring-core:6.0.0-M1"
-      val mavenFilesWithoutRegistry = CoursierModuleService.loadMavenConfiguredDependencies(List(samplePlugin))
+      val mavenFilesWithoutRegistry = load(samplePlugin)
       assertEquals(mavenFilesWithoutRegistry.size, 0)
       System.setProperty("PLUGINS_MAVEN_REPOSITORIES", "[\"https://repo.spring.io/milestone\"]")
-      val mavenFiles = CoursierModuleService.loadMavenConfiguredDependencies(List(samplePlugin))
+      val mavenFiles = load(samplePlugin)
       assertEquals(mavenFiles.size, 2)
     }
     finally System.clearProperty("PLUGINS_MAVEN_REPOSITORIES")
