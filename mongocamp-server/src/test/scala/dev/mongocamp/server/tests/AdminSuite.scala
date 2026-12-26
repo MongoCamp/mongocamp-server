@@ -35,7 +35,7 @@ class AdminSuite extends MongoCampBaseServerSuite {
   }
 
   test("update apikey for user as admin") {
-    val apiKey = executeRequestToResponse(adminApi.gnerateNewApiKeyForUser("", "", adminBearerToken, "")("myTestUser"))
+    val apiKey = executeRequestToResponse(adminApi.generateNewApiKeyForUser("", "", adminBearerToken, "")("myTestUser"))
     assertEquals(apiKey.value.isBlank, false)
 
     val user = executeRequestToResponse(adminApi.getUser("", "", adminBearerToken, "")("myTestUser"))
@@ -140,7 +140,7 @@ class AdminSuite extends MongoCampBaseServerSuite {
   }
 
   test("update apikey for user as user") {
-    val response = executeRequest(adminApi.gnerateNewApiKeyForUser("", "", testUserBearerToken, "")("myTestUser"))
+    val response = executeRequest(adminApi.generateNewApiKeyForUser("", "", testUserBearerToken, "")("myTestUser"))
     assertEquals(response.code.code, 403)
     assertEquals(response.header("x-error-message").isDefined, true)
     assertEquals(response.header("x-error-message").get, "user not authorized for request")

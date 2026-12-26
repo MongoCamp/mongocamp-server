@@ -13,6 +13,7 @@ object ProtectiveSettings {
 
   private val NumberRanges = Map(
     DefaultConfigurations.ConfigKeyAuthApiKeyLength   -> (16L, 1024L),
+    DefaultConfigurations.ConfigKeyAuthPasswordMinLength -> (1L, 1024L),
     DefaultConfigurations.ConfigKeyImportMaxBytes     -> (0L, Long.MaxValue),
     DefaultConfigurations.ConfigKeyFileUploadMaxBytes -> (0L, Long.MaxValue)
   )

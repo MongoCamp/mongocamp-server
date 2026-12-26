@@ -23,7 +23,7 @@ case class UserPermissions(isAdmin: Boolean, grants: List[Grant]) {
     isAdmin || collectionGrants.exists(
       collectionGrant => {
         val grantName         = collectionGrant.name
-        val isCollectionGrant = grantName.equalsIgnoreCase(collection) ||
+        val isCollectionGrant = grantName == collection || // MongoDB distinguishes upper and lower case
           // who can write the roles or users is an admin, so these collections need a grant with their name
           (grantName.equalsIgnoreCase(AuthorizedCollectionRequest.all) && !CollectionNameService.needsOwnGrant(collection))
         // a bucket meta grant for all buckets ("*.files") covers every bucket meta collection
@@ -36,7 +36,7 @@ case class UserPermissions(isAdmin: Boolean, grants: List[Grant]) {
 
   def hasBucketGrant(bucket: String, right: Grant => Boolean): Boolean =
     isAdmin || bucketGrants.exists(
-      grant => (grant.name.equalsIgnoreCase(bucket) || grant.name.equalsIgnoreCase(AuthorizedCollectionRequest.all)) && right(grant)
+      grant => (grant.name == bucket || grant.name.equalsIgnoreCase(AuthorizedCollectionRequest.all)) && right(grant)
     )
 
   def canRead(collection: String): Boolean = hasCollectionGrant(collection, _.read)

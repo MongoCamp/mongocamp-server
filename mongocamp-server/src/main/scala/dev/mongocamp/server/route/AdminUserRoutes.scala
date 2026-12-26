@@ -137,7 +137,7 @@ object AdminUserRoutes extends BaseRoute {
     .summary("Update ApiKey")
     .description("Generate an new APIkey for the user. The key is only returned here, the server stores its hash.")
     .method(Method.PATCH)
-    .name("gnerateNewApiKeyForUser")
+    .name("generateNewApiKeyForUser")
     .serverLogic(
       loggedInUser => loginToUpdate => updateApiKey(loggedInUser, loginToUpdate)
     )

@@ -131,7 +131,7 @@ object AuthHolder {
           login => LoginLimiter.findUser(login.username, login.password.getOrElse("not_set"), address)
         )
       )
-      .orElse(apiKey.filterNot(_.isBlank).map(AuthHolder.handler.findUserByApiKey))
+      .orElse(apiKey.filterNot(_.isBlank).map(LoginLimiter.findUserByApiKey(_, address)))
       .getOrElse(throw MongoCampException.unauthorizedException())
     requireEnabled(userInformation)
   }

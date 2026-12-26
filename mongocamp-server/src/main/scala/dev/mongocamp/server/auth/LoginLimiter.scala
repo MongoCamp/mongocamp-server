@@ -244,5 +244,19 @@ object LoginLimiter extends LazyLogging {
     }
   }
 
+  /** Wrong api keys are counted per address with `RATE_LIMIT_ADDRESS`. A key that was used before still works at the limit. */
+  def findUserByApiKey(apiKey: String, address: String): UserInformation = {
+    val key        = s"apikey:${SecretHash.sha256(apiKey).take(24)}"
+    val addressKey = s"apikey-address:$address"
+    val wide       = if (isKnown(key)) None else limit(DefaultConfigurations.ConfigKeyRateLimitLoginAddress, DefaultWideLimit)
+    wide.filter(l => counter.count(addressKey, l.windowMillis) >= l.count).foreach(l => throw tooMany(l.windowMillis))
+    val user = AuthHolder.handler.findUserByApiKeyOption(apiKey).getOrElse {
+      wide.foreach(l => counter.add(addressKey, l.windowMillis))
+      throw MongoCampException.apiKeyException
+    }
+    remember(key)
+    user
+  }
+
   private val running = new RunningAttempts()
 }

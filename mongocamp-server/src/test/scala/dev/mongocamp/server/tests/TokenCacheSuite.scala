@@ -67,13 +67,11 @@ class TokenCacheSuite extends MongoCampBaseServerSuite {
     assertEquals(entry.map(_.userId), Some(TestAdditions.adminUser))
   }
 
-  test("an entry written before the tokens were hashed is valid until logout") {
-    // only the database knows this token, like after a restart
+  test("the token of an entry that is not hashed is refused") {
+    // versions before 1.9.2 wrote such entries
     val legacyToken = s"legacy-${UUID.randomUUID()}"
     tokenCacheDao.insertOne(TokenCacheElement(legacyToken, TestAdditions.adminUser, new DateTime().plusHours(1))).result()
-    assertEquals(TokenCache.validateToken(legacyToken).map(_.userId), Some(TestAdditions.adminUser))
-    TokenCache.invalidateToken(legacyToken)
-    assertEquals(TokenCache.validateToken(legacyToken).isDefined, false)
-    assertEquals(tokenCacheDao.find(Map(TokenCache.keyToken -> legacyToken)).resultOption().isDefined, false)
+    try assertEquals(TokenCache.validateToken(legacyToken).isDefined, false)
+    finally tokenCacheDao.deleteOne(Map(TokenCache.keyToken -> legacyToken)).result()
   }
 }

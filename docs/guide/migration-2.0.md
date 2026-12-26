@@ -19,6 +19,10 @@ Back up the users collection (`mc_users`) before the update. Passwords and API k
 | Change | What to do |
 |---|---|
 | Documents show their types: `{"$oid": "507f..."}`, `{"$date": "..."}`, `{"$numberLong": "..."}` for integers above 2^53 | Read the wrappers, or send `extendedJson=plain` for the format of 1.x. See [Typed reads](/guide/api-behaviour#typed-reads-extendedjson). |
+| `409` for an id in the path that is the text of one document and the number of another one, 1.x took one of them | Use a filter with the type of the id |
+| Fields of a document keep their order, also with more than four fields. The same for the fields of a `sort` | |
+| A number with more than 17 digits that a double would change is stored as `Decimal128` | |
+| A text in a csv export that starts with `=`, `+`, `-` or `@` gets a leading apostrophe, so that a spreadsheet does not run it | `escapeFormulas=false` exports it unchanged |
 
 ## Filters
 
@@ -50,6 +54,7 @@ See [Lucene filters](/guide/api-behaviour#lucene-filters).
 |---|---|
 | Changing the own password or API key needs `currentPassword` | Ask the user for it |
 | An API key is only returned when it is generated | Store it then |
+| The operation `gnerateNewApiKeyForUser` of the OpenAPI document is named `generateNewApiKeyForUser` | Generate your client again |
 | A user holds at most 100 tokens, a new one ends the oldest | Use an API key for scripts that log in often, or change `AUTH_TOKENS_MAX_PER_USER` (`0` is no limit) |
 | A user with `disabled: true` cannot log in or send requests | |
 | Passwords are replaced by scrypt hashes at the next login, API keys by their hash at the first start | Nothing, both stay valid |
@@ -57,6 +62,11 @@ See [Lucene filters](/guide/api-behaviour#lucene-filters).
 | `AUTH_SECRET`, `CONNECTION_PASSWORD`, `AUTH_USERS`, `HTTP_CLIENT_HEADERS`, `PLUGINS_MAVEN_REPOSITORIES` and `PLUGINS_URLS` are masked, also in the events for plugins | |
 | A grant for `*` does not contain the collections of the server (`mc_users`, `mc_roles`, `mc_configuration` and all others with `AUTH_PREFIX`), the databases `admin`, `config` and `local` and the `system.` collections | Add a grant with the name of the collection to the roles that need it. Whoever can write `mc_roles` or `mc_users` can become an admin. |
 | An empty password is refused with `400` | |
+| A new password needs at least 8 characters | Nothing for the existing ones, they still work. Change `AUTH_PASSWORD_MIN_LENGTH` for another minimum |
+| `429` also after 100 wrong API keys of one address, a key that was used before still works | Change `RATE_LIMIT_ADDRESS` |
+| The sessions of versions before 1.9.2 end | A new login |
+| Deleting a role removes its name from all users, a later role with the same name does not give them its rights | Give the users the new role |
+| The name of a collection or bucket in a grant has to match exactly, 1.x ignored upper and lower case | Correct the names in the roles |
 | A login ends after 30 days, also if its token is refreshed | A new login, or change `AUTH_SESSION_MAX_DURATION` |
 | `429` also after 100 failed logins of one address, or of one user from new addresses | Change `RATE_LIMIT_ADDRESS` and `RATE_LIMIT_USER` |
 | The last administrator cannot be deleted or lose the rights (`409`) | Create another one first |
@@ -70,6 +80,9 @@ See [Lucene filters](/guide/api-behaviour#lucene-filters).
 | An origin that is not in `CORS_ORIGINS_ALLOWED` gets no CORS headers, 1.x answered the first allowed origin | Add all origins of your clients to the list |
 | With an empty `CORS_ORIGINS_ALLOWED`, or `*` in it, every origin is allowed, but without credentials | Add the origins if the clients send cookies |
 | SVG files are a download | |
+| Files are sent with `Cache-Control: private`, so a shared cache does not keep them | |
+| The header `Referer` does not count as origin any more, only `Origin` | |
+| The update of the information of a file changes only the name and the metadata, dates in the metadata are stored as dates | |
 | `DELETE` of a bucket and `DELETE .../clear` need the administrate grant, 1.x needed the write grant | Extend the grant of the users who do that |
 | A `filter`, `sort` or `projection` for files that is no JSON is a `400`, 1.x ignored it and answered all files | |
 
@@ -84,6 +97,7 @@ See [Lucene filters](/guide/api-behaviour#lucene-filters).
 | The request log and its events have the names of the query parameters, but not their values (`filter=***`) | |
 | The databases `admin`, `config`, `local` and the one of the server cannot be deleted | |
 | `AUTH_APIKEYLENGTH` has to be 16 to 1024, `AUTH_EXPIRING_DURATION` a finite time, `IMPORT_MAX_BYTES` and `FILE_UPLOAD_MAX_BYTES` not negative. The server does not start with another value in the environment | Correct the variable |
+| A redirect of `PLUGINS_URLS` is only followed to `https`, `HTTP_CLIENT_HEADERS` are only sent to the host they are configured for | Add the headers for the second host if it needs them |
 | A variable with a wrong number, time or list (it has to be JSON, `["a", "b"]`) stops the start, 1.x used `0` or an empty list | The message names the variable |
 
 ## Schema of a collection
@@ -110,6 +124,7 @@ See [Lucene filters](/guide/api-behaviour#lucene-filters).
 
 | Change | What to do |
 |---|---|
+| MongoDB 4.4 and 5.0 are not supported any more, 6.0 to 9.0 are tested | Upgrade MongoDB before the update |
 | The request logging plugin deletes entries that are older than 30 days, also the ones of 1.x | Set `REQUESTLOGGING_RETENTION` before the first start, `Inf` keeps all entries |
 | The request logging plugin writes a request when it is completed, 1.x wrote it at the start with `duration` and `responseCode` -1 | |
 | When it is stopped, the server refuses new requests, waits up to 10 seconds for running requests and downloads and up to 30 seconds for running jobs, 1.x ended at once | Give Docker the time: `docker stop -t 90` or `stop_grace_period: 90s` |
@@ -139,3 +154,4 @@ See [Lucene filters](/guide/api-behaviour#lucene-filters).
 | There are no `-cached` images any more | Use the image without the suffix, it starts as fast |
 | The heap is the memory limit of the container without 205 MB and 20 % of the limit, 512 MB without a limit | Set a memory limit, or `-Xmx` in [`SERVER_OPTS`](/config/environment) |
 | The server runs as user `10001`, not as root | A mounted plugin folder has to be readable for this user, and writable for `PLUGINS_URLS`. For an existing volume: `chown -R 10001:10001` |
+| The image has a health check, it asks `GET /health` | |
