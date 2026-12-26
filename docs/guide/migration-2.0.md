@@ -136,5 +136,5 @@ See [Lucene filters](/guide/api-behaviour#lucene-filters).
 |---|---|
 | The server always runs on the JVM, the native image and the CLI are gone. `MODE` has no effect | Remove `MODE` |
 | There are no `-cached` images any more | Use the image without the suffix, it starts as fast |
-| The heap is the memory limit of the container without 256 MB and 10 % of the limit, 512 MB without a limit | Set a memory limit, or `-Xmx` in [`SERVER_OPTS`](/config/environment) |
+| The heap is the memory limit of the container without 205 MB and 20 % of the limit, 512 MB without a limit | Set a memory limit, or `-Xmx` in [`SERVER_OPTS`](/config/environment) |
 | The server runs as user `10001`, not as root | A mounted plugin folder has to be readable for this user, and writable for `PLUGINS_URLS`. For an existing volume: `chown -R 10001:10001` |
