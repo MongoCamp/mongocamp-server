@@ -65,7 +65,7 @@ class CollectionOptionsServiceSuite extends munit.FunSuite {
     assertEquals(result.getValidationOptions.getValidationAction.getValue, "warn")
     assertEquals(result.getCollation.getLocale, "en")
     assertEquals(result.getCollation.getNumericOrdering, java.lang.Boolean.TRUE)
-    assert(result.getValidationOptions.getValidator != null)
+    assertEquals(result.getValidationOptions.getValidator.toBsonDocument, org.bson.BsonDocument.parse("""{"$jsonSchema": {"required": ["name"]}}"""))
   }
 
   test("a size and a maximum are not given to a collection that is not capped") {

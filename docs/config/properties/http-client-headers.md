@@ -7,7 +7,7 @@ Type: String
 ```json
 {
     "github.com": {
-        "hello": "world",
+        "hello": "world"
     },
     "maven.pkg.github.com": {
         "hello": "world",

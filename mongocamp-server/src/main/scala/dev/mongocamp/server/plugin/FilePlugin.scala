@@ -9,14 +9,10 @@ import dev.mongocamp.server.model.FileInformation
 import dev.mongocamp.server.model.InsertResponse
 import java.util.Date
 import org.apache.pekko.stream.scaladsl.FileIO
-import org.apache.pekko.stream.scaladsl.Source
-import org.apache.pekko.util.ByteString
 import org.bson.types.ObjectId
 import scala.util.control.NonFatal
 import scala.util.Try
 import sttp.model.StatusCode
-
-case class FileContent(length: Long, contentType: String, source: Source[ByteString, Any])
 
 trait FilePlugin {
 
@@ -27,7 +23,8 @@ trait FilePlugin {
   /** The content for a download. An adapter whose [[getFile]] makes a temporary copy should override it, nobody deletes that copy. */
   def getFileContent(bucket: String, fileInformation: FileInformation): FileContent = {
     val file = getFile(bucket, fileInformation._id.toHexString)
-    FileContent(file.size, file.contentType.getOrElse("application/octet-stream"), FileIO.fromPath(file.path))
+    def readPart(start: Long, bytes: Long) = FileIO.fromPath(file.path, 8192, start).via(FileContent.slice(0, bytes))
+    FileContent(file.size, file.contentType.getOrElse("application/octet-stream"), FileIO.fromPath(file.path), Some(readPart))
   }
 
   def deleteFile(bucket: String, fileId: String): Boolean
