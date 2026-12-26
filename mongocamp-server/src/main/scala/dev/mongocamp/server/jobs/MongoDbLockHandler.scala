@@ -4,6 +4,7 @@ import com.mongodb.MongoWriteException
 import com.typesafe.scalalogging.LazyLogging
 import dev.mongocamp.driver.mongodb._
 import dev.mongocamp.server.database.MongoDatabase
+import dev.mongocamp.server.service.FailureCounter
 import java.sql.Connection
 import java.util.concurrent.locks.ReentrantLock
 import java.util.concurrent.ConcurrentHashMap
@@ -154,6 +155,7 @@ class MongoDbLockHandler extends Semaphore with TablePrefixAware with LazyLoggin
       val renewed = collection.updateOne(Document("_id" -> lockId(lockName), "owner" -> owner), leaseUpdate(owner)).result().getMatchedCount == 1
       val held    = heldLocks.get(lockName)
       if (!renewed && held != null && held.owner == owner) {
+        FailureCounter.JobLock.increment()
         logger.error(s"lock $lockName expired while it was held, another instance may have taken it")
       }
     }

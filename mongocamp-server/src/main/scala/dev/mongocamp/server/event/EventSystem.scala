@@ -4,11 +4,13 @@ import better.files.Resource
 import com.typesafe.scalalogging.LazyLogging
 import dev.mongocamp.server.config.DefaultConfigurations
 import dev.mongocamp.server.service.ConfigurationRead
+import dev.mongocamp.server.service.FailureCounter
 import dev.mongocamp.server.Server
 import java.util.concurrent.CopyOnWriteArrayList
 import org.apache.pekko.actor.ActorRef
 import org.apache.pekko.actor.ActorSystem
 import org.apache.pekko.actor.Props
+import org.apache.pekko.event.Logging
 import org.jgroups.Address
 import org.jgroups.BytesMessage
 import org.jgroups.JChannel
@@ -34,7 +36,9 @@ object EventSystem extends LazyLogging {
           val bytes = java.util.Arrays.copyOfRange(msg.getArray, msg.getOffset, msg.getOffset + msg.getLength)
           Try(cipher.decrypt(bytes)) match {
             case Success(event) => dispatch(event)
-            case Failure(ex)    => logger.warn(s"an event of ${msg.getSrc} was refused, all instances need the same AUTH_SECRET and version: $ex")
+            case Failure(ex) =>
+              FailureCounter.EventReceive.increment()
+              logger.warn(s"an event of ${msg.getSrc} was refused, all instances need the same AUTH_SECRET and version: $ex")
           }
         }
 
@@ -56,6 +60,8 @@ object EventSystem extends LazyLogging {
 
   private lazy val eventBusActorSystem: ActorSystem = {
     val system = ActorSystem("mongocamp-server-event")
+    // an actor that throws is started again by Pekko, only the event is lost
+    system.eventStream.subscribe(system.actorOf(Props(classOf[ListenerErrorActor]), "listenerErrors"), classOf[Logging.Error])
     system
   }
 
@@ -75,7 +81,10 @@ object EventSystem extends LazyLogging {
         channel.send(new BytesMessage(null, cipher.encrypt(event)).setFlag(Message.TransientFlag.DONT_LOOPBACK))
       }
     }.failed.foreach(
-      ex => logger.error("could not publish event <%s>".format(event.getClass.getName), ex)
+      ex => {
+        FailureCounter.EventSend.increment()
+        logger.error("could not publish event <%s>".format(event.getClass.getName), ex)
+      }
     )
   }
 

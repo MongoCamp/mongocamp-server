@@ -15,6 +15,7 @@ object DefaultMetricsPlugin extends ServerPlugin with LazyLogging {
     MetricsConfiguration.addSystemRegistry(new SimpleMeterRegistry())
     MetricsConfiguration.addMongoRegistry(new SimpleMeterRegistry())
     MetricsConfiguration.addEventRegistry(new SimpleMeterRegistry())
+    MetricsConfiguration.addEventMeterBinder(new FailureMetrics)
 
     val metricsLoggingActor = EventSystem.startActor(Props(classOf[MetricsLoggingActor]), "metricsLoggingActor")
     EventSystem.subscribe(metricsLoggingActor, classOf[Event])

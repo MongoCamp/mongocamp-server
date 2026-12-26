@@ -27,6 +27,9 @@ class MetricsSuite extends MicrometerBaseServerSuite {
   test("Show all Event Metrics") {
     val eventMetrics = executeRequestToResponse(metricsApi.eventMetrics("", "", adminBearerToken, "")())
     assert(eventMetrics.size > 5, "More than 10 event metrics")
+    // there before the first failure, for alerts
+    val failures = eventMetrics.map(_.name).filter(_.startsWith("mongocamp.failures."))
+    assert(failures.contains("mongocamp.failures.job") && failures.contains("mongocamp.failures.database.request"), failures.toString)
   }
 
 }
