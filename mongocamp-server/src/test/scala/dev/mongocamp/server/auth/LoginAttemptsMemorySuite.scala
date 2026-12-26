@@ -43,7 +43,7 @@ class LoginAttemptsMemorySuite extends munit.FunSuite {
   test("a limit that is lowered below the count refuses") {
     val attempts = new LoginAttempts(counter())
     times(5)(attempts.run(own(10), Nil)(wrongPassword))
-    assertEquals(code(attempts.run(own(3), Nil)(200)), 429)
+    assertEquals(code(attempts.run(own(3), Nil)(fail("the password was checked"))), 429)
     val wide = List("wide" -> LoginLimit(10, window))
     times(5)(attempts.run(None, wide)(wrongPassword))
     assertEquals(code(attempts.run(None, List("wide" -> LoginLimit(3, window)))(200)), 429)

@@ -15,9 +15,12 @@ import java.security.MessageDigest
 
 class StaticAuthHolder extends AuthHolder with LazyLogging {
 
+  protected def userEntries: List[String] = ConfigurationService.getConfigValue[List[String]](DefaultConfigurations.ConfigKeyAuthUsers)
+
+  protected def roleEntries: List[String] = ConfigurationService.getConfigValue[List[String]](DefaultConfigurations.ConfigKeyAuthRoles)
+
   private lazy val users: List[UserInformation] = {
-    ConfigurationService
-      .getConfigValue[List[String]](DefaultConfigurations.ConfigKeyAuthUsers)
+    userEntries
       .flatMap(
         string => {
           val user = decode[Option[UserInformation]](string).toOption.flatten
@@ -33,8 +36,7 @@ class StaticAuthHolder extends AuthHolder with LazyLogging {
   }
 
   private lazy val roles: List[Role] = {
-    ConfigurationService
-      .getConfigValue[List[String]](DefaultConfigurations.ConfigKeyAuthRoles)
+    roleEntries
       .map(
         string => decode[Option[Role]](string)
       )
