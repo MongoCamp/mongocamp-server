@@ -18,8 +18,9 @@ import dev.mongocamp.server.file.FileAdapterHolder
 import dev.mongocamp.server.model._
 import dev.mongocamp.server.model.auth.AuthorizedCollectionRequest
 import dev.mongocamp.server.plugin.RoutesPlugin
-import dev.mongocamp.server.route.file.FileFunctions.fileResult
-import dev.mongocamp.server.route.file.FileResult
+import dev.mongocamp.server.route.file.FileAnswer
+import dev.mongocamp.server.route.file.FileFunctions
+import dev.mongocamp.server.route.file.FileRequest
 import dev.mongocamp.server.route.parameter.paging.Paging
 import dev.mongocamp.server.route.parameter.paging.PagingFunctions
 import dev.mongocamp.server.route.JsonBody.jsonBody
@@ -204,9 +205,10 @@ object BucketFileRoutes extends BucketBaseRoute with RoutesPlugin {
     .in("files")
     .in(path[String]("fileId").description("FileId to read"))
     .in("file")
-    .out(fileResult)
+    .in(FileFunctions.fileRequest)
+    .out(FileFunctions.fileAnswer)
     .summary("File from Bucket")
-    .description("Get File from given Bucket")
+    .description("Get File from given Bucket, or a part of it with the header `Range`")
     .tag(apiName)
     .method(Method.GET)
     .name("getFile")
@@ -216,11 +218,12 @@ object BucketFileRoutes extends BucketBaseRoute with RoutesPlugin {
 
   def getFileById(
     authorizedCollectionRequest: AuthorizedCollectionRequest,
-    parameter: String
-  ): Future[Either[(StatusCode, ErrorDescription, ErrorDescription), FileResult]] = {
+    parameter: (String, FileRequest)
+  ): Future[Either[(StatusCode, ErrorDescription, ErrorDescription), FileAnswer]] = {
     handle {
-      val fileInformation = getFileInformation(authorizedCollectionRequest.collection, parameter)
-      FileResult(FileAdapterHolder.handler.getFileContent(authorizedCollectionRequest.collection, fileInformation), fileInformation.filename)
+      val (fileId, request) = parameter
+      val fileInformation   = getFileInformation(authorizedCollectionRequest.collection, fileId)
+      FileFunctions.answer(request, fileInformation, FileAdapterHolder.handler.getFileContent(authorizedCollectionRequest.collection, fileInformation))
     }
   }
 

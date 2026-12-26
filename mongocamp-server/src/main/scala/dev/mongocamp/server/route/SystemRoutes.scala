@@ -29,8 +29,8 @@ object SystemRoutes extends BaseRoute with RoutesPlugin {
   val clusterListRoutes = systemApiBaseEndpoint
     .in("cluster")
     .out(jsonBody[ClusterInformation])
-    .summary("Registered Jobs")
-    .description("Returns the List of all registered Jobs with full information")
+    .summary("Cluster Information")
+    .description("Returns the information about the cluster of the MongoDB")
     .method(Method.GET)
     .name("viewCluster")
     .serverLogic(

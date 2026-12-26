@@ -6,7 +6,17 @@ import java.nio.charset.StandardCharsets
 import org.apache.pekko.stream.scaladsl.Source
 import org.apache.pekko.util.ByteString
 
+sealed trait FileAnswer
+
 case class FileResult(file: Source[ByteString, Any], contentLength: Long, contentDisposition: String, contentType: String)
+
+case class WholeFile(result: FileResult, entityTag: String) extends FileAnswer
+
+case class PartOfFile(result: FileResult, entityTag: String, contentRange: String) extends FileAnswer
+
+case class FileNotModified(entityTag: String) extends FileAnswer
+
+case class RangeNotSatisfiable(contentRange: String) extends FileAnswer
 
 object FileResult {
   def apply(content: FileContent, fileName: String): FileResult = {

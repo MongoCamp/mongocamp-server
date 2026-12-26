@@ -45,8 +45,8 @@ All URIs are relative to *http://localhost*
 *CollectionApi* | [**distinct**](Apis/CollectionApi.md#distinct) | **POST** /mongodb/collections/{collectionName}/distinct/{field} | Distinct in Collection |
 *CollectionApi* | [**getCollectionFields**](Apis/CollectionApi.md#getcollectionfields) | **GET** /mongodb/collections/{collectionName}/fields | Collection Fields |
 *CollectionApi* | [**getCollectionInformation**](Apis/CollectionApi.md#getcollectioninformation) | **GET** /mongodb/collections/{collectionName} | Collection Information |
-*CollectionApi* | [**getJsonSchema**](Apis/CollectionApi.md#getjsonschema) | **GET** /mongodb/collections/{collectionName}/schema | Collection Fields |
-*CollectionApi* | [**getSchemaAnalysis**](Apis/CollectionApi.md#getschemaanalysis) | **GET** /mongodb/collections/{collectionName}/schema/analysis | Collection Fields |
+*CollectionApi* | [**getJsonSchema**](Apis/CollectionApi.md#getjsonschema) | **GET** /mongodb/collections/{collectionName}/schema | JSON Schema of a Collection |
+*CollectionApi* | [**getSchemaAnalysis**](Apis/CollectionApi.md#getschemaanalysis) | **GET** /mongodb/collections/{collectionName}/schema/analysis | Schema Analysis of a Collection |
 *CollectionApi* | [**listCollections**](Apis/CollectionApi.md#listcollections) | **GET** /mongodb/collections | List of Collections |
 *CollectionApi* | [**listCollectionsByDatabase**](Apis/CollectionApi.md#listcollectionsbydatabase) | **GET** /mongodb/databases/{databaseName}/collections | List of Collections |
 | *DatabaseApi* | [**databaseInfos**](Apis/DatabaseApi.md#databaseinfos) | **GET** /mongodb/databases/infos | List of Database Infos |

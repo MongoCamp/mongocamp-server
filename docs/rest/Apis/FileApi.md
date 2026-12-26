@@ -73,11 +73,11 @@ Files in Bucket
 
 <a name="getFile"></a>
 # **getFile**
-> File getFile(bucketName, fileId)
+> File getFile(bucketName, fileId, Range, If-Range, If-None-Match)
 
 File from Bucket
 
-    Get File from given Bucket
+    Get File from given Bucket, or a part of it with the header Range
 
 ### Parameters
 
@@ -85,6 +85,9 @@ File from Bucket
 |------------- | ------------- | ------------- | -------------|
 | **bucketName** | **String**| The name of your MongoDb Collection | [default to null] |
 | **fileId** | **String**| FileId to read | [default to null] |
+| **Range** | **String**| Only a part of the file, like bytes=0-1023 | [optional] [default to null] |
+| **If-Range** | **String**| Use Range only if the file still has this ETag | [optional] [default to null] |
+| **If-None-Match** | **String**| No content if the file still has this ETag | [optional] [default to null] |
 
 ### Return type
 

@@ -81,6 +81,7 @@ See [Lucene filters](/guide/api-behaviour#lucene-filters).
 | With an empty `CORS_ORIGINS_ALLOWED`, or `*` in it, every origin is allowed, but without credentials | Add the origins if the clients send cookies |
 | SVG files are a download | |
 | Files are sent with `Cache-Control: private`, so a shared cache does not keep them | |
+| A download has an `ETag` and can send a part of the file (`Range`). The defaults of `CORS_HEADERS_ALLOWED` and `CORS_HEADERS_EXPOSED` have the headers for it | Add them if you set your own values |
 | The header `Referer` does not count as origin any more, only `Origin` | |
 | The update of the information of a file changes only the name and the metadata, dates in the metadata are stored as dates | |
 | `DELETE` of a bucket and `DELETE .../clear` need the administrate grant, 1.x needed the write grant | Extend the grant of the users who do that |
