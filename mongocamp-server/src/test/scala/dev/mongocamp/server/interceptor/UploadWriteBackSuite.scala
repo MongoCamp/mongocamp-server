@@ -26,18 +26,72 @@ class UploadWriteBackSuite extends FunSuite {
 
   test("the file is written to the disk after every step") {
     val written = ListBuffer[File]()
-    val upload  = new UploadWriteBack(30, written.addOne(_))
+    val upload  = new UploadWriteBack(new UploadBudget(1000, 30, 1), written.addOne(_))
     val file    = new File("upload")
     upload.add(file)
     assertEquals(run(upload, 10), 100)
     assertEquals(written.toList, List(file, file, file))
   }
 
+  test("all uploads together share what is not on the disk yet") {
+    val budget  = new UploadBudget(100, 50, 20)
+    val written = ListBuffer[File]()
+    val upload  = new UploadWriteBack(budget, written.addOne(_))
+    upload.add(new File("upload"))
+    // with three others 25 bytes for each, so after three parts of 10
+    (1 to 3).foreach(
+      _ => budget.enter()
+    )
+    assertEquals(run(upload, 9), 90)
+    assertEquals(written.size, 3)
+    (1 to 3).foreach(
+      _ => budget.leave()
+    )
+    written.clear()
+    assertEquals(run(upload, 10), 100)
+    assertEquals(written.size, 2)
+  }
+
+  test("an upload gives its share back, also after an error or when the client is gone") {
+    // one running upload has the largest step, a second one would halve it
+    val budget = new UploadBudget(100, 100, 1)
+    budget.enter()
+    def awaitShareBack(): Unit = {
+      val end = System.currentTimeMillis() + 10000
+      while (budget.bytesPerStep != 100L && System.currentTimeMillis() < end) Thread.sleep(10)
+      assertEquals(budget.bytesPerStep, 100L)
+    }
+    val parts = Source.repeat(ByteString("x"))
+    Await.ready(parts.take(3).via(new UploadWriteBack(budget).flow).runWith(Sink.ignore), 10.seconds)
+    awaitShareBack()
+    Await.ready(parts.via(new UploadWriteBack(budget).flow).runWith(Sink.head), 10.seconds)
+    awaitShareBack()
+    Await.ready(Source.failed[ByteString](new Exception("gone")).via(new UploadWriteBack(budget).flow).runWith(Sink.ignore), 10.seconds)
+    awaitShareBack()
+  }
+
+  test("the step has an upper and a lower limit") {
+    val budget = new UploadBudget(100, 50, 20)
+    assertEquals(budget.bytesPerStep, 50L)
+    (1 to 4).foreach(
+      _ => budget.enter()
+    )
+    assertEquals(budget.bytesPerStep, 25L)
+    (1 to 96).foreach(
+      _ => budget.enter()
+    )
+    assertEquals(budget.bytesPerStep, 20L)
+    (1 to 100).foreach(
+      _ => budget.leave()
+    )
+    assertEquals(budget.bytesPerStep, 50L)
+  }
+
   test("nothing happens without a file, or for one that is gone") {
-    assertEquals(run(new UploadWriteBack(10), 5), 50)
+    assertEquals(run(new UploadWriteBack(new UploadBudget(1000, 10, 1)), 5), 50)
     val gone = Files.createTempFile("upload", ".gone")
     Files.delete(gone)
-    val upload = new UploadWriteBack(10)
+    val upload = new UploadWriteBack(new UploadBudget(1000, 10, 1))
     upload.add(gone.toFile)
     assertEquals(run(upload, 5), 50)
   }
