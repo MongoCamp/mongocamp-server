@@ -13,6 +13,11 @@ title: List of Plugins
 |:------------------------------------------------:|:------------------------------------------------------------:|
 | [Request Logging](./mongocamp/requestlogging.md) | Adds Request Logging into MongoDb to your MongoCamp Instance |
 
+## Files
+|             Name             |                               Description                                |
+|:----------------------------:|:------------------------------------------------------------------------:|
+| [S3 Files](./mongocamp/s3.md) | Stores the content of files in S3 or a compatible storage, not in GridFS |
+
 ## Other
 |                                 Name                                  |                 Description                  |
 |:---------------------------------------------------------------------:|:--------------------------------------------:|

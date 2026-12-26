@@ -83,6 +83,7 @@ See [Lucene filters](/guide/api-behaviour#lucene-filters).
 | Files are sent with `Cache-Control: private`, so a shared cache does not keep them | |
 | A download has an `ETag` and can send a part of the file (`Range`). The defaults of `CORS_HEADERS_ALLOWED` and `CORS_HEADERS_EXPOSED` have the headers for it | Add them if you set your own values |
 | The header `Referer` does not count as origin any more, only `Origin` | |
+| New: the [S3 plugin](/plugins/mongocamp/s3) stores files in S3 instead of GridFS | |
 | New: [signed links](/guide/api-behaviour#signed-links) download a file without a login until they expire | |
 | The update of the information of a file changes only the name and the metadata, dates in the metadata are stored as dates | |
 | `DELETE` of a bucket and `DELETE .../clear` need the administrate grant, 1.x needed the write grant | Extend the grant of the users who do that |
@@ -128,6 +129,7 @@ See [Lucene filters](/guide/api-behaviour#lucene-filters).
 | Change | What to do |
 |---|---|
 | MongoDB 4.4 and 5.0 are not supported any more, 6.0 to 9.0 are tested | Upgrade MongoDB before the update |
+| The image is made for amd64 and arm64 | On arm64 remove a `platform: linux/amd64` from your setup |
 | The request logging plugin deletes entries that are older than 30 days, also the ones of 1.x | Set `REQUESTLOGGING_RETENTION` before the first start, `Inf` keeps all entries |
 | The request logging plugin writes a request when it is completed, 1.x wrote it at the start with `duration` and `responseCode` -1 | |
 | When it is stopped, the server refuses new requests, waits up to 10 seconds for running requests and downloads and up to 30 seconds for running jobs, 1.x ended at once | Give Docker the time: `docker stop -t 90` or `stop_grace_period: 90s` |

@@ -53,7 +53,7 @@ The configurations can also change by using the configuration routes.
 
 | Configuration  | Description                                                      | Default |
 |----------------|------------------------------------------------------------------|:-------:|
-| FILE_HANDLER   | Default only supported `gridfs`. Possible to extend with Plugin. | gridfs  |
+| FILE_HANDLER   | `gridfs`, or `s3` with the [S3 plugin](../plugins/mongocamp/s3.md). Other plugins can add more. | gridfs  |
 | FILE_CACHE_AGE | Used at File Header `cache-control` with value `max-age=`        | 7776000 |
 | FILE_LINK_MAX_DURATION | The longest time of a signed link to a file, has to be greater than 0s. Shorter links are possible with `expiresIn`. | 7d |
 
