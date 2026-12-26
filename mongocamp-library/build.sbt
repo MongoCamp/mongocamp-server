@@ -29,8 +29,6 @@ buildInfoOptions += BuildInfoOption.BuildTime
 
 buildInfoKeys ++= Seq[BuildInfoKey]("organization" -> organization.value, "mainClass" -> "dev.mongocamp.server.Server")
 
-libraryDependencies += "org.apache.pekko" %% "pekko-actor" % "2.1.0" % Provided
-
 Test / testOptions += Tests.Cleanup(
   (loader: java.lang.ClassLoader) => {
     CleanUpPlugin.cleanup(loader, name.value)
