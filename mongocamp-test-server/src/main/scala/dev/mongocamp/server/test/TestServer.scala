@@ -6,9 +6,9 @@ import dev.mongocamp.server.database.TestAdditions
 import dev.mongocamp.server.service.ReflectionService
 import dev.mongocamp.server.test.client.api.SystemApi
 import dev.mongocamp.server.RestServer
+import java.net.ServerSocket
 import scala.concurrent.ExecutionContext
 import scala.concurrent.Future
-import scala.util.Random
 
 object TestServer extends LazyLogging {
 
@@ -65,7 +65,6 @@ object TestServer extends LazyLogging {
       catch {
         case e: Exception =>
           _serverRunning = false
-          setPort()
           // do not hide the reason: a failing startServer was retried up to 60 times without any log output
           logger.warn(s"server not running (retry $retries): ${e.getMessage}", e)
           if (retries > 60) {
@@ -87,7 +86,9 @@ object TestServer extends LazyLogging {
   }
 
   def setPort(): Unit = {
-    val port = Random.nextInt(10000) + TestAdditions.minPort
-    System.setProperty("SERVER_PORT", port.toString)
+    // the operating system picks the port: a random one can be in use or, below 1024, not allowed
+    val socket = new ServerSocket(0)
+    try System.setProperty("SERVER_PORT", socket.getLocalPort.toString)
+    finally socket.close()
   }
 }
