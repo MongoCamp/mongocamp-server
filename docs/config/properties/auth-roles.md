@@ -11,6 +11,6 @@ Type: List[String]
 ```json
 [
   "{\"name\": \"admin\", \"isAdmin\": true,  \"collectionGrants\": []}",
-  "{\"name\": \"test\", \"isAdmin\": false, \"collectionGrants\" : [{\"collection\": \"test\", \"read\": true, \"write\": false, \"administrate\": false}, {\"collection\": \"test\", \"read\": false, \"write\": true, \"administrate\": true}]}"
+  "{\"name\": \"test\", \"isAdmin\": false, \"collectionGrants\" : [{\"name\": \"test\", \"read\": true, \"write\": true, \"administrate\": false, \"grantType\": \"COLLECTION\"}]}"
 ]
 ```

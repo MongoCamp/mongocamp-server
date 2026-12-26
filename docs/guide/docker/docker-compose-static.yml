@@ -1,26 +1,26 @@
 version: '2'
 services:
   mongo-db:
-    image: mongocamp/mongodb:7.0.5
+    image: mongocamp/mongodb:9.0
     environment:
-      MONGO_ROOT_PWD: mySavePassword
+      MONGO_ROOT_PWD: ${MONGO_ROOT_PWD:?set it}
       MONGO_WIREDTIGER_CACHE_SIZE_GB: '4.21'
       MONGO_EXTRA_ARGS: '--ipv6 --quiet'
     restart: always
-    ports:
-      - "27017:27017"
   mongo-camp:
-    image: mongocamp/mongocamp-server:latest
+    image: mongocamp/mongocamp-server:${MONGOCAMP_VERSION:?set it}
+    # the server computes its heap from this limit
+    mem_limit: 1g
     ports:
       - "8080:8080"
     environment:
       CONNECTION_HOST: mongo-db
       CONNECTION_USERNAME: root
-      CONNECTION_PASSWORD: mySavePassword
+      CONNECTION_PASSWORD: ${MONGO_ROOT_PWD:?set it}
       CONNECTION_DATABASE: mongocamp
       AUTH_HANDLER: static
-      AUTH_USERS: '["{\"userId\":\"test\", \"password\":\"test1234\", \"apiKey\":\"apiKey\", \"userRoles\" : [\"admin\",  \"test\"]}", "{\"userId\":\"admin\", \"password\":\"test1234\", \"apiKey\":\"apiKey\", \"userRoles\" : [\"admin\",  \"test\"]}"]'
-      AUTH_USERROLES: '["{\"name\": \"admin\", \"isAdmin\": true,  \"collectionGrants\": []}", "{\"name\": \"test\", \"isAdmin\": false, \"collectionGrants\" : [{\"collection\": \"test\", \"read\": true, \"write\": false, \"administrate\": false}, {\"collection\": \"test\", \"read\": false, \"write\": true, \"administrate\": true}]}"]'
+      AUTH_USERS: '["{\"userId\":\"admin\", \"password\":\"${ADMIN_PASSWORD:?set it}\", \"roles\": [\"admin\"]}", "{\"userId\":\"test\", \"password\":\"${TEST_PASSWORD:?set it}\", \"roles\": [\"test\"]}"]'
+      AUTH_ROLES: '["{\"name\": \"admin\", \"isAdmin\": true, \"collectionGrants\": []}", "{\"name\": \"test\", \"isAdmin\": false, \"collectionGrants\": [{\"name\": \"test\", \"read\": true, \"write\": true, \"administrate\": false, \"grantType\": \"COLLECTION\"}]}"]'
     # running requests and jobs may end before the container is stopped, the default are 10 seconds
     stop_grace_period: 90s
     restart: always

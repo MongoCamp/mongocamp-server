@@ -188,7 +188,7 @@ Collection Information
 
 <a name="getJsonSchema"></a>
 # **getJsonSchema**
-> JsonSchema getJsonSchema(collectionName, sampleSize, deepth)
+> JsonSchema getJsonSchema(collectionName, sampleSize, depth)
 
 Collection Fields
 
@@ -200,7 +200,7 @@ Collection Fields
 |------------- | ------------- | ------------- | -------------|
 | **collectionName** | **String**| The name of your MongoDb Collection | [default to null] |
 | **sampleSize** | **Integer**| Use sample size greater 0 (e.g. 5000) for better performance on big collections | [optional] [default to null] |
-| **deepth** | **Integer**| How deep should the objects extracted | [optional] [default to 3] |
+| **depth** | **Integer**| How deep should the objects extracted | [optional] [default to 3] |
 
 ### Return type
 
@@ -217,7 +217,7 @@ Collection Fields
 
 <a name="getSchemaAnalysis"></a>
 # **getSchemaAnalysis**
-> SchemaAnalysis getSchemaAnalysis(collectionName, sampleSize, deepth)
+> SchemaAnalysis getSchemaAnalysis(collectionName, sampleSize, depth)
 
 Collection Fields
 
@@ -229,7 +229,7 @@ Collection Fields
 |------------- | ------------- | ------------- | -------------|
 | **collectionName** | **String**| The name of your MongoDb Collection | [default to null] |
 | **sampleSize** | **Integer**| Use sample size greater 0 (e.g. 5000) for better performance on big collections | [optional] [default to null] |
-| **deepth** | **Integer**| How deep should the objects extracted | [optional] [default to 3] |
+| **depth** | **Integer**| How deep should the objects extracted | [optional] [default to 3] |
 
 ### Return type
 

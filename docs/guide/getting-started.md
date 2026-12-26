@@ -10,5 +10,12 @@ Easy way to start is use docker compose
 
 <<< @/guide/docker/docker-compose.yaml
 
+Set the variables before the start, for example in a file `.env` next to the compose file:
+
+- `MONGO_ROOT_PWD`: a long random password for MongoDB.
+- `MONGOCAMP_VERSION`: the tag of the [server image](https://hub.docker.com/r/mongocamp/mongocamp-server/tags) that you want to run.
+
+The port of MongoDB is not published, only the server has to reach it. The example connects with the user `root`, a dedicated MongoDB user for the server is better.
+
 
 

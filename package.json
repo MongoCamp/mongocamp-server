@@ -23,7 +23,7 @@
   "bugs" : {
     "url" : "https://github.com/MongoCamp/mongocamp-server/issues"
   },
-  "homepage" : "https://mongodb-server.mongocamp.dev",
+  "homepage" : "https://server.mongocamp.dev",
   "packageManager" : "pnpm@12.15.0",
   "engines" : {
     "node" : ">=22.12.0"

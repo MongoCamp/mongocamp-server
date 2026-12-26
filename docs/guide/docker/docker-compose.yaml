@@ -1,20 +1,22 @@
 version: '2'
 services:
   mongo-db:
-    image: mongocamp/mongodb:6.0.4
+    image: mongocamp/mongodb:9.0
     environment:
-      MONGO_ROOT_PWD: mySavePassword
+      MONGO_ROOT_PWD: ${MONGO_ROOT_PWD:?set it}
       MONGO_WIREDTIGER_CACHE_SIZE_GB: '4.21'
       MONGO_EXTRA_ARGS: '--ipv6 --quiet'
     restart: always
   mongo-camp:
-    image: mongocamp/mongocamp-server:latest
+    image: mongocamp/mongocamp-server:${MONGOCAMP_VERSION:?set it}
+    # the server computes its heap from this limit
+    mem_limit: 1g
     ports:
       - "8080:8080"
     environment:
       CONNECTION_HOST: mongo-db
       CONNECTION_USERNAME: root
-      CONNECTION_PASSWORD: mySavePassword
+      CONNECTION_PASSWORD: ${MONGO_ROOT_PWD:?set it}
       CONNECTION_DATABASE: mongocamp
     # running requests and jobs may end before the container is stopped, the default are 10 seconds
     stop_grace_period: 90s
