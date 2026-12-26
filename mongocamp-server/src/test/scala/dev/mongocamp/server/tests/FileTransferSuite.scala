@@ -137,23 +137,64 @@ class FileTransferSuite extends MongoCampBaseServerSuite {
   }
 
   test("a cancelled upload gives its place back, while it runs and while it waits") {
-    def begin(): Socket = {
-      val uri    = URI.create(TestServer.serverBaseUrl)
-      val socket = new Socket(uri.getHost, uri.getPort)
-      val head = s"PUT /mongodb/buckets/transfer-test/files?wait=true HTTP/1.1\r\nHost: localhost\r\nAuthorization: Bearer $adminBearerToken\r\n" +
-        "Content-Type: multipart/form-data; boundary=b\r\nContent-Length: 50000000\r\n\r\n"
-      socket.getOutputStream.write((head + form(200000).take(150000)).getBytes("UTF-8"))
-      socket.getOutputStream.flush()
-      socket
-    }
-    val first = begin()
+    val first = beginUpload()
     eventually("the upload does not run")(FileTransfers.uploads.state.running == 1)
-    val second = begin()
+    val second = beginUpload()
     eventually("the upload does not wait")(FileTransfers.uploads.state.waiting == 1)
     second.close()
     first.close()
     assertFree(FileTransfers.uploads)
     eventually("the upload still waits")(FileTransfers.uploads.state.waiting == 0)
+  }
+
+  private def beginUpload(): Socket = {
+    val uri    = URI.create(TestServer.serverBaseUrl)
+    val socket = new Socket(uri.getHost, uri.getPort)
+    val head = s"PUT /mongodb/buckets/transfer-test/files?wait=true HTTP/1.1\r\nHost: localhost\r\nAuthorization: Bearer $adminBearerToken\r\n" +
+      "Content-Type: multipart/form-data; boundary=b\r\nContent-Length: 50000000\r\n\r\n"
+    socket.getOutputStream.write((head + form(200000).take(150000)).getBytes("UTF-8"))
+    socket.getOutputStream.flush()
+    socket
+  }
+
+  private def beginDownload(headers: String = ""): Socket = {
+    val uri    = URI.create(TestServer.serverBaseUrl)
+    val socket = new Socket(uri.getHost, uri.getPort)
+    socket.setSoTimeout(15000)
+    socket.getOutputStream.write(
+      s"GET /mongodb/buckets/$bucket/files/$fileId/file?wait=true HTTP/1.1\r\nHost: localhost\r\nAuthorization: Bearer $adminBearerToken\r\n$headers\r\n".getBytes("UTF-8")
+    )
+    socket.getOutputStream.flush()
+    socket
+  }
+
+  // the end of an upload is behind its data, which nobody reads before its turn: it leaves the queue then, see the cancelled upload
+  test("who leaves while waiting for a download gives the place in the queue back at once") {
+    fill(FileTransfers.downloads)
+    val waitingDownload = beginDownload()
+    eventually("the download does not wait")(FileTransfers.downloads.state.waiting == 1)
+    waitingDownload.close()
+    eventually("the download still waits")(FileTransfers.downloads.state.waiting == 0)
+  }
+
+  test("a client that wants no further request on the connection still waits for its answer") {
+    val held     = fill(FileTransfers.downloads)
+    val download = beginDownload("Connection: close\r\n")
+    eventually("the download does not wait")(FileTransfers.downloads.state.waiting == 1)
+    Thread.sleep(500)
+    assertEquals(FileTransfers.downloads.state.waiting, 1)
+    held.foreach(_.release())
+    assert(new String(download.getInputStream.readAllBytes(), "UTF-8").startsWith("HTTP/1.1 200"))
+    assertFree(FileTransfers.downloads)
+  }
+
+  test("a few bytes of a file need the memory for a piece of the storage") {
+    assertEquals(result(upload("?fileName=parts.bin", bytes = 3000000)).statusCode(), 200)
+    val file = executeRequestToResponse(FileApi().listFiles("", "", adminBearerToken, "")("transfer-test")).find(_.filename == "parts.bin").get._id
+    // the part for small transfers has place for 100 bytes, but not for a piece
+    FileTransfers.downloads.reserve(largest, 1.second)
+    FileTransfers.downloads.reserve(1000, 1.second)
+    assertRefused(result(send(request(s"/mongodb/buckets/transfer-test/files/$file/file").header("Range", "bytes=0-0").build())))
   }
 
   test("a cancelled download gives its place back") {

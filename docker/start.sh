@@ -84,10 +84,11 @@ if ! [[ "$USER_OPTS" =~ [[:space:]](-Xmx|-XX:MaxHeapSize|-XX:MaxRAMPercentage|-X
   if [ "$HEAP_MB" -ge "$LARGE_READS_HEAP_MB" ] && [[ "$USER_OPTS" != *pekko.io.tcp.direct-buffer-size* ]]; then
     OPTS+=("-Dpekko.io.tcp.direct-buffer-size=128KiB")
   fi
-  # an upload that waits for its turn fills the buffer of its connection, which counts for the limit of the container: 100 of them ended one with 512 MB
-  if [ "$HEAP_MB" -lt "$LARGE_READS_HEAP_MB" ] && [[ "$USER_OPTS" != *so-receive-buffer-size* ]]; then
-    OPTS+=("-Dpekko.http.server.socket-options.so-receive-buffer-size=128k")
-  fi
+fi
+
+# an upload that waits for its turn fills the buffer of its connection, which counts for the limit of the container: 100 of them ended one with 512 MB
+if [ -n "$LIMIT_MB" ] && [ "$LIMIT_MB" -lt 2048 ] && [[ "$USER_OPTS" != *so-receive-buffer-size* ]]; then
+  OPTS+=("-Dpekko.http.server.socket-options.so-receive-buffer-size=128k")
 fi
 
 # without a choice the JVM takes the serial GC in small containers

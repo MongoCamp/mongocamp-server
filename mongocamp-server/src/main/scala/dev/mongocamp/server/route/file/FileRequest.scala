@@ -1,13 +1,14 @@
 package dev.mongocamp.server.route.file
 
 import dev.mongocamp.server.model.FileInformation
+import dev.mongocamp.server.ConnectionEnd
 import java.nio.charset.StandardCharsets
 import java.security.MessageDigest
 import java.util.HexFormat
 import scala.util.Try
 
 /** What a client wants of a file, RFC 9110: only if it has another version, or only a part. */
-case class FileRequest(range: Option[String], ifRange: Option[String], ifNoneMatch: Option[String], isPatient: Boolean = false) {
+case class FileRequest(range: Option[String], ifRange: Option[String], ifNoneMatch: Option[String], isPatient: Boolean = false, connection: Option[ConnectionEnd] = None) {
 
   def isKnown(entityTag: String): Boolean =
     ifNoneMatch.exists(_.split(',').map(_.trim).exists(tag => tag == "*" || tag.stripPrefix("W/") == entityTag))

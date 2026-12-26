@@ -37,7 +37,7 @@ These limits protect the memory of the server, a request above them answers `400
 - An upload to a bucket has at most 4 GiB (`FILE_UPLOAD_MAX_BYTES`), its `metaData` at most 16 MiB.
 - Uploads and downloads of files wait if the server has no memory for a further one, by default for 30 seconds. Then the answer is `503` with `Retry-After` and the error code `5034`. With `?wait=true` a request waits up to 10 minutes. Small files have a part of the memory for themselves. A client that still sends a refused upload can see a closed connection instead of the `503`.
 - A Lucene filter has at most 1000 opening parentheses.
-- The server ends a connection on which nothing was sent for 10 minutes, also while a request is still running. A write that takes longer than that goes on in the database.
+- The server ends a connection on which nothing was sent for 11 minutes, also while a request is still running. It is always one minute more than `FILE_TRANSFER_WAIT_MAX`, if that is 10 minutes or more. A write that takes longer than that goes on in the database.
 
 The events of an update or delete of many documents carry all former documents in `oldValues`, spread over several events of at most 100 documents or about 4 MiB (`part` of `parts`). They are read before the write, more than one part waits in a file in the temporary directory (`java.io.tmpdir`): it needs room for the matching documents, otherwise the request fails and changes nothing. Documents that others change between the read and the write can be missing in `oldValues` or have a newer state.
 

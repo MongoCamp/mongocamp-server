@@ -28,7 +28,7 @@ The configurations can also change by using the configuration routes.
 | FILTER_TIME_ZONE | Time zone of dates without `Z` or an offset in Lucene filters: an IANA name (`Europe/Berlin`) or an offset (`+05:30`) | UTC |
 | FILE_UPLOAD_MAX_BYTES | The greatest size of the request body of an upload to a bucket in bytes, read for every request, `413` above it. An upload is first written to the temporary directory of the server, which needs the space for all uploads at the same time. | 4294967296 (4 GiB) | Long |
 | FILE_TRANSFER_WAIT_DEFAULT | How long an upload or download of a file waits if the server has no memory for a further one. Then it answers `503` with `Retry-After`. `0s` refuses it at once. | 30s |
-| FILE_TRANSFER_WAIT_MAX | The same for a request with `?wait=true`. A proxy in front of the server can end the connection earlier. Needs a restart. | 10m |
+| FILE_TRANSFER_WAIT_MAX | The same for a request with `?wait=true`. More than 10 minutes also keep every other connection without data open for that long. A proxy in front of the server can end the connection earlier. Needs a restart. | 10m |
 | FILE_TRANSFER_WAITING_MAX | The most uploads and the most downloads that wait at the same time, the next one is refused at once. A waiting upload needs up to 1 MB of memory. Needs a restart. | 128 |
 | FILE_UPLOAD_MEMORY_MAX_BYTES | Memory for all uploads that run at the same time, up to 2 MB for each. `0` takes a third of the memory of the container that is left besides the heap and the server itself. Needs a restart. | 0 |
 | FILE_DOWNLOAD_MEMORY_MAX_BYTES | Memory for all downloads that run at the same time, up to 2 MB for each. `0` takes a quarter of the heap. Needs a restart. | 0 |
@@ -68,7 +68,7 @@ A filter or a projection of a client that contains one of the denied operators, 
 By default these are the operators that run JavaScript on the database server: they run for every document, use no index, and every user with the read grant could keep the database busy with them. `FILTER_OPERATORS_DENIED='[]'` allows every operator that MongoDB supports. The value is a JSON list, the `$` has to be quoted for the shell (`'["$where"]'`) and doubled in a compose file (`["$$where"]`). The list applies to the operators that a Lucene filter results in as well, for example `$regex` for a wildcard.
 
 The server refuses a wrong value of these settings and of `AGGREGATION_STAGES_DENIED` instead of working without the protection.
-A connection without data ends after 10 minutes, so a longer `QUERY_MAX_TIME` ends without an answer. Reading the fields and the schema of a collection and copying a collection have no time limit.
+A connection without data ends after 11 minutes (one minute after a longer `FILE_TRANSFER_WAIT_MAX`), so a longer `QUERY_MAX_TIME` ends without an answer. Reading the fields and the schema of a collection and copying a collection have no time limit.
 :::
 
 | Configuration           | Description                                                                                                                                                                                      |                  Default                  |
