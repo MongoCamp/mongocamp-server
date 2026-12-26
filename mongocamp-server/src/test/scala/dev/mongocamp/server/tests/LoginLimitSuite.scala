@@ -68,6 +68,8 @@ class LoginLimitSuite extends MongoCampBaseServerSuite {
     assertEquals(updateConfiguration("RATE_LIMIT_ADDRESS", "\"\"").code.code, 200)
   }
 
+  override def beforeEach(context: BeforeEach): Unit = RateLimitWindow.awaitEnoughTime(15.minutes)
+
   override def afterAll(): Unit = {
     updateConfiguration("RATE_LIMIT_ADDRESS", "\"100/15m\"")
     super.afterAll()
@@ -153,7 +155,7 @@ class LoginLimitSuite extends MongoCampBaseServerSuite {
 
   test("the limit can be changed and switched off") {
     try {
-      setLimit("2/1m")
+      setLimit("2/30m")
       fail("limitConfigUser", 2)
       assertEquals(login("limitConfigUser", "wrong").code.code, 429)
       setLimit("")
