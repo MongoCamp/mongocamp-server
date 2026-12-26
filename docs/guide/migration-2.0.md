@@ -8,7 +8,7 @@ Back up the users collection (`mc_users`) before the update. Passwords and API k
 
 ## Before the update
 
-1. Back up the database, at least `mc_users`.
+1. [Back up](/guide/backup) the database, at least `mc_users`.
 2. Behind a reverse proxy, set [`RATE_LIMIT_TRUSTED_PROXY_COUNT`](/config/environment-db). Otherwise all clients share one address and failed logins lock a user for everyone.
 3. If filters contain dates without an offset and the server did not run in UTC, set `FILTER_TIME_ZONE`.
 4. With several instances of the server, set `RATE_LIMIT_STORE=mongo`, so that they count failed logins together.
@@ -81,7 +81,7 @@ See [Lucene filters](/guide/api-behaviour#lucene-filters).
 | With an empty `CORS_ORIGINS_ALLOWED`, or `*` in it, every origin is allowed, but without credentials | Add the origins if the clients send cookies |
 | SVG files are a download | |
 | Files are sent with `Cache-Control: private`, so a shared cache does not keep them | |
-| A download has an `ETag` and can send a part of the file (`Range`). The defaults of `CORS_HEADERS_ALLOWED` and `CORS_HEADERS_EXPOSED` have the headers for it | Add them if you set your own values |
+| A download has an `ETag` and can send a part of the file (`Range`). The defaults of `CORS_HEADERS_ALLOWED` and `CORS_HEADERS_EXPOSED` have the headers for it | Add them if you set your own values, the defaults of 1.x are replaced at the first start |
 | The header `Referer` does not count as origin any more, only `Origin` | |
 | New: the [S3 plugin](/plugins/mongocamp/s3) stores files in S3 instead of GridFS | |
 | New: [signed links](/guide/api-behaviour#signed-links) download a file without a login until they expire | |
