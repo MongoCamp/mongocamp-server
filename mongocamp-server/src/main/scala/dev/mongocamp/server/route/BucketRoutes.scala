@@ -96,8 +96,9 @@ object BucketRoutes extends BucketBaseRoute with RoutesPlugin {
   ): Future[Either[(StatusCode, ErrorDescription, ErrorDescription), JsonValue[Boolean]]] = {
     handle {
       ExistingResourceService.requireBucket(authorizedCollectionRequest.collection)
-      MongoDatabase.databaseProvider.dao(s"${authorizedCollectionRequest.collection}$BucketCollectionSuffix").drop().result()
+      // the content first: if that fails, the bucket is still there and can be deleted again
       FileAdapterHolder.handler.delete(authorizedCollectionRequest.collection)
+      MongoDatabase.databaseProvider.dao(s"${authorizedCollectionRequest.collection}$BucketCollectionSuffix").drop().result()
       EventSystem.publish(DropBucketEvent(authorizedCollectionRequest.userInformation, authorizedCollectionRequest.collection))
       JsonValue[Boolean](true)
     }
@@ -120,8 +121,8 @@ object BucketRoutes extends BucketBaseRoute with RoutesPlugin {
   ): Future[Either[(StatusCode, ErrorDescription, ErrorDescription), JsonValue[Boolean]]] = {
     handle {
       ExistingResourceService.requireBucket(authorizedCollectionRequest.collection)
-      MongoDatabase.databaseProvider.dao(s"${authorizedCollectionRequest.collection}$BucketCollectionSuffix").deleteAll().result()
       val clearResponse = FileAdapterHolder.handler.clear(authorizedCollectionRequest.collection)
+      MongoDatabase.databaseProvider.dao(s"${authorizedCollectionRequest.collection}$BucketCollectionSuffix").deleteAll().result()
       EventSystem.publish(ClearBucketEvent(authorizedCollectionRequest.userInformation, authorizedCollectionRequest.collection))
       JsonValue[Boolean](clearResponse)
     }

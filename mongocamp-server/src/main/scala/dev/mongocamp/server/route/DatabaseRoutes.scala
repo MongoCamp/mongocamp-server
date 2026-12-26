@@ -7,6 +7,7 @@ import dev.mongocamp.server.event.database.DropDatabaseEvent
 import dev.mongocamp.server.event.EventSystem
 import dev.mongocamp.server.exception.ErrorDescription
 import dev.mongocamp.server.exception.MongoCampException
+import dev.mongocamp.server.file.FileAdapterHolder
 import dev.mongocamp.server.model.auth.AuthorizedCollectionRequest
 import dev.mongocamp.server.model.auth.UserInformation
 import dev.mongocamp.server.model.BucketInformation.BucketCollectionSuffix
@@ -100,6 +101,13 @@ object DatabaseRoutes extends RoutesPlugin {
         throw MongoCampException.badRequestException(s"the database $databaseName belongs to the server and cannot be deleted")
       }
       ExistingResourceService.requireDatabase(databaseName)
+      // the content of the files can be outside of the database. If that fails, the database is still there and can be deleted again
+      MongoDatabase.databaseProvider
+        .collectionNames(databaseName)
+        .filter(_.endsWith(BucketCollectionSuffix))
+        .foreach(
+          name => FileAdapterHolder.handler.delete(s"$databaseName:${name.stripSuffix(BucketCollectionSuffix)}")
+        )
       MongoDatabase.databaseProvider.dropDatabase(databaseName).result()
       EventSystem.publish(DropDatabaseEvent(userInformation, databaseName))
       JsonValue(true)
