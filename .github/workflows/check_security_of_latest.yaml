@@ -6,6 +6,10 @@ on:
 env:
   build_latest: auto
 
+permissions:
+  contents: read
+  security-events: write
+
 jobs:
   #  code_quality:
   #    runs-on: ubuntu-latest
@@ -19,7 +23,7 @@ jobs:
     steps:
       - name: Run Trivy vulnerability scanner
         if: ${{ env.build_latest == 'auto' }}
-        uses: aquasecurity/trivy-action@master
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           image-ref: 'mongocamp/mongocamp-server:latest'
           format: 'sarif'
@@ -28,6 +32,6 @@ jobs:
 
       - name: Upload Trivy scan results to GitHub Security tab
         if: ${{ env.build_latest == 'auto' }}
-        uses: github/codeql-action/upload-sarif@main
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
           sarif_file: 'trivy-results.sarif'

@@ -9,6 +9,9 @@ on:
 env:
   build_latest: auto
 
+permissions:
+  contents: read
+
 jobs:
   #  code_quality:
   #    runs-on: ubuntu-latest
@@ -26,28 +29,28 @@ jobs:
         os: [ ubuntu-latest ]
     steps:
       - name: Git Checkout
-        uses: actions/checkout@main
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Setup TimeZone
-        uses: szenius/set-timezone@master
+        uses: szenius/set-timezone@1f9716b0f7120e344f0c62bb7b1ee98819aefd42 # v2.0
         with:
           timezoneLinux: "Europe/Berlin"
           timezoneMacos: "Europe/Berlin"
           timezoneWindows: "W. Europe Standard Time"
       # Maven Central limits the requests of the runners (HTTP 429)
       - name: Cache of the dependencies
-        uses: coursier/cache-action@v9
+        uses: coursier/cache-action@ee0650f98295f27a505e4bfd284c9bfaa913a465 # v9.0.1
       - name: Set up JDK
-        uses: coursier/setup-action@main
+        uses: coursier/setup-action@6eefb29fad2c9de9f52a5f2cef1154195c9d4609 # v3.1.1
         with:
           jvm: temurin:25
           apps: sbt scala scalac
       - name: Start MongoDB ${{ matrix.mongodb-version }}
-        uses: MongoCamp/mongodb-github-action@main
+        uses: MongoCamp/mongodb-github-action@345f53271d5865c3de7ea280aea1207cb692095e # 1.4.0
         with:
           mongodb-version: ${{ matrix.mongodb-version }}
           mongodb-port: 4711
       - name: Run tests
-        run: sbt test
+        run: sbt testFull
 
   image-test:
     needs: test
@@ -56,24 +59,23 @@ jobs:
   release:
     needs: image-test
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - name: Git Checkout
-        uses: actions/checkout@main
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           token: ${{ secrets.GH_ADMIN_TOKEN }}
-      - id: install-secret-key
-        name: Install gpg secret key
-        run: cat <(echo -e "${{ secrets.PGP_SECRET_KEY }}") | gpg --batch --import
       - name: Set up JDK
-        uses: coursier/setup-action@main
+        uses: coursier/setup-action@6eefb29fad2c9de9f52a5f2cef1154195c9d4609 # v3.1.1
         with:
           jvm: temurin:25
           apps: sbt scala scalac
       - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@master
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       - name: Set up QEMU
-        uses: docker/setup-qemu-action@master
+        uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
       - name: Git checks of the release
         # the checks of sbt-release (remote, tracking branch, local changes) with readable output, the thin client of sbt 2 hides their errors
         run: |
@@ -84,8 +86,15 @@ jobs:
           echo "--- local vs remote"; git rev-parse HEAD; git rev-parse origin/main || true; git status -sb | head -5
           echo "--- local changes"; git status --porcelain | head -20
           echo "--- tags"; git tag | wc -l
+      # after the actions of others, so that they never run together with the key
+      - name: Install gpg secret key
+        env:
+          PGP_SECRET: ${{ secrets.PGP_SECRET_KEY }}
+        run: echo -e "$PGP_SECRET" | gpg --batch --import
       - name: Release
         env:
+          DOCKERHUB_USER: ${{ secrets.DOCKERHUB_USER }}
+          DOCKERHUB_PASSWORD: ${{ secrets.DOCKERHUB_PASSWORD }}
           CONVENTIONAL_GITHUB_RELEASER_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITHUB_USER: ${{ github.actor }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -94,7 +103,7 @@ jobs:
           PGP_PASSPHRASE: ${{ secrets.PGP_PASSWORD }}
           PGP_SECRET: ${{ secrets.PGP_SECRET_KEY }}
         run: |
-          docker login -u ${{ secrets.DOCKERHUB_USER }} -p ${{ secrets.DOCKERHUB_PASSWORD }}
+          echo "$DOCKERHUB_PASSWORD" | docker login -u "$DOCKERHUB_USER" --password-stdin
           git config --global user.email "ci@mongocamp.dev"
           git config --global user.name "MongoCamp CI"
           sbt ci-release
@@ -104,11 +113,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Git Checkout
-        uses: actions/checkout@main
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
       - name: Check out the repo
-        uses: meeDamian/sync-readme@master
+        uses: meeDamian/sync-readme@82715041300710d9be7c726c9d6c683b70451087 # v1.0.6
         with:
           user: ${{ secrets.DOCKERHUB_USER }}
           pass: ${{ secrets.DOCKERHUB_PASSWORD }}
@@ -118,10 +127,13 @@ jobs:
   vulnerability_scanner:
     needs: release
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
     steps:
       - name: Run Trivy vulnerability scanner
         if: ${{ env.build_latest == 'auto' }}
-        uses: aquasecurity/trivy-action@master
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           image-ref: 'mongocamp/mongocamp-server:latest'
           format: 'sarif'
@@ -130,6 +142,6 @@ jobs:
 
       - name: Upload Trivy scan results to GitHub Security tab
         if: ${{ env.build_latest == 'auto' }}
-        uses: github/codeql-action/upload-sarif@main
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
           sarif_file: 'trivy-results.sarif'
