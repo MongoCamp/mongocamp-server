@@ -1,5 +1,6 @@
 package dev.mongocamp.server.route.file
 
+import dev.mongocamp.server.file.FileTransfers
 import dev.mongocamp.server.config.DefaultConfigurations
 import dev.mongocamp.server.model.FileInformation
 import dev.mongocamp.server.plugin.FileContent
@@ -23,10 +24,16 @@ object FileFunctions {
 
   private def acceptRanges = header("Accept-Ranges", "bytes")
 
+  /** Boolean: the name promises nothing that the server does not keep. A query also works in a link or an image. */
+  def waitInput: EndpointInput.Query[Boolean] = query[Boolean]("wait")
+    .default(false)
+    .description("Wait up to `FILE_TRANSFER_WAIT_MAX` instead of `FILE_TRANSFER_WAIT_DEFAULT` if the server has no memory for a further transfer, then `503`")
+
   val fileRequest = header[Option[String]]("Range")
     .description("Only a part of the file, like `bytes=0-1023`")
     .and(header[Option[String]]("If-Range").description("Use `Range` only if the file still has this ETag"))
     .and(header[Option[String]]("If-None-Match").description("No content if the file still has this ETag"))
+    .and(waitInput)
     .mapTo[FileRequest]
 
   def fileAnswer: EndpointOutput[FileAnswer] = fileAnswer(cacheTime)
@@ -56,11 +63,11 @@ object FileFunctions {
     else {
       val content = loadContent
       request.part(content.length, tag) match {
-        case None                             => WholeFile(FileResult(content, file.filename), tag)
+        case None                             => WholeFile(FileResult(FileTransfers.download(content, request.isPatient), file.filename), tag)
         case Some(FileRequest.NotSatisfiable) => RangeNotSatisfiable(s"bytes */${content.length}")
         case Some(part: FileRequest.Bytes) =>
           val partOfContent = content.copy(length = part.length, source = content.part(part.first, part.length))
-          PartOfFile(FileResult(partOfContent, file.filename), tag, s"bytes ${part.first}-${part.last}/${content.length}")
+          PartOfFile(FileResult(FileTransfers.download(partOfContent, request.isPatient), file.filename), tag, s"bytes ${part.first}-${part.last}/${content.length}")
       }
     }
   }

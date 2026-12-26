@@ -1,0 +1,168 @@
+package dev.mongocamp.server.tests
+
+import dev.mongocamp.server.config.DefaultConfigurations
+import dev.mongocamp.server.file.FileTransfers
+import dev.mongocamp.server.file.TransferBudget
+import dev.mongocamp.server.service.ConfigurationService
+import dev.mongocamp.server.test.client.api.FileApi
+import dev.mongocamp.server.test.MongoCampBaseServerSuite
+import dev.mongocamp.server.test.TestServer
+import java.net.http.HttpClient
+import java.net.http.HttpRequest
+import java.net.http.HttpResponse
+import java.net.http.HttpResponse.BodyHandlers
+import java.net.Socket
+import java.net.URI
+import scala.concurrent.duration.DurationInt
+import scala.jdk.FutureConverters.CompletionStageOps
+import scala.concurrent.Await
+import scala.concurrent.Future
+
+// a budget with place for one large and one small transfer, held by the tests
+class FileTransferSuite extends MongoCampBaseServerSuite {
+
+  override protected def onlyServerInProcess: Boolean = true
+
+  private val bucket      = "sample-files"
+  private val largest     = 1024L * 1024
+  private lazy val client = HttpClient.newHttpClient()
+  private lazy val fileId = executeRequestToResponse(FileApi().listFiles("", "", adminBearerToken, "")(bucket)).head._id
+
+  private def newBudget() = new TransferBudget(largest, largest, 10)
+
+  override def beforeEach(context: BeforeEach): Unit = {
+    FileTransfers.uploads = newBudget()
+    FileTransfers.downloads = newBudget()
+    waitDefault("200ms")
+  }
+
+  override def afterAll(): Unit = {
+    FileTransfers.uploads = new TransferBudget(100 * largest, largest, 100)
+    FileTransfers.downloads = new TransferBudget(100 * largest, largest, 100)
+    waitDefault("30s")
+    super.afterAll()
+  }
+
+  private def waitDefault(duration: String): Unit =
+    ConfigurationService.updateConfig(DefaultConfigurations.ConfigKeyFileTransferWaitDefault, duration)
+
+  /** Both parts of the budget are taken. */
+  private def fill(budget: TransferBudget): List[TransferBudget#Reservation] = {
+    val held = List(budget.reserve(largest, 1.second), budget.reserve(largest / 4, 1.second))
+    assertEquals(budget.state.running, 2)
+    held
+  }
+
+  private def request(path: String): HttpRequest.Builder =
+    HttpRequest.newBuilder(URI.create(TestServer.serverBaseUrl + path)).header("Authorization", s"Bearer $adminBearerToken")
+
+  private def send(request: HttpRequest): Future[HttpResponse[String]] = client.sendAsync(request, BodyHandlers.ofString()).asScala
+
+  private def download(query: String = ""): Future[HttpResponse[String]] = send(request(s"/mongodb/buckets/$bucket/files/$fileId/file$query").build())
+
+  private def form(bytes: Int): String =
+    s"--b\r\nContent-Disposition: form-data; name=\"file\"; filename=\"transfer.txt\"\r\nContent-Type: text/plain\r\n\r\n${"x" * bytes}\r\n" +
+      "--b\r\nContent-Disposition: form-data; name=\"metaData\"\r\n\r\n{}\r\n--b--\r\n"
+
+  private def upload(query: String = "", bytes: Int = 100, authorization: Option[String] = None): Future[HttpResponse[String]] =
+    send(
+      authorization
+        .foldLeft(request(s"/mongodb/buckets/transfer-test/files$query"))((r, value) => r.setHeader("Authorization", value))
+        .header("Content-Type", "multipart/form-data; boundary=b")
+        .PUT(HttpRequest.BodyPublishers.ofString(form(bytes)))
+        .build()
+    )
+
+  private def result[T](future: Future[T]): T = Await.result(future, 20.seconds)
+
+  private def eventually(what: => String)(condition: => Boolean): Unit = {
+    val end = System.currentTimeMillis() + 15000
+    while (!condition && System.currentTimeMillis() < end) Thread.sleep(20)
+    assert(condition, what)
+  }
+
+  private def assertFree(budget: TransferBudget): Unit = eventually(budget.state.toString)(budget.state.running == 0 && budget.state.reservedBytes == 0)
+
+  private def assertRefused(response: HttpResponse[String]): Unit = {
+    assertEquals(response.statusCode(), 503, response.body())
+    assertEquals(response.headers().firstValue("Retry-After").orElse(""), "10")
+    assertEquals(response.headers().firstValue("x-error-code").orElse(""), "5034")
+  }
+
+  test("a download is refused after FILE_TRANSFER_WAIT_DEFAULT, with wait=true it waits longer") {
+    val held = fill(FileTransfers.downloads)
+    assertRefused(result(download()))
+    val patient = download("?wait=true")
+    eventually("the download does not wait")(FileTransfers.downloads.state.waiting == 1)
+    Thread.sleep(500)
+    assert(!patient.isCompleted)
+    held.foreach(_.release())
+    assertEquals(result(patient).statusCode(), 200)
+    assertFree(FileTransfers.downloads)
+  }
+
+  test("an upload is refused after FILE_TRANSFER_WAIT_DEFAULT, with wait=true it waits longer") {
+    val held = fill(FileTransfers.uploads)
+    assertRefused(result(upload()))
+    // a browser of another origin can read the answer only with these headers
+    val fromBrowser = result(send(request("/mongodb/buckets/transfer-test/files").header("Origin", "http://localhost:8080").header("Content-Type", "multipart/form-data; boundary=b").PUT(HttpRequest.BodyPublishers.ofString(form(100))).build()))
+    assertRefused(fromBrowser)
+    assert(fromBrowser.headers().firstValue("Access-Control-Allow-Origin").isPresent, fromBrowser.headers().toString)
+    val patient = upload("?wait=true")
+    eventually("the upload does not wait")(FileTransfers.uploads.state.waiting == 1)
+    Thread.sleep(500)
+    assert(!patient.isCompleted)
+    held.foreach(_.release())
+    assertEquals(result(patient).statusCode(), 200)
+    assertFree(FileTransfers.uploads)
+    // a body that is not in the memory as a whole
+    assertEquals(result(upload(bytes = 3000000)).statusCode(), 200)
+    assertFree(FileTransfers.uploads)
+  }
+
+  test("who has no rights and who gets no content takes no place") {
+    fill(FileTransfers.uploads)
+    fill(FileTransfers.downloads)
+    assertEquals(result(upload(authorization = Some("Bearer wrong"))).statusCode(), 401)
+    val refusedBefore = FileTransfers.downloads.state.refused
+    val known = result(send(request(s"/mongodb/buckets/$bucket/files/$fileId/file").header("If-None-Match", "*").build()))
+    assertEquals(known.statusCode(), 304)
+    assertEquals((FileTransfers.uploads.state.refused, FileTransfers.downloads.state.refused), (0L, refusedBefore))
+  }
+
+  test("wait has to be a boolean") {
+    assertEquals(result(download("?wait=unlimited")).statusCode(), 400)
+    assertEquals(result(upload("?wait=unlimited")).statusCode(), 400)
+    assertFree(FileTransfers.uploads)
+  }
+
+  test("a cancelled upload gives its place back, while it runs and while it waits") {
+    def begin(): Socket = {
+      val uri    = URI.create(TestServer.serverBaseUrl)
+      val socket = new Socket(uri.getHost, uri.getPort)
+      val head = s"PUT /mongodb/buckets/transfer-test/files?wait=true HTTP/1.1\r\nHost: localhost\r\nAuthorization: Bearer $adminBearerToken\r\n" +
+        "Content-Type: multipart/form-data; boundary=b\r\nContent-Length: 50000000\r\n\r\n"
+      socket.getOutputStream.write((head + form(200000).take(150000)).getBytes("UTF-8"))
+      socket.getOutputStream.flush()
+      socket
+    }
+    val first = begin()
+    eventually("the upload does not run")(FileTransfers.uploads.state.running == 1)
+    val second = begin()
+    eventually("the upload does not wait")(FileTransfers.uploads.state.waiting == 1)
+    second.close()
+    first.close()
+    assertFree(FileTransfers.uploads)
+    eventually("the upload still waits")(FileTransfers.uploads.state.waiting == 0)
+  }
+
+  test("a cancelled download gives its place back") {
+    assertEquals(result(upload("?fileName=large.bin", bytes = 30000000)).statusCode(), 200)
+    val large = executeRequestToResponse(FileApi().listFiles("", "", adminBearerToken, "")("transfer-test")).find(_.filename == "large.bin").get._id
+    val body  = result(client.sendAsync(request(s"/mongodb/buckets/transfer-test/files/$large/file").build(), BodyHandlers.ofInputStream()).asScala).body()
+    body.readNBytes(1000)
+    assertEquals(FileTransfers.downloads.state.running, 1)
+    body.close()
+    assertFree(FileTransfers.downloads)
+  }
+}

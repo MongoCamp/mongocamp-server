@@ -137,6 +137,8 @@ object BucketFileRoutes extends BucketBaseRoute with RoutesPlugin {
         .description("The file and its metadata as JSON")
     )
     .in(query[Option[String]]("fileName").description("override filename of uploaded file"))
+    // read before the body, see UploadSlot
+    .in(FileFunctions.waitInput.map(_ => ())(_ => false))
     .out(jsonBody[InsertResponse])
     .summary("Insert File")
     .description("Insert one File in given Bucket")

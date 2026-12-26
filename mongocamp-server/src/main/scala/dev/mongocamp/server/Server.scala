@@ -1,6 +1,8 @@
 package dev.mongocamp.server
 
 import com.typesafe.scalalogging.LazyLogging
+import dev.mongocamp.server.exception.MongoCampException
+import dev.mongocamp.server.file.FileTransfers
 import dev.mongocamp.server.config.DefaultConfigurations
 import dev.mongocamp.server.event.server.PluginLoadedEvent
 import dev.mongocamp.server.event.EventSystem
@@ -14,20 +16,26 @@ import dev.mongocamp.server.service.ConfigurationService
 import dev.mongocamp.server.service.ReflectionService
 import io.circe.generic.auto._
 import io.circe.syntax._
+import org.apache.pekko.http.scaladsl.server.Directives.mapRequest
+import org.apache.pekko.http.scaladsl.server.Directives.mapRouteResultFuture
 import org.apache.pekko.actor.ActorSystem
 import org.apache.pekko.http.scaladsl.model.ContentTypes
 import org.apache.pekko.http.scaladsl.model.HttpEntity
 import org.apache.pekko.http.scaladsl.model.HttpMethods._
+import org.apache.pekko.http.scaladsl.model.HttpRequest
 import org.apache.pekko.http.scaladsl.model.HttpResponse
+import org.apache.pekko.http.scaladsl.model.StatusCode
 import org.apache.pekko.http.scaladsl.model.StatusCodes
 import org.apache.pekko.http.scaladsl.server.Directives.complete
 import org.apache.pekko.http.scaladsl.server.Directives.extract
 import org.apache.pekko.http.scaladsl.server.Directives.extractRequest
+import org.apache.pekko.http.scaladsl.server.Directives.handleExceptions
 import org.apache.pekko.http.scaladsl.server.Directives.handleRejections
 import org.apache.pekko.http.scaladsl.server.Directives.reject
 import org.apache.pekko.http.scaladsl.server.Directives.withExecutionContext
 import org.apache.pekko.http.scaladsl.server.Directives.withRequestTimeout
 import org.apache.pekko.http.scaladsl.server.Directives.withSizeLimit
+import org.apache.pekko.http.scaladsl.server.ExceptionHandler
 import org.apache.pekko.http.scaladsl.server.MethodRejection
 import org.apache.pekko.http.scaladsl.server.Rejection
 import org.apache.pekko.http.scaladsl.server.RejectionHandler
@@ -38,6 +46,7 @@ import scala.concurrent.duration.Duration
 import scala.concurrent.Await
 import scala.concurrent.ExecutionContext
 import scala.concurrent.Future
+import sttp.model.HeaderNames
 import sttp.capabilities.pekko.PekkoStreams
 import sttp.capabilities.WebSockets
 import sttp.tapir.server.ServerEndpoint
@@ -101,7 +110,12 @@ object Server extends LazyLogging with RouteConcatenation with ServerLifecycle {
     extractRequest {
       request =>
         if (request.method == PUT && UploadPath.matches(request.uri.path.toString)) {
-          withSizeLimit(ConfigurationService.getConfigValue[Long](DefaultConfigurations.ConfigKeyFileUploadMaxBytes))(route)
+          val slot = new FileTransfers.UploadSlot(request.entity.contentLengthOption, request.uri.query().get("wait").exists(_.equalsIgnoreCase("true")))
+          mapRequest(_.addAttribute(FileTransfers.UploadSlotKey, slot)) {
+            mapRouteResultFuture(_.andThen(_ => slot.end())(ExecutionContext.parasitic)) {
+              withSizeLimit(ConfigurationService.getConfigValue[Long](DefaultConfigurations.ConfigKeyFileUploadMaxBytes))(handleExceptions(refusedUploadHandler)(route))
+            }
+          }
         }
         else {
           route
@@ -110,24 +124,33 @@ object Server extends LazyLogging with RouteConcatenation with ServerLifecycle {
 
   private val UploadPath = "/mongodb/buckets/[^/]+/files/?".r
 
+  // tapir reads the body outside of its own handler for exceptions
+  private lazy val refusedUploadHandler: ExceptionHandler = ExceptionHandler {
+    case e: MongoCampException =>
+      extractRequest {
+        request =>
+          val response = errorResponse(request, e.statusCode.code, ErrorDescription(e.errorCode, e.message, e.additionalInfo))
+          complete(response.withHeaders(response.headers ++ e.retryAfterSeconds.map(seconds => CorsPreflight.httpHeader(HeaderNames.RetryAfter, seconds.toString))))
+      }
+  }
+
+  /** An error that is not answered by an endpoint. */
+  private def errorResponse(request: HttpRequest, status: StatusCode, error: ErrorDescription): HttpResponse = {
+    val errorHeaders = List(
+      CorsPreflight.httpHeader(ErrorDefinition.HeaderErrorCode, error.code.toString),
+      CorsPreflight.httpHeader(ErrorDefinition.HeaderErrorMessage, error.msg),
+      CorsPreflight.httpHeader(ErrorDefinition.HeaderErrorAdditionalInfo, error.additionalInfo)
+    )
+    HttpResponse(status, CorsPreflight.corsHeaders(request) ++ errorHeaders, HttpEntity(ContentTypes.`application/json`, error.asJson.noSpaces))
+  }
+
   // no route has this path and method: the only rejection is the one of the preflight handler, everything else keeps its own answer
   private lazy val unknownRouteHandler: RejectionHandler = (rejections: Seq[Rejection]) =>
     Option.when(rejections.forall(_.isInstanceOf[MethodRejection])) {
       extractRequest {
         request =>
           val error = ErrorDescription(-1, s"Cannot find any route matching [${request.method.value}] ${request.uri}")
-          val errorHeaders = List(
-            CorsPreflight.httpHeader(ErrorDefinition.HeaderErrorCode, error.code.toString),
-            CorsPreflight.httpHeader(ErrorDefinition.HeaderErrorMessage, error.msg),
-            CorsPreflight.httpHeader(ErrorDefinition.HeaderErrorAdditionalInfo, error.additionalInfo)
-          )
-          complete(
-            HttpResponse(
-              StatusCodes.NotFound,
-              CorsPreflight.corsHeaders(request) ++ errorHeaders,
-              HttpEntity(ContentTypes.`application/json`, error.asJson.noSpaces)
-            )
-          )
+          complete(errorResponse(request, StatusCodes.NotFound, error))
       }
     }
 
