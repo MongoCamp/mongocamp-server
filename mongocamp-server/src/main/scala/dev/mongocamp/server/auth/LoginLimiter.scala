@@ -35,7 +35,9 @@ trait LoginCounterStore {
   protected def clock: () => Long
 
   def count(key: String, windowMillis: Long): Double
-  def add(key: String, windowMillis: Long): Unit
+
+  /** Counts one and returns the new count. */
+  def add(key: String, windowMillis: Long): Double
   def reset(key: String): Unit
 
   def secondsToNextWindow(windowMillis: Long): Long = math.max(1, math.ceil((windowMillis - clock() % windowMillis) / 1000.0).toLong)
@@ -56,10 +58,11 @@ class LoginCounter(protected val clock: () => Long = () => System.currentTimeMil
     weighted(window.current, window.previous, windowMillis, clock())
   }
 
-  def add(key: String, windowMillis: Long): Unit = synchronized {
+  def add(key: String, windowMillis: Long): Double = synchronized {
     val window = rotated(key, windowMillis)
     windows.put(key, window.copy(current = window.current + 1))
     if (windows.size > maxKeys) evict()
+    weighted(window.current + 1, window.previous, windowMillis, clock())
   }
 
   def reset(key: String): Unit = synchronized(windows.remove(key))
@@ -147,6 +150,61 @@ private[auth] class RunningAttempts {
   def size: Int = attempts.size()
 }
 
+private[server] object LoginAttempts {
+  def tooMany(counter: LoginCounterStore, windowMillis: Long): MongoCampException = MongoCampException(
+    "too many failed logins, try again later",
+    StatusCode.TooManyRequests,
+    ErrorCodes.rateLimited,
+    retryAfterSeconds = Some(counter.secondsToNextWindow(windowMillis))
+  )
+}
+
+/** Attempts of other instances, and for the wide limits also the ones of this instance, can reach a limit while a password is checked. So the limits are read
+  * again after the check: from then on the answer is 429 for a wrong and for the right password, and the attempt tells nothing about the password.
+  */
+private[server] class LoginAttempts(counter: LoginCounterStore) {
+
+  private type KeyLimit = (String, LoginLimit)
+
+  private val running = new RunningAttempts()
+
+  /** Runs the check of the password. Its failure counts for all limits, a success only resets the count of `own`. */
+  def run[A](own: Option[KeyLimit], wide: List[KeyLimit])(check: => A): A = {
+    wide.foreach(refuseAtLimit)
+    own match {
+      case None => counted(wide)(check)
+      case Some((key, limit)) =>
+        running.withAttempt(key, limit.count, counter.count(key, limit.windowMillis)) {
+          failures =>
+            if (failures >= limit.count) throw LoginAttempts.tooMany(counter, limit.windowMillis)
+            val result = counted((key, limit) :: wide)(check)
+            if (failures > 0) counter.reset(key)
+            result
+        }
+    }
+  }
+
+  private def refuseAtLimit(keyLimit: KeyLimit): Unit = {
+    val (key, limit) = keyLimit
+    if (counter.count(key, limit.windowMillis) >= limit.count) throw LoginAttempts.tooMany(counter, limit.windowMillis)
+  }
+
+  private def counted[A](limits: List[KeyLimit])(check: => A): A = {
+    val result =
+      try check
+      catch {
+        case e: MongoCampException if e.statusCode == StatusCode.Unauthorized =>
+          // every limit counts the failure, also when one of them is reached
+          val reached = limits.filter {
+            case (key, limit) => counter.add(key, limit.windowMillis) - 1 >= limit.count
+          }
+          throw reached.headOption.map(r => LoginAttempts.tooMany(counter, r._2.windowMillis)).getOrElse(e)
+      }
+    limits.foreach(refuseAtLimit)
+    result
+  }
+}
+
 /** Limits the failed logins (`/auth/login`, Basic auth and the check of the current password) per user and client address with `RATE_LIMIT_LOGIN`, per address
   * for all users with `RATE_LIMIT_ADDRESS` (one password for many users) and per user for all addresses with `RATE_LIMIT_USER` (many addresses for
   * one user). The last two do not count for a user at an address with an earlier login, so that others cannot lock the user out. With the counts in the memory these addresses are forgotten at a restart. At the limit
@@ -163,9 +221,14 @@ object LoginLimiter extends LazyLogging {
   private val memoryCounter     = new LoginCounter()
   private lazy val mongoCounter = new MongoLoginCounter()
 
+  private val memoryAttempts     = new LoginAttempts(memoryCounter)
+  private lazy val mongoAttempts = new LoginAttempts(mongoCounter)
+
   private def sharedCounter: Boolean = ConfigurationService.getConfigValue[String](DefaultConfigurations.ConfigKeyRateLimitStore) == StoreMongo
 
   private def counter: LoginCounterStore = if (sharedCounter) mongoCounter else memoryCounter
+
+  private def attempts: LoginAttempts = if (sharedCounter) mongoAttempts else memoryAttempts
 
   private val DefaultLimit     = LoginLimit(10, 15 * 60 * 1000L)
   private val DefaultWideLimit = LoginLimit(100, 15 * 60 * 1000L)
@@ -173,13 +236,6 @@ object LoginLimiter extends LazyLogging {
   // user and address of successful logins, for all instances also in the database with RATE_LIMIT_STORE=mongo. The counts there disappear after the window
   private val KnownFor       = 30.days
   private val knownAddresses = Scaffeine().expireAfterWrite(KnownFor).maximumSize(100000).build[String, Boolean]()
-
-  private def tooMany(windowMillis: Long): MongoCampException = MongoCampException(
-    "too many failed logins, try again later",
-    StatusCode.TooManyRequests,
-    ErrorCodes.rateLimited,
-    retryAfterSeconds = Some(counter.secondsToNextWindow(windowMillis))
-  )
 
   private def limit(configKey: String, default: LoginLimit): Option[LoginLimit] = {
     val value = Option(ConfigurationService.getConfigValue[String](configKey)).getOrElse("")
@@ -211,37 +267,10 @@ object LoginLimiter extends LazyLogging {
       else
         limit(DefaultConfigurations.ConfigKeyRateLimitLoginAddress, DefaultWideLimit).map(s"login-address:$address" -> _).toList ++
           limit(DefaultConfigurations.ConfigKeyRateLimitLoginUser, DefaultWideLimit).map(s"login-user:$userKey" -> _)
-    wideLimits.foreach {
-      case (wideKey, wide) => if (counter.count(wideKey, wide.windowMillis) >= wide.count) throw tooMany(wide.windowMillis)
-    }
-
-    def attempt(onFailure: => Unit): UserInformation =
-      try {
-        val user = AuthHolder.handler.findUser(userId, password)
-        remember(key)
-        user
-      }
-      catch {
-        case e: MongoCampException if e.statusCode == StatusCode.Unauthorized =>
-          onFailure
-          wideLimits.foreach {
-            case (wideKey, wide) => counter.add(wideKey, wide.windowMillis)
-          }
-          throw e
-      }
-
-    limit(DefaultConfigurations.ConfigKeyRateLimitLogin, DefaultLimit) match {
-      case None                                  => attempt(())
-      case Some(LoginLimit(count, windowMillis)) =>
-        val counter = this.counter
-        running.withAttempt(key, count, counter.count(key, windowMillis)) {
-          case failures if failures >= count => throw tooMany(windowMillis)
-          case failures =>
-            val user = attempt(counter.add(key, windowMillis))
-            if (failures > 0) counter.reset(key)
-            user
-        }
-    }
+    val ownLimit = limit(DefaultConfigurations.ConfigKeyRateLimitLogin, DefaultLimit).map(key -> _)
+    val user     = attempts.run(ownLimit, wideLimits)(AuthHolder.handler.findUser(userId, password))
+    remember(key)
+    user
   }
 
   /** Wrong api keys are counted per address with `RATE_LIMIT_ADDRESS`. A key that was used before still works at the limit. */
@@ -249,7 +278,7 @@ object LoginLimiter extends LazyLogging {
     val key        = s"apikey:${SecretHash.sha256(apiKey).take(24)}"
     val addressKey = s"apikey-address:$address"
     val wide       = if (isKnown(key)) None else limit(DefaultConfigurations.ConfigKeyRateLimitLoginAddress, DefaultWideLimit)
-    wide.filter(l => counter.count(addressKey, l.windowMillis) >= l.count).foreach(l => throw tooMany(l.windowMillis))
+    wide.filter(l => counter.count(addressKey, l.windowMillis) >= l.count).foreach(l => throw LoginAttempts.tooMany(counter, l.windowMillis))
     val user = AuthHolder.handler.findUserByApiKeyOption(apiKey).getOrElse {
       wide.foreach(l => counter.add(addressKey, l.windowMillis))
       throw MongoCampException.apiKeyException
@@ -257,6 +286,4 @@ object LoginLimiter extends LazyLogging {
     remember(key)
     user
   }
-
-  private val running = new RunningAttempts()
 }
