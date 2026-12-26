@@ -1,0 +1,32 @@
+name: Dependency Graph
+
+# Dependabot does not read sbt builds, so the build reports its dependencies itself. GitHub alerts for the default branch.
+on:
+  push:
+    branches:
+      - 'main'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  dependency-graph:
+    runs-on: ubuntu-latest
+    permissions:
+      # needed to submit the dependencies
+      contents: write
+    steps:
+      - name: Git Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Cache of the dependencies
+        uses: coursier/cache-action@ee0650f98295f27a505e4bfd284c9bfaa913a465 # v9.0.1
+      - name: Set up JDK
+        uses: coursier/setup-action@6eefb29fad2c9de9f52a5f2cef1154195c9d4609 # v3.1.1
+        with:
+          jvm: temurin:25
+          apps: sbt scala scalac
+      - name: Submit the dependencies of the build
+        uses: scalacenter/sbt-dependency-submission@d84eef4c09e633bcf5f113bcad7fd5e9af1baee9 # v3.2.3
+        with:
+          configs-ignore: test scala-tool scala-doc-tool scala-repl-tool

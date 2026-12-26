@@ -35,6 +35,10 @@ jobs:
           severity: 'CRITICAL,HIGH'
           ignore-unfixed: true
           exit-code: '1'
+      - name: Update from 1.x and restore of a backup
+        # there is no image of 1.x for arm64
+        if: matrix.os == 'ubuntu-latest'
+        run: docker/test-upgrade.sh mongocamp/mongocamp-server:1.9.2 mongocamp-server:test
       # Maven Central limits the requests of the runners (HTTP 429)
       - name: Cache of the dependencies
         uses: coursier/cache-action@ee0650f98295f27a505e4bfd284c9bfaa913a465 # v9.0.1
