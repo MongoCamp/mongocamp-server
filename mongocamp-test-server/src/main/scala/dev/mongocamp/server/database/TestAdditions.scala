@@ -17,8 +17,6 @@ import sttp.client3.HttpClientSyncBackend
 
 object TestAdditions extends CirceSchema {
 
-  lazy val minPort: Int = 1000
-
   lazy val backend = HttpClientSyncBackend()
 
   lazy val adminUser: String     = "admin"
