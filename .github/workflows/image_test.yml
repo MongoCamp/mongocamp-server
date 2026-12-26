@@ -67,6 +67,8 @@ jobs:
           docker run -d --name image-restart --network host -e SERVER_PORT=8081 -e CONNECTION_HOST=localhost -e CONNECTION_PORT=4711 -e CONNECTION_DATABASE=restart mongocamp-server:test
           up() { timeout 60 bash -c 'until curl -fs http://localhost:8081/version; do sleep 1; done'; }
           up
+          # the server answers a moment before the first user is created
+          timeout 60 bash -c 'until docker logs image-restart 2>&1 | grep -q "^\* Password: "; do sleep 1; done'
           PASSWORD="$(docker logs image-restart 2>&1 | sed -n 's/^\* Password: //p')"
           TOKEN="$(curl -fs -H 'Content-Type: application/json' -d "{\"userId\":\"admin\",\"password\":\"$PASSWORD\"}" http://localhost:8081/auth/login | jq -r .authToken)"
           curl -fs -X DELETE -H "Authorization: Bearer $TOKEN" http://localhost:8081/system
