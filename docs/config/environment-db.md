@@ -84,7 +84,7 @@ The aggregation endpoint refuses a pipeline that contains one of the denied oper
 
 ## Plugins
 ::: info
-All plugins in Folder and Modules will be activated automatically. If your want to exclude one of this plugins use `PLUGINS_IGNORED`, for example if you don't want to expose Metrics you can add `dev.mongocamp.server.plugins.monitoring.routes.MetricsRoutes$` to ignored plugins. 
+All plugins in Folder and Modules will be activated automatically. If your want to exclude one of this plugins use `PLUGINS_IGNORED`, for example if you don't want to expose Metrics you can add `dev.mongocamp.server.plugins.monitoring.routes.MetricsRoutes$` to ignored plugins.
 :::
 
 | Configuration                                           | Description                                             |         Default          |
