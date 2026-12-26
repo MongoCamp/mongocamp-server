@@ -62,6 +62,8 @@ class LoginCounterSuite extends munit.FunSuite {
     assertEquals(client(2, "6.6.6.6, 1.1.1.1", "10.0.0.2"), "1.1.1.1")
     assertEquals(client(1, "1.1.1.1:50123"), "1.1.1.1")
     assertEquals(client(1, "[2001:db8::1]:50123"), "2001:db8::1")
+    // the longest address
+    assertEquals(client(1, "0000:0000:0000:0000:0000:ffff:192.168.100.228"), "0000:0000:0000:0000:0000:ffff:192.168.100.228")
     // not through all proxies, or no address
     assertEquals(client(2, "1.1.1.1"), "10.42.0.7")
     assertEquals(client(1), "10.42.0.7")
