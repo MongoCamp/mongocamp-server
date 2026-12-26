@@ -35,6 +35,16 @@ private[service] object ConfigurationRegistry {
     DefaultSetting(ConfigKeyAuthRoles, MongoCampConfiguration.confTypeStringList)
   )
 
+  private val corsHeadersAllowedOfVersion1 = List("Authorization", "Content-Type", "X-Requested-With", "X-AUTH-APIKEY")
+  private val corsHeadersExposedOfVersion1 = List(
+    "Content-Type",
+    "x-pagination-rows-per-page",
+    "x-pagination-current-page",
+    "x-pagination-count-rows",
+    "x-pagination-count-pages",
+    "x-request-id"
+  )
+
   // def: every registration needs a new random secret
   def persistentDefaults: List[DefaultSetting] = List(
     DefaultSetting(ConfigKeyServerInterface, MongoCampConfiguration.confTypeString, needsRestartForActivation = true),
@@ -76,8 +86,8 @@ private[service] object ConfigurationRegistry {
     DefaultSetting(ConfigKeyFileHandler, MongoCampConfiguration.confTypeString, needsRestartForActivation = true),
     DefaultSetting(ConfigKeyFileCache, MongoCampConfiguration.confTypeString),
     DefaultSetting(ConfigKeyFileLinkMaxDuration, MongoCampConfiguration.confTypeDuration),
-    DefaultSetting(ConfigKeyCorsHeadersAllowed, MongoCampConfiguration.confTypeStringList),
-    DefaultSetting(ConfigKeyCorsHeadersExposed, MongoCampConfiguration.confTypeStringList),
+    DefaultSetting(ConfigKeyCorsHeadersAllowed, MongoCampConfiguration.confTypeStringList, formerDefault = Some(corsHeadersAllowedOfVersion1)),
+    DefaultSetting(ConfigKeyCorsHeadersExposed, MongoCampConfiguration.confTypeStringList, formerDefault = Some(corsHeadersExposedOfVersion1)),
     DefaultSetting(ConfigKeyCorsOriginsAllowed, MongoCampConfiguration.confTypeStringList),
     DefaultSetting(ConfigKeyDocsSwagger, MongoCampConfiguration.confTypeBoolean, needsRestartForActivation = true),
     DefaultSetting(ConfigKeyOpenApi, MongoCampConfiguration.confTypeBoolean, needsRestartForActivation = true)
