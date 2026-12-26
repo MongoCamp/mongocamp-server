@@ -266,7 +266,7 @@ object TokenCache {
     }
   }
 
-  private def forget(token: String): Unit = change {
+  private[server] def forget(token: String): Unit = change {
     internalTokenCache.invalidate(token)
     supersededTokens.remove(token)
   }

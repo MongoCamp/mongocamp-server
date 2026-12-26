@@ -85,4 +85,14 @@ class MongoLoginCounterSuite extends MongoCampBaseServerSuite {
     collection.drop().result()
     super.afterAll()
   }
+
+  test("failures of an instance whose clock is ahead count for the others") {
+    val window = 1000L
+    val ahead  = new MongoLoginCounter(() => 5500L)
+    val behind = new MongoLoginCounter(() => 4500L)
+    ahead.reset("clock-ahead")
+    (1 to 3).foreach(_ => ahead.add("clock-ahead", window))
+    assertEquals(behind.count("clock-ahead", window), 3.0)
+    ahead.reset("clock-ahead")
+  }
 }

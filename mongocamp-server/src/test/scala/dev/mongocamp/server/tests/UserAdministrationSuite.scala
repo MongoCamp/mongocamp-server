@@ -84,4 +84,9 @@ class UserAdministrationSuite extends MongoCampBaseServerSuite {
       finally ids.foreach(id => users.updateOne(Map("userId" -> id), Map("$unset" -> Map("disabled" -> ""))).result())
     }
   }
+
+  test("an empty AUTH_ADMIN_PASSWORD is no password") {
+    val mongoHolder = new MongoAuthHolder
+    assertEquals(List(None, Some(""), Some("  "), Some("secret")).map(mongoHolder.givenAdminPassword), List(None, None, None, Some("secret")))
+  }
 }

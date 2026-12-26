@@ -248,4 +248,20 @@ class LoginLimitSuite extends MongoCampBaseServerSuite {
       MongoDatabase.databaseProvider.collection(MongoDatabase.CollectionNameRateLimits).drop().result()
     }
   }
+
+  test("wrong api keys stay refused if the limit is lowered below their count") {
+    def limit(value: String) = assertEquals(updateConfiguration("RATE_LIMIT_ADDRESS", s"\"$value\"").code.code, 200)
+    def wrongKey(): Int      = send(Method.GET, "/auth/authenticated", None, Map("X-AUTH-APIKEY" -> "no-such-key")).code.code
+    LoginLimiter.clearMemory()
+    try {
+      limit("3/15m")
+      assertEquals(List.fill(4)(wrongKey()), List(401, 401, 401, 429))
+      limit("2/15m")
+      assertEquals(wrongKey(), 429)
+    }
+    finally {
+      limit("")
+      LoginLimiter.clearMemory()
+    }
+  }
 }

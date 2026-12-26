@@ -156,6 +156,37 @@ class TokenRaceSuite extends MongoCampBaseServerSuite {
     finally revalidateAfter("15s")
   }
 
+  test("the database decides whether a token of another instance is valid".tag(ServerInProcess)) {
+    try withUser {
+        user =>
+          revalidateAfter("1h")
+          val token = savedToken(user, 0)
+          // like on an instance that did not make the token
+          TokenCache.forget(token)
+          assertEquals(TokenCache.validateToken(token).map(_.userId), Some(userId))
+          assert(TokenCache.isActive(token))
+          tokenCacheDao.deleteMany(Map("userId" -> userId)).result()
+          assert(TokenCache.validateToken(token).isDefined, "the copy in the memory is not used")
+          assert(!TokenCache.isActive(token), "a refresh would extend a token that was ended")
+      }
+    finally revalidateAfter("15s")
+  }
+
+  test("without AUTH_CACHE_DB an unknown token is not active".tag(ServerInProcess)) {
+    withUser {
+      user =>
+        ConfigurationService.updateConfig(DefaultConfigurations.ConfigKeyAuthCacheDb, false)
+        try {
+          val token = savedToken(user, 0)
+          assert(TokenCache.isActive(token))
+          TokenCache.invalidateToken(token)
+          assert(!TokenCache.isActive(token))
+          assertEquals(TokenCache.validateToken(token), None)
+        }
+        finally ConfigurationService.updateConfig(DefaultConfigurations.ConfigKeyAuthCacheDb, true)
+    }
+  }
+
   test("two refreshs of a token at the same time both get a token that works".tag(ServerInProcess)) {
     withUser {
       user =>

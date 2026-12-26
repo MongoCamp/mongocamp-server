@@ -42,7 +42,7 @@ class MongoAuthHolder extends EditableAuthHolder with LazyLogging {
     createUniqueIndex(rolesDao, KeyName)
     try {
 
-      val givenPassword = ConfigurationService.getConfigValue[Option[String]](DefaultConfigurations.ConfigKeyAuthAdminPassword).filterNot(_.isBlank)
+      val givenPassword = givenAdminPassword(ConfigurationService.getConfigValue[Option[String]](DefaultConfigurations.ConfigKeyAuthAdminPassword))
       val newPassword   = givenPassword.getOrElse(SecureRandomText.alphanumeric(16))
 
       if (userDao.count().result() == 0) {
@@ -87,6 +87,9 @@ class MongoAuthHolder extends EditableAuthHolder with LazyLogging {
         false
     }
   }
+
+  /** An empty variable is no password: the admin gets a random one. */
+  private[server] def givenAdminPassword(configured: Option[String]): Option[String] = configured.filterNot(_.isBlank)
 
   private def createUniqueIndex(dao: MongoDAO[?], field: String): Unit =
     Try(dao.createUniqueIndexForField(field).result()).failed.foreach(
