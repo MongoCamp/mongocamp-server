@@ -1,22 +1,25 @@
 package dev.mongocamp.server.file
 
+import com.typesafe.config.ConfigFactory
 import com.typesafe.scalalogging.LazyLogging
 import dev.mongocamp.server.config.DefaultConfigurations
 import dev.mongocamp.server.plugin.FileContent
 import dev.mongocamp.server.service.ConfigurationService
+import dev.mongocamp.server.ConnectionEnd
 import java.nio.file.Files
 import java.nio.file.Path
-import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.TimeUnit
 import org.apache.pekko.http.scaladsl.model.AttributeKey
 import org.apache.pekko.stream.scaladsl.Source
+import org.apache.pekko.util.ByteString
 import scala.concurrent.duration.Duration
 import scala.concurrent.duration.DurationInt
 import scala.concurrent.duration.FiniteDuration
 import scala.concurrent.Await
 import scala.concurrent.ExecutionContext
 import scala.concurrent.Future
+import scala.util.Success
 import scala.util.Try
 
 /** The budgets of this instance for uploads and downloads. A download is held in the heap, an upload mostly outside of it: in the buffers of the connection and
@@ -30,6 +33,10 @@ object FileTransfers extends LazyLogging {
   private val BesidesTheHeap = 245 * MB
   private val SmallestBudget = 8 * MB
 
+  // an upload that waits has filled the buffer of its connection, Linux takes twice the size of the setting
+  private lazy val WaitingUpload: Long =
+    Try(ConfigFactory.load().getBytes("pekko.http.server.socket-options.so-receive-buffer-size").longValue()).getOrElse(512L * 1024) * 2
+
   // measured with 100 clients: with 512 MB 20 MB for uploads are stable, 46 MB ended the container
   private[file] val LargestUpload   = 2 * MB
   private[file] val LargestDownload = 2 * MB
@@ -42,7 +49,13 @@ object FileTransfers extends LazyLogging {
     val limit      = containerLimit.filter(_ > heap)
     val waiting    = ConfigurationService.getConfigValue[Long](DefaultConfigurations.ConfigKeyFileTransferWaitingMax).toInt
     if (uploads == null) {
-      val automatic = limit.map(l => math.max((l - heap - BesidesTheHeap) / 3, SmallestBudget)).getOrElse(heap / 10)
+      val automatic = limit
+        .map {
+          l =>
+            val rest = l - heap - BesidesTheHeap
+            math.max(math.min(rest / 3, rest - waiting * WaitingUpload), SmallestBudget)
+        }
+        .getOrElse(heap / 10)
       uploads = new TransferBudget(setting(DefaultConfigurations.ConfigKeyFileUploadMemoryMaxBytes).getOrElse(automatic), LargestUpload, waiting)
     }
     if (downloads == null) {
@@ -80,8 +93,8 @@ object FileTransfers extends LazyLogging {
     case _                      => 24.hours
   }
 
-  /** How long `?wait=true` waits. */
-  def longestWait: FiniteDuration = duration(DefaultConfigurations.ConfigKeyFileTransferWaitMax)
+  /** How long `?wait=true` waits. Read once, the timeout of the connections is set to it at the start. */
+  lazy val longestWait: FiniteDuration = duration(DefaultConfigurations.ConfigKeyFileTransferWaitMax)
 
   private def maxWait(isPatient: Boolean): FiniteDuration =
     if (isPatient) longestWait else duration(DefaultConfigurations.ConfigKeyFileTransferWaitDefault).min(longestWait)
@@ -123,24 +136,66 @@ object FileTransfers extends LazyLogging {
 
   val UploadSlotKey: AttributeKey[UploadSlot] = AttributeKey[UploadSlot]("fileUploadSlot")
 
-  // the client can be gone before the content is sent, then nobody ends the transfer
+  // the storage is read in pieces, also for a few bytes of a file
+  private val StoragePiece = 256L * 1024
+
+  // an answer without its content (HEAD), then nobody ends the transfer
   private val MaxTimeToStart = 30.seconds
 
-  /** Waits until there is memory for the download. The thread is a virtual one. */
-  def download(content: FileContent, isPatient: Boolean): FileContent = {
+  /** Waits until there is memory for the download. The thread is a virtual one.
+    *
+    * @param fileLength
+    *   of the whole file, the content can be a part of it
+    */
+  def download(content: FileContent, fileLength: Long, isPatient: Boolean, connection: Option[ConnectionEnd] = None): FileContent = {
     init()
-    val reservation = reserve(downloads, content.length, isPatient)
-    Await.result(reservation.granted, Duration.Inf)
-    val isStarted = new AtomicBoolean(false)
-    TransferBudget.timer.schedule((() => if (!isStarted.get()) reservation.release()): Runnable, MaxTimeToStart.toMillis, TimeUnit.MILLISECONDS)
-    val source = Source
-      .lazySource(
-        () => {
-          isStarted.set(true)
-          content.source
-        }
-      )
-      .watchTermination()((_, done) => done.onComplete(_ => reservation.release())(ExecutionContext.parasitic))
-    content.copy(source = source, readPart = None)
+    val download = new Download(content, math.min(fileLength, content.length + StoragePiece), isPatient, connection)
+    Await.result(download.granted, Duration.Inf)
+    content.copy(source = download.source, readPart = None)
+  }
+
+  /** Gives its memory back at the end of the content or of the connection. */
+  private class Download(content: FileContent, bytes: Long, isPatient: Boolean, connection: Option[ConnectionEnd]) {
+    private var isStarted                                = false
+    private var isExpired                                = false
+    private var isEnded                                  = false
+    private var reservation: TransferBudget#Reservation  = reserve(downloads, bytes, isPatient)
+    private val action                                   = connection.map(_.add(() => end()))
+
+    val granted: Future[Unit] = reservation.granted
+
+    granted.onComplete {
+      case Success(_) => TransferBudget.timer.schedule((() => expire()): Runnable, MaxTimeToStart.toMillis, TimeUnit.MILLISECONDS)
+      case _          => end()
+    }(ExecutionContext.parasitic)
+
+    private def expire(): Unit = synchronized {
+      if (!isStarted) {
+        isExpired = true
+        reservation.release()
+      }
+    }
+
+    private def end(): Unit = {
+      synchronized {
+        isEnded = true
+        reservation.release()
+      }
+      action.foreach(a => connection.foreach(_.remove(a)))
+    }
+
+    private def start(): Future[Unit] = synchronized {
+      isStarted = true
+      if (isEnded) Future.failed(new IllegalStateException("the connection was ended"))
+      else {
+        // the answer had to wait for another one of the same connection
+        if (isExpired) reservation = reserve(downloads, bytes, isPatient)
+        reservation.granted
+      }
+    }
+
+    def source: Source[ByteString, Any] = Source
+      .lazyFutureSource(() => start().map(_ => content.source)(ExecutionContext.parasitic))
+      .watchTermination()((_, done) => done.onComplete(_ => end())(ExecutionContext.parasitic))
   }
 }

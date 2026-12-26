@@ -54,7 +54,7 @@ private[server] trait ServerLifecycle extends RestServer {
       .newServerAt(interface, port)
       // the address of the client, for the limit of the failed logins
       .adaptSettings(settings => settings.withRemoteAddressAttribute(true).withTimeouts(settings.timeouts.withIdleTimeout(idleTimeout(settings.idleTimeout))))
-      .bindFlow(runningRequests.count(serverRoute))
+      .bindFlow(ConnectionEnd.watch(runningRequests.count(serverRoute)))
       .map(
         serverBinding => {
           binding = Some(serverBinding)

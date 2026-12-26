@@ -112,7 +112,16 @@ object Server extends LazyLogging with RouteConcatenation with ServerLifecycle {
         if (request.method == PUT && UploadPath.matches(request.uri.path.toString)) {
           val slot = new FileTransfers.UploadSlot(request.entity.contentLengthOption, request.uri.query().get("wait").exists(_.equalsIgnoreCase("true")))
           mapRequest(_.addAttribute(FileTransfers.UploadSlotKey, slot)) {
-            mapRouteResultFuture(_.andThen(_ => slot.end())(ExecutionContext.parasitic)) {
+            mapRouteResultFuture {
+              result =>
+                val connection = ConnectionEnd.of(request)
+                val action     = connection.map(_.add(() => slot.end()))
+                result.andThen {
+                  _ =>
+                    slot.end()
+                    action.foreach(a => connection.foreach(_.remove(a)))
+                }(ExecutionContext.parasitic)
+            } {
               withSizeLimit(ConfigurationService.getConfigValue[Long](DefaultConfigurations.ConfigKeyFileUploadMaxBytes))(handleExceptions(refusedUploadHandler)(route))
             }
           }
