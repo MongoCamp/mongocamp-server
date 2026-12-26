@@ -18,6 +18,8 @@ libraryDependencies += "org.bouncycastle" % "bcprov-jdk18on" % "1.87"
 
 libraryDependencies += "org.jgroups" % "jgroups" % "5.5.8.Final"
 
+libraryDependencies += "org.scalameta" %% "munit-scalacheck" % "1.3.1" % Test
+
 libraryDependencies += "org.quartz-scheduler" % "quartz"   % "2.5.2"
 libraryDependencies += "com.zaxxer"           % "HikariCP" % "7.1.0"
 
