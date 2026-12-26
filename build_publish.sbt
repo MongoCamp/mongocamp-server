@@ -8,7 +8,10 @@ ThisBuild / publishTo := {
   else localStaging.value
 }
 
-credentials += Credentials("central.sonatype.com", "central.sonatype.com", System.getenv("SONATYPE_USER"), System.getenv("SONATYPE_PASSWORD"))
+credentials ++= (for {
+  user     <- sys.env.get("SONATYPE_USER")
+  password <- sys.env.get("SONATYPE_PASSWORD")
+} yield Credentials("central.sonatype.com", "central.sonatype.com", user, password)).toSeq
 
 ThisBuild / publishMavenStyle := true
 
