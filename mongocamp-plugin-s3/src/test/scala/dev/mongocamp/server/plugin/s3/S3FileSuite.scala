@@ -119,6 +119,40 @@ class S3FileSuite extends MongoCampBaseServerSuite {
     S3TestStorage.client.deleteObject(_.bucket(S3TestStorage.Bucket).key(s"$Prefix/$Bucket/$id"))
     val answer = download(id)
     assertEquals(answer.status, 404, answer.text)
+    // it can be deleted, so that nothing stays of an upload that was interrupted
+    assertEquals(send(Method.DELETE, s"/mongodb/buckets/$Bucket/files/$id").status, 200)
+    assertEquals(send(Method.GET, s"/mongodb/buckets/$Bucket/files/$id").status, 404)
+  }
+
+  test("a file that S3 could not delete stays and can be deleted later") {
+    val id = upload(Content)
+    assertEquals(FailingDeletes.during(send(Method.DELETE, s"/mongodb/buckets/$Bucket/files/$id")).status, 500)
+    assertEquals(download(id).status, 200)
+    assertEquals(send(Method.DELETE, s"/mongodb/buckets/$Bucket/files/$id").status, 200)
+    assertEquals(S3TestStorage.keys, Nil)
+    assertEquals(send(Method.DELETE, s"/mongodb/buckets/$Bucket/files/$id").status, 404)
+  }
+
+  test("a bucket that S3 could not clear or delete stays and can be deleted later") {
+    val id = upload(Content)
+    List(s"/mongodb/buckets/$Bucket/clear", s"/mongodb/buckets/$Bucket").foreach {
+      path =>
+        assertEquals(FailingDeletes.during(send(Method.DELETE, path)).status, 500, path)
+        assertEquals(download(id).status, 200, path)
+    }
+    assertEquals(send(Method.DELETE, s"/mongodb/buckets/$Bucket").status, 200)
+    assertEquals(S3TestStorage.keys, Nil)
+    assertEquals(send(Method.GET, s"/mongodb/buckets/$Bucket").status, 404)
+  }
+
+  test("a deleted database has no files in S3") {
+    val stay = upload(Array(1))
+    val id   = upload(Content, "drop-db:documents")
+    upload(Array(1), "drop-db:pictures")
+    assertEquals(FailingDeletes.during(send(Method.DELETE, "/mongodb/databases/drop-db")).status, 500)
+    assertEquals(send(Method.GET, s"/mongodb/buckets/drop-db:$Bucket/files/$id/file").status, 200)
+    assertEquals(send(Method.DELETE, "/mongodb/databases/drop-db").status, 200)
+    assertEquals(S3TestStorage.keys, List(s"$Prefix/$Bucket/$stay"))
   }
 
   test("a deleted file is deleted in S3") {
