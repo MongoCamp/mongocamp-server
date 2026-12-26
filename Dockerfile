@@ -4,8 +4,9 @@ ARG COURSIER_VERSION="2.1.27"
 # of the file "coursier" in the release, change it together with the version
 ARG COURSIER_SHA256="3ca246c74dd46225cc9c1e708a06a50529aa0b554cd5bff93324bf5e6fe065a6"
 RUN apt-get update && apt-get install -y --no-install-recommends curl ca-certificates git && rm -rf /var/lib/apt/lists/*
-RUN curl -fsSL "https://github.com/coursier/coursier/releases/download/v${COURSIER_VERSION}/coursier" -o /usr/local/bin/cs && echo "${COURSIER_SHA256}  /usr/local/bin/cs" | sha256sum -c - && chmod +x /usr/local/bin/cs \
-  && cs install --install-dir /usr/local/bin sbt
+# GitHub answers now and then with 503
+RUN curl -fsSL --retry 5 --retry-all-errors "https://github.com/coursier/coursier/releases/download/v${COURSIER_VERSION}/coursier" -o /usr/local/bin/cs && echo "${COURSIER_SHA256}  /usr/local/bin/cs" | sha256sum -c - && chmod +x /usr/local/bin/cs \
+  && { for wait in 5 15 30 60 0; do cs install --install-dir /usr/local/bin sbt && exit 0; sleep $wait; done; exit 1; }
 WORKDIR /build
 COPY . .
 RUN sbt --server --batch -Dsbt.server.autostart=false 'mongocamp-server/stageJars'
