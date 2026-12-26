@@ -53,4 +53,14 @@ class PluginDownloadServiceSuite extends munit.FunSuite {
     }
     finally directory.delete()
   }
+
+  test("the name of a download has no folder and no parameters") {
+    List(
+      "\"plugin-1.0.jar\""                  -> "plugin-1.0.jar",
+      "plugin.jar; size=5"                  -> "plugin.jar",
+      "\"../../other/plugin.jar\""          -> "plugin.jar",
+      "..\\..\\plugin.jar"                  -> "plugin.jar",
+      "a b\u0000.jar"                       -> "a_b_.jar"
+    ).foreach { case (name, expected) => assertEquals(HttpClientService.safeFileName(name), expected) }
+  }
 }

@@ -10,7 +10,7 @@ All URIs are relative to *http://localhost*
 | [**deleteUser**](AdminApi.md#deleteUser) | **DELETE** /admin/users/{userId} | Delete User |
 | [**getRole**](AdminApi.md#getRole) | **GET** /admin/roles/{roleName} | Get Role |
 | [**getUser**](AdminApi.md#getUser) | **GET** /admin/users/{userId} | UserProfile for userId |
-| [**gnerateNewApiKeyForUser**](AdminApi.md#gnerateNewApiKeyForUser) | **PATCH** /admin/users/{userId}/apikey | Update ApiKey |
+| [**generateNewApiKeyForUser**](AdminApi.md#generateNewApiKeyForUser) | **PATCH** /admin/users/{userId}/apikey | Update ApiKey |
 | [**listRoles**](AdminApi.md#listRoles) | **GET** /admin/roles | List Roles |
 | [**listUsers**](AdminApi.md#listUsers) | **GET** /admin/users | List Users |
 | [**updatePasswordForUser**](AdminApi.md#updatePasswordForUser) | **PATCH** /admin/users/{userId}/password | Update Password |
@@ -180,9 +180,9 @@ UserProfile for userId
 - **Content-Type**: Not defined
 - **Accept**: application/json
 
-<a name="gnerateNewApiKeyForUser"></a>
-# **gnerateNewApiKeyForUser**
-> JsonValue_String gnerateNewApiKeyForUser(userId)
+<a name="generateNewApiKeyForUser"></a>
+# **generateNewApiKeyForUser**
+> JsonValue_String generateNewApiKeyForUser(userId)
 
 Update ApiKey
 

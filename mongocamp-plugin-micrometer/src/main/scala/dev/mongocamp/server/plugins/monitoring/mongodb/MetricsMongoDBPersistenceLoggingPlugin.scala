@@ -54,7 +54,7 @@ object MetricsMongoDBPersistenceLoggingPlugin extends ServerPlugin with LazyLogg
       () => {
         registriesList.foreach(
           r => {
-            println(s"Publishing metrics for to close Registry")
+            logger.info("the metrics are written a last time before the shutdown")
             r.publish()
             r.stop()
             r.close()

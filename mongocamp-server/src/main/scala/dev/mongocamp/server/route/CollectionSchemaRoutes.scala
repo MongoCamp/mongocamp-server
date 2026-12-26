@@ -35,7 +35,7 @@ object CollectionSchemaRoutes extends CollectionBaseRoute {
   private val MaxDepth = 8
 
   private[route] val depthParameter: EndpointInput.Query[Int] =
-    query[Int]("depth").default(3).validate(Validator.max(MaxDepth)).description(s"How deep should the objects extracted, $MaxDepth at most")
+    query[Int]("depth").default(3).validate(Validator.inRange(0, MaxDepth)).description(s"How deep should the objects extracted, $MaxDepth at most")
 
   /** The sample for the database, none for all documents. */
   private[route] def sampleOf(size: Int): Option[Int] = {

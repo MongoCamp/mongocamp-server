@@ -12,5 +12,5 @@ object FileFunctions {
     .and(header[String]("Content-Disposition"))
     .and(header[String]("Content-Type"))
     .mapTo[FileResult]
-    .and(header("cache-control", "max-age=" + ConfigurationService.getConfigValue[String](DefaultConfigurations.ConfigKeyFileCache)))
+    .and(header("cache-control", "private, max-age=" + ConfigurationService.getConfigValue[String](DefaultConfigurations.ConfigKeyFileCache)))
 }

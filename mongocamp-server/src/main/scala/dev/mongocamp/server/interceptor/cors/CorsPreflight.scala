@@ -1,7 +1,6 @@
 package dev.mongocamp.server.interceptor.cors
 
 import dev.mongocamp.server.interceptor.cors.Cors.KeyCorsHeaderOrigin
-import dev.mongocamp.server.interceptor.cors.Cors.KeyCorsHeaderReferer
 import org.apache.pekko.http.scaladsl.model.HttpHeader
 import org.apache.pekko.http.scaladsl.model.HttpHeader.ParsingResult
 import org.apache.pekko.http.scaladsl.model.HttpMethods._
@@ -32,14 +31,8 @@ private[server] object CorsPreflight {
 
   def corsHeaders(request: HttpRequest): List[HttpHeader] = {
     val originHeader = request.headers.find(_.is(KeyCorsHeaderOrigin.toLowerCase())).map(_.value())
-    val refererHeader = request.headers
-      .find(_.is(KeyCorsHeaderReferer.toLowerCase()))
-      .map(_.value())
-      .map(
-        string => if (string.endsWith("/")) string.replaceAll("/$", "") else string
-      )
     Cors
-      .corsHeadersFromOrigin((originHeader ++ refererHeader).headOption)
+      .corsHeadersFromOrigin(originHeader)
       .map(
         header => httpHeader(header.name, header.value)
       )

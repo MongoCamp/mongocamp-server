@@ -7,6 +7,8 @@ The `_id` of a document can have any type. A string with 24 hexadecimal characte
 The id in the path of the single document endpoints is a string: besides the ObjectId or the string itself an id that looks like a number (`12345`, `1.5`) is also searched as number.
 A filter can use ids with `{"_id": "abc"}`, `{"_id": {"$in": ["abc", "507f1f77bcf86cd799439011"]}}` and `{"_id": {"$oid": "507f1f77bcf86cd799439011"}}`.
 
+The path has no type, so `12345` finds the document with the text `"12345"` and the one with the number `12345` as id. If a collection has both, the answer is `409`: use a filter with the type of the id then.
+
 ## Dates and numbers in JSON bodies
 A string in the body of an insert, update or filter is stored as **date** if it is a full ISO-8601 instant: date, time with seconds, an optional fraction of a second and a zone (`Z` or an offset).
 
@@ -134,7 +136,7 @@ An older server cannot check the new hashes. Back up the users collection before
 
 ## Permissions
 
-`GET /auth/permissions` returns what the logged in user may do, resolved by the server with the same matching that protects the routes (case-insensitive names, the `*` wildcard, admins may do everything):
+`GET /auth/permissions` returns what the logged in user may do, resolved by the server with the same matching that protects the routes (exact names, the `*` wildcard, admins may do everything):
 
 ```json
 [{ "name": "accounts", "read": true, "write": true, "administrate": false }]
@@ -158,7 +160,7 @@ The database stops a read that takes longer than `QUERY_MAX_TIME` (`60s`), the a
 
 ## Update and delete by filter string
 
-`PATCH .../documents/many/update` and `DELETE .../documents/many/delete` accept the Lucene filter of the list as query parameter `filter`, as an alternative to the MongoDB filter of the request body (send `{}` as the body of a delete). Use only one of them: both together answer 400 with code `4004`, because a filter that is silently ignored would touch more documents than intended. A filter string that matches no document changes nothing, an empty filter still needs `matchAll=true` (code `4003`). Both operations load the matching documents for the events, so very large matches use memory in proportion.
+`PATCH .../documents/many/update` and `DELETE .../documents/many/delete` accept the Lucene filter of the list as query parameter `filter`, as an alternative to the MongoDB filter of the request body (send `{}` as the body of a delete). Use only one of them: both together answer 400 with code `4004`, because a filter that is silently ignored would touch more documents than intended. A filter string that matches no document changes nothing, an empty filter still needs `matchAll=true` (code `4003`). Both operations read the matching documents for the events, see [Limits](#limits) for very large matches.
 
 ## Missing grants
 
@@ -402,6 +404,7 @@ In the request body of `POST .../documents/search` every field is optional (`{"f
 | `filter` | a Lucene filter like in the list |
 | `sort`, `limit` | sorting like in the list (`-field` descending), the greatest number of documents |
 | `projection` | the fields to export, for `csv` the columns in this order |
+| `escapeFormulas` | only for `csv`: a text that starts with `=`, `+`, `-` or `@` and is no number gets a leading apostrophe, so that a spreadsheet does not run it as a formula. `false` exports it unchanged |
 | `extendedJson` | `relaxed`, `canonical` or `plain` (see above), by default `relaxed` for `ndjson` and `json` and `plain` for `csv` |
 
 The header `Content-Disposition: attachment; filename="name.ndjson"` names the file. In `csv` the first line is the header, the next lines end with `\r\n`; a cell with a comma, a quote or a line break is in quotes (quotes doubled), `null` is an empty cell, nested objects and lists are JSON text. Without `projection` the columns are the fields of the first 1000 documents (`_id` first), a field that only later documents have is not a column: name the columns with `projection` for such a collection.
@@ -429,7 +432,7 @@ A wrong `format`, `filter`, `limit` or `extendedJson` is a `400` before anything
 ```
 
 `index` is the number of the line (1 based, blank lines are counted, so it is the line of the file), `code` is `4008` for a line that is not a document or the error code of the database (`11000` for a duplicate key, without database and collection in the message). At most 1000 errors are listed (`errorsTruncated`), `failed` is always the number of all.
-- The size of the body is limited by the configuration `IMPORT_MAX_BYTES` (default 1 GiB, read for every request): above it the answer is `413` and what was stored before stays stored. The import has no request timeout, the 8 MB limit and the 20 seconds of the HTTP server do not apply to it. A line can be 17 MB at most (`400` for a longer one).
+- The size of the body is limited by the configuration `IMPORT_MAX_BYTES` (default 1 GiB, read for every request): above it the answer is `413` and what was stored before stays stored. The server has no request timeout, and the 8 MB limit does not apply to the import. A line can be 17 MB at most (`400` for a longer one).
 - A failure that is not a bad line (the database goes away) ends the import with an error, the batches before it are stored: an import is not a transaction. The event `CreateDocumentEvent` is published for every batch with the ids that were stored.
 
 ## System information

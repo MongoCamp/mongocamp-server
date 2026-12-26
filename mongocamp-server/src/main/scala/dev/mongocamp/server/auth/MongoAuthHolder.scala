@@ -67,6 +67,8 @@ class MongoAuthHolder extends EditableAuthHolder with LazyLogging {
 
         if (givenPassword.isDefined) {
           logger.info(s"user $generatedUserId created with the password of ${DefaultConfigurations.ConfigKeyAuthAdminPassword}")
+          if (newPassword.length < minPasswordLength)
+            logger.warn(s"the password of ${DefaultConfigurations.ConfigKeyAuthAdminPassword} has less than $minPasswordLength characters, change it")
         }
         else {
           println("****************************************")
@@ -144,6 +146,9 @@ class MongoAuthHolder extends EditableAuthHolder with LazyLogging {
 
   private def requirePassword(password: String): Unit =
     if (password == null || password.isBlank) throw MongoCampException.badRequestException("the password is empty")
+    else if (password.length < minPasswordLength) throw MongoCampException.badRequestException(s"the password needs at least $minPasswordLength characters")
+
+  private def minPasswordLength: Long = ConfigurationService.getConfigValue[Long](DefaultConfigurations.ConfigKeyAuthPasswordMinLength)
 
   override def addUser(userInformation: UserInformation): UserInformation = {
     requirePassword(userInformation.password)
@@ -294,6 +299,10 @@ class MongoAuthHolder extends EditableAuthHolder with LazyLogging {
 
   override def deleteRole(role: String): Boolean = adminChange.synchronized {
     requireAdminAfter(Some(_), deleted => deleted.isAdmin && deleted.name != role)
+    // first the users: a name that stays with a user would give the user the rights of a later role with this name
+    val members = userDao.find(Map(KeyRoles -> role)).resultList().map(_.userId)
+    userDao.updateMany(Map(KeyRoles -> role), Map("$pull" -> Map(KeyRoles -> role))).result()
+    members.flatMap(findUserOption).foreach(TokenCache.refreshUserTokens)
     val deleteResult = rolesDao.deleteOne(Map(KeyName -> role)).result()
     deleteResult.wasAcknowledged() && deleteResult.getDeletedCount == 1
   }

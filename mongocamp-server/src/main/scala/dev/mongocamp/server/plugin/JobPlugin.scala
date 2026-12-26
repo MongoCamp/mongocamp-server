@@ -60,7 +60,7 @@ object JobPlugin extends ServerPlugin with LazyLogging {
     scheduler.startDelayed(1)
     Server.registerServerShutdownCallBacks(
       () => {
-        println(s"Shutdown for Job Scheduler triggered. Wait at most $MaxWaitForJobs for Jobs to be completed")
+        logger.info(s"Shutdown for Job Scheduler triggered. Wait at most $MaxWaitForJobs for Jobs to be completed")
         val waitForJobs = new Thread(() => scheduler.shutdown(true), "job-scheduler-shutdown")
         waitForJobs.setDaemon(true)
         waitForJobs.start()

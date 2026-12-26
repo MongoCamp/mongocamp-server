@@ -161,14 +161,16 @@ class AuthSuite extends MongoCampBaseServerSuite {
     )
   }
 
-  test("permissions of a user follow the grants, ignoring the case of the name") {
-    val accounts = executeRequestToResponse(adminApi.userPermissions("", "", testUserBearerToken, "")(Some("ACCOUNTS")))
+  test("permissions of a user follow the grants") {
+    val accounts = executeRequestToResponse(adminApi.userPermissions("", "", testUserBearerToken, "")(Some("accounts")))
     assertEquals(
       accounts.map(
         p => (p.read, p.write, p.administrate)
       ),
       List((true, true, false))
     )
+    val otherCase = executeRequestToResponse(adminApi.userPermissions("", "", testUserBearerToken, "")(Some("ACCOUNTS")))
+    assertEquals(otherCase.exists(p => p.read || p.write || p.administrate), false, "for MongoDB it is another collection")
     val other = executeRequestToResponse(adminApi.userPermissions("", "", testUserBearerToken, "")(Some("other")))
     assertEquals(
       other.map(

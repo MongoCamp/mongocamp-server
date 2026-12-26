@@ -28,7 +28,7 @@ trait ConfigurationRead extends LazyLogging {
 
   def getConfig(key: String): Option[MongoCampConfiguration] = {
     if (!isDefaultConfigsRegistered) {
-      println("configuration should registered")
+      logger.debug("the default settings are registered now")
       registerMongoCampServerDefaultConfigs()
     }
     val nonPersistent = nonPersistentConfigs.get(key)

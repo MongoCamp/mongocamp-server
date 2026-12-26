@@ -136,7 +136,7 @@ object BucketFileRoutes extends BucketBaseRoute with RoutesPlugin {
     .in(
       multipartBody(using FileUploadForm.codec)
         .example(FileUploadForm(Part("testFile", new java.io.File("testFile.txt")), "{\"metakey\":\"value1\"}"))
-        .description("Request um neue Einträge mittels einer Datei anzulegen")
+        .description("The file and its metadata as JSON")
     )
     .in(query[Option[String]]("fileName").description("override filename of uploaded file"))
     .out(jsonBody[InsertResponse])
@@ -273,20 +273,14 @@ object BucketFileRoutes extends BucketBaseRoute with RoutesPlugin {
     handle {
       val fileId = parameter._1
       checkFileId(fileId)
-      var fileInformation = FileInformationDao(authorizedCollectionRequest.collection)
-        .findById(fileId)
-        .resultOption()
-        .getOrElse(throw MongoCampException("could not find document", StatusCode.NotFound))
-
-      parameter._2.metadata.foreach(
-        data => fileInformation = fileInformation.copy(metadata = Some(data))
-      )
-      parameter._2.filename.foreach(
-        fileName => fileInformation = fileInformation.copy(filename = fileName)
-      )
+      // only these fields: the file can have more fields than this server knows
+      val changes: Map[String, Any] =
+        parameter._2.metadata.map(data => "metadata" -> convertFields(data)).toMap ++ parameter._2.filename.map(fileName => "filename" -> fileName)
+      if (changes.isEmpty) throw MongoCampException.badRequestException("the filename or the metadata is needed")
 
       val dao    = FileInformationDao(authorizedCollectionRequest.collection)
-      val result = dao.replaceOne(fileInformation).result()
+      val result = dao.updateOne(Map("_id" -> convertIdField(fileId)), Map("$set" -> changes)).result()
+      if (result.getMatchedCount == 0) throw ExistingResourceService.documentNotFound
       val maybeValue: Option[ObjectId] = if (result.getModifiedCount == 1 && result.getUpsertedId == null) {
         Some(fileId)
       }

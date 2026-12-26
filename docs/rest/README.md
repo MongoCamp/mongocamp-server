@@ -13,7 +13,7 @@ All URIs are relative to *http://localhost*
 *AdminApi* | [**deleteUser**](Apis/AdminApi.md#deleteuser) | **DELETE** /admin/users/{userId} | Delete User |
 *AdminApi* | [**getRole**](Apis/AdminApi.md#getrole) | **GET** /admin/roles/{roleName} | Get Role |
 *AdminApi* | [**getUser**](Apis/AdminApi.md#getuser) | **GET** /admin/users/{userId} | UserProfile for userId |
-*AdminApi* | [**gnerateNewApiKeyForUser**](Apis/AdminApi.md#gneratenewapikeyforuser) | **PATCH** /admin/users/{userId}/apikey | Update ApiKey |
+*AdminApi* | [**generateNewApiKeyForUser**](Apis/AdminApi.md#gneratenewapikeyforuser) | **PATCH** /admin/users/{userId}/apikey | Update ApiKey |
 *AdminApi* | [**listRoles**](Apis/AdminApi.md#listroles) | **GET** /admin/roles | List Roles |
 *AdminApi* | [**listUsers**](Apis/AdminApi.md#listusers) | **GET** /admin/users | List Users |
 *AdminApi* | [**updatePasswordForUser**](Apis/AdminApi.md#updatepasswordforuser) | **PATCH** /admin/users/{userId}/password | Update Password |

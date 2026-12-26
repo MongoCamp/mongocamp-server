@@ -111,13 +111,13 @@ class PasswordHashingSuite extends MongoCampBaseServerSuite {
 
   test("a new api key is answered once and stored as its hash") {
     withUser("password-1") {
-      val apiKey = executeRequestToResponse(adminApi.gnerateNewApiKeyForUser("", "", adminBearerToken, "")(userId)).value
+      val apiKey = executeRequestToResponse(adminApi.generateNewApiKeyForUser("", "", adminBearerToken, "")(userId)).value
       assertEquals(stored.getString("apiKeyHash"), sha256(apiKey))
       assertEquals(Option(stored.getString("apiKey")), None)
       assertEquals(apiKeyStatus(apiKey), 200)
       assertEquals(apiKeyStatus(sha256(apiKey)), 401)
       assertEquals(login("password-1").userProfile.apiKey, None)
-      val next = executeRequestToResponse(adminApi.gnerateNewApiKeyForUser("", "", adminBearerToken, "")(userId)).value
+      val next = executeRequestToResponse(adminApi.generateNewApiKeyForUser("", "", adminBearerToken, "")(userId)).value
       assertEquals(apiKeyStatus(apiKey), 401)
       assertEquals(apiKeyStatus(next), 200)
     }

@@ -1,6 +1,7 @@
 package dev.mongocamp.server.database.paging
 
 import com.mongodb.client.model.Facet
+import com.mongodb.MongoCommandException
 import dev.mongocamp.driver.mongodb._
 import dev.mongocamp.driver.mongodb.MongoDAO
 import dev.mongocamp.server.database.QueryTime
@@ -31,10 +32,31 @@ case class MongoPaginatedAggregation[A <: Any](dao: MongoDAO[A], allowDiskUse: B
     dao.collection.aggregate[Document](pipeline).allowDiskUse(allowDiskUse).maxTime(maxTime).result(QueryTime.waitFor(maxTime))
   }
 
+  // the code of the database for a document that is too large, and for a $facet with more than 100 MB
+  private val TooLarge = Set(10334, 4031700)
+
+  /** The page and the count come from one query as one document, that is limited to 16 MB. A larger page is read again without this limit. */
   def paginate(rows: Long, page: Long): PaginationResult[org.bson.BsonDocument] = {
     PagingCheck.check(rows, page)
-
     val skip = (page - 1) * rows
+    try paginateAtOnce(rows, page, skip)
+    catch {
+      case e: MongoCommandException if TooLarge.contains(e.getErrorCode) => paginateWithTwoQueries(rows, page, skip)
+    }
+  }
+
+  private def paginateWithTwoQueries(rows: Long, page: Long, skip: Long): PaginationResult[org.bson.BsonDocument] = {
+    val maxTime                    = QueryTime.query
+    val listOfPaging: List[Bson]   = List(Map("$skip" -> skip), Map("$limit" -> rows))
+    val listOfMetaData: List[Bson] = List(Map("$count" -> AggregationKeyMetaDataTotal))
+    def run(stages: List[Bson]) =
+      dao.collection.aggregate[Document](aggregationPipeline ++ stages).allowDiskUse(allowDiskUse).maxTime(maxTime).resultList(QueryTime.waitFor(maxTime))
+    val documents = run(listOfPaging).map(_.toBsonDocument)
+    val count     = run(listOfMetaData).headOption.flatMap(_.get(AggregationKeyMetaDataTotal)).map(_.asNumber().longValue()).getOrElse(0L)
+    PaginationResult(documents, PaginationInfo(count, rows, page))
+  }
+
+  private def paginateAtOnce(rows: Long, page: Long, skip: Long): PaginationResult[org.bson.BsonDocument] = {
 
     val listOfMetaData: List[Bson] = List(Map("$count" -> AggregationKeyMetaDataTotal))
     val listOfPaging: List[Bson]   = List(Map("$skip" -> skip), Map("$limit" -> rows))

@@ -8,8 +8,7 @@ object Cors {
 
   def allowedOrigins: List[String] = ConfigurationService.getConfigValue[List[String]](DefaultConfigurations.ConfigKeyCorsOriginsAllowed).filter(_.nonEmpty)
 
-  val KeyCorsHeaderOrigin  = "Origin"
-  val KeyCorsHeaderReferer = "Referer"
+  val KeyCorsHeaderOrigin = "Origin"
 
   def corsHeadersFromOrigin(origin: Option[String]): List[Header] = headers(allowedOrigins, origin)
 

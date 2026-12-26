@@ -20,7 +20,7 @@ trait ClientCirceSchema {
   // decoding Any is needed for responses like Seq[Any]; a Decoder can not take part in the BodySerializer resolution
   implicit val AnyDecoder: Decoder[Any] = ClientCirceSchema.instances.AnyFormat
 
-  def encodeAnyToJson(a: Any, deepth: Int = 0): Json = ClientCirceSchema.instances.encodeAnyToJson(a, deepth)
+  def encodeAnyToJson(a: Any, depth: Int = 0): Json = ClientCirceSchema.instances.encodeAnyToJson(a, depth)
 }
 
 object ClientCirceSchema {

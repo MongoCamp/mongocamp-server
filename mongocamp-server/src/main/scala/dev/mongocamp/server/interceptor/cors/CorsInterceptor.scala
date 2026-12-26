@@ -1,7 +1,6 @@
 package dev.mongocamp.server.interceptor.cors
 
 import dev.mongocamp.server.interceptor.cors.Cors.KeyCorsHeaderOrigin
-import dev.mongocamp.server.interceptor.cors.Cors.KeyCorsHeaderReferer
 import dev.mongocamp.server.ActorHandler
 import scala.concurrent.ExecutionContext
 import scala.concurrent.Future
@@ -15,15 +14,7 @@ import sttp.tapir.server.model.ServerResponse
 class CorsInterceptor extends EndpointInterceptor[Future] {
   implicit val ex: ExecutionContext = ActorHandler.requestExecutionContext
 
-  private def corsHeaderFromRequest(request: ServerRequest): List[Header] = {
-    val origin = request.header(KeyCorsHeaderOrigin)
-    val referer = request
-      .header(KeyCorsHeaderReferer)
-      .map(
-        string => if (string.endsWith("/")) string.replaceAll("/$", "") else string
-      )
-    Cors.corsHeadersFromOrigin((origin ++ referer).headOption)
-  }
+  private def corsHeaderFromRequest(request: ServerRequest): List[Header] = Cors.corsHeadersFromOrigin(request.header(KeyCorsHeaderOrigin))
 
   override def apply[B](responder: Responder[Future, B], endpointHandler: EndpointHandler[Future, B]): EndpointHandler[Future, B] = {
     new EndpointHandler[Future, B] {
