@@ -37,3 +37,20 @@ Plugin to monitor your MongoDB with your Application
 | METRICS_MONGODB_COMMAND        | Should monitor COMMAND of your MongoDB          |  false  | Boolean  |
 | METRICS_MONGODB_CONNECTIONPOOL | Should monitor CONNECTIONPOOL of your MongoDB   |  false  | Boolean  |
 
+
+## Failures and Alerts
+The plugin always provides counters for failures that no client sees or that point to a problem of the operation. They are part of the event metrics (`/system/monitoring/events`), start with 0 and count since the start of the instance. Every instance counts for itself.
+
+| Metric                                 | Counts                                                                              | Suggested alert                    |
+|----------------------------------------|-------------------------------------------------------------------------------------|------------------------------------|
+| `mongocamp.failures.database.request`  | Requests answered with a server error because of MongoDB                            | more than 5 in 5 minutes           |
+| `mongocamp.failures.job`               | Jobs that ended with an exception. The job runs again at its next time              | every increase                     |
+| `mongocamp.failures.job.lock`          | Locks of the job scheduler that expired while they were held                        | every increase                     |
+| `mongocamp.failures.job.taken.over`    | Triggers that were not executed because another instance took them over              | more than 3 in an hour             |
+| `mongocamp.failures.event.send`        | Events that were not sent to the other instances                                    | every increase                     |
+| `mongocamp.failures.event.receive`     | Events that could not be read: instances with another `AUTH_SECRET` or version      | every increase, except for updates |
+| `mongocamp.failures.event.listener`    | Errors of plugins while they handled an event. Only this event is lost              | every increase                     |
+
+`job.lock` and `job.taken.over` mean that an instance stood still for a long time: look at its memory, its CPU limit and the connection to MongoDB. The log of the instance has the details of every failure.
+
+An alert should compare the value with an earlier one, not with 0, because the counters start again with the instance. If a job was running when its instance crashed, it is not repeated, it runs again at its next time.
