@@ -35,20 +35,16 @@ class DatabaseSuite extends MongoCampBaseServerSuite {
 
   test("list all collections for database test as admin".tag(ServerInProcess)) {
     val response = executeRequestToResponse(databaseApi.listCollectionsByDatabase("", "", adminBearerToken, "")("test"))
-    assertEquals(response.size, 18)
+    // MongoDB creates a collection with its first document, so those of the jobs depend on the suites before
+    val (jobs, others) = response.partition(_.startsWith("mc_jobs_"))
+    val jobCollections = List("CRON_TRIGGERS", "FIRED_TRIGGERS", "JOB_DETAILS", "LOCKS", "SCHEDULER_STATE", "SIMPLE_TRIGGERS", "TRIGGERS").map("mc_jobs_" + _)
+    assertEquals(jobs.diff(jobCollections), Nil)
     assertEquals(
-      response,
+      others,
       List(
         "accounts",
         "admin-test",
         "mc_configuration",
-        "mc_jobs_CRON_TRIGGERS",
-        "mc_jobs_FIRED_TRIGGERS",
-        "mc_jobs_JOB_DETAILS",
-        "mc_jobs_LOCKS",
-        "mc_jobs_SCHEDULER_STATE",
-        "mc_jobs_SIMPLE_TRIGGERS",
-        "mc_jobs_TRIGGERS",
         "mc_roles",
         "mc_token_cache",
         "mc_users",
