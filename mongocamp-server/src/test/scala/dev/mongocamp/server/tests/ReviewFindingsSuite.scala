@@ -21,6 +21,7 @@ import org.apache.pekko.actor.Actor
 import org.apache.pekko.actor.Props
 import org.bson.BsonDocument
 import org.joda.time.DateTime
+import scala.concurrent.duration.DurationInt
 import sttp.client3._
 import sttp.model.Method
 import sttp.model.Uri
@@ -113,6 +114,7 @@ class ReviewFindingsSuite extends MongoCampBaseServerSuite {
   test("one password for many users is limited by the address, many addresses by the user") {
     def status(userId: String, password: String) = send(Method.POST, "/auth/login", s"""{"userId":"$userId","password":"$password"}""").status
     login(TestAdditions.adminUser, TestAdditions.adminPassword)
+    RateLimitWindow.awaitEnoughTime(7.minutes)
     withConfig(DefaultConfigurations.ConfigKeyRateLimitLoginAddress, "3/7m", "100/15m") {
       assertEquals((1 to 4).map(i => status(s"spray-$i", "Summer2026")).toList, List(401, 401, 401, 429))
       // others behind the same address (an office, a proxy) who logged in before still can
