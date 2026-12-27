@@ -227,4 +227,21 @@ class S3FileSuite extends MongoCampBaseServerSuite {
     assertEquals(download(id).status, 200)
   }
 
+  test("without a prefix the key starts with the database, a deleted content is reported") {
+    // the setting of the test storage is a system property, it wins over the database
+    val before = System.setProperty(S3Plugin.ConfigKeyPrefix, "/")
+    try {
+      val adapter = new S3FileAdapter()
+      val file    = File.newTemporaryFile().writeByteArray(Array[Byte](1))
+      try assert(adapter.putFile(Bucket, "without-prefix", file))
+      finally file.delete()
+      assertEquals(S3TestStorage.keys, List(s"s3-test/$Bucket/without-prefix"))
+      assert(adapter.deleteFile(Bucket, "without-prefix"))
+      assertEquals(S3TestStorage.keys, Nil)
+    }
+    finally {
+      System.setProperty(S3Plugin.ConfigKeyPrefix, before)
+      ()
+    }
+  }
 }
