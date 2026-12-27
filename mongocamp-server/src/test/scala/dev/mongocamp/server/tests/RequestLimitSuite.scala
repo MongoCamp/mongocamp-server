@@ -238,6 +238,26 @@ class RequestLimitSuite extends MongoCampBaseServerSuite {
     dao.drop().result()
   }
 
+  test("former documents: a part holds up to 4 MiB of documents".tag(ServerInProcess)) {
+    val dao = MongoDatabase.databaseProvider.dao("requestLimitFormerSize")
+    // 25 bytes of BSON besides the text: the two documents have exactly 2 MiB each
+    def partSizes(lengthOfSecond: Int): List[Int] = {
+      dao.drop().result()
+      val length = 2 * 1024 * 1024 - 25
+      dao.insertMany(List(Document("_id" -> 1, "text" -> "x" * length), Document("_id" -> 2, "text" -> "x" * (length + lengthOfSecond)))).result()
+      val sizes = scala.collection.mutable.ListBuffer[Int]()
+      FormerDocuments.around(dao, Map())(())(
+        (_, documents, _) => sizes += documents.size
+      )
+      sizes.toList
+    }
+    try {
+      assertEquals(partSizes(0), List(2))
+      assertEquals(partSizes(1), List(1, 1))
+    }
+    finally dao.drop().result()
+  }
+
   test("count=none leaves out the number of all documents") {
     val path = "requestLimitCount/documents"
     (1 to 3).foreach(
