@@ -9,8 +9,9 @@ import scala.sys.process.*
 // the version in package.json is bumped to the stable version before the release, sbt-release expects a snapshot otherwise
 releaseVersionBump := sbtrelease.Version.Bump.NextStable
 
-val gitAddAllTask = ReleaseStep(action = st => {
-  "git add .".!
+// only the version: everything else on main has to come from a tested pull request
+val gitAddVersionTask = ReleaseStep(action = st => {
+  if ("git add package.json".! != 0) sys.error("could not add package.json for the commit of the next version")
   st
 })
 
@@ -60,8 +61,7 @@ releaseProcess := {
     releaseStepCommand("ci-docker"),
     releaseStepCommand("sonaRelease"),
     setToMyNextVersion,
-    releaseStepCommand("scalafmtAll"),
-    gitAddAllTask,
+    gitAddVersionTask,
     commitNextVersion,
     pushChanges
   )
