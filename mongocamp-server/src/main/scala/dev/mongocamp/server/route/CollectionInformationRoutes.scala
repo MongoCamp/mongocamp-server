@@ -211,8 +211,7 @@ object CollectionInformationRoutes extends CollectionBaseRoute {
   ): Future[Either[(StatusCode, ErrorDescription, ErrorDescription), List[String]]] = {
     handle {
       ExistingResourceService.requireCollection(authorizedCollectionRequest.collection)
-      val dao = MongoDatabase.databaseProvider.dao(authorizedCollectionRequest.collection)
-      dao.columnNames(sampleOf(sampleSizeParameter).getOrElse(0))
+      SchemaService.columnNames(authorizedCollectionRequest.collection, sampleOf(sampleSizeParameter))
     }
   }
 

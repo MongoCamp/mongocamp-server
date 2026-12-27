@@ -97,6 +97,9 @@ class FileLinkSuite extends MongoCampBaseServerSuite {
 
   test("a link needs the read right and an existing file") {
     assertEquals(send(Method.POST, s"/mongodb/buckets/$Bucket/files/$fileId/link", login = false).status, 401)
+    val asUser = Map("Authorization" -> s"Bearer $testUserBearerToken")
+    assertEquals(send(Method.POST, s"/mongodb/buckets/$Bucket/files/$fileId/link", login = false, headers = asUser).status, 403)
+    assertEquals(send(Method.DELETE, s"/mongodb/buckets/$Bucket/links", login = false, headers = asUser).status, 403)
     assertEquals(linkOf(Bucket, "6ad7f0000000000000000000").status, 404)
     assertEquals(linkOf(Bucket, "no-id").status, 400)
     assertEquals(send(Method.DELETE, s"/mongodb/buckets/$Bucket/links", login = false).status, 401)

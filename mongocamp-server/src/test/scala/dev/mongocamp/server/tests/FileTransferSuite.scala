@@ -35,6 +35,15 @@ class FileTransferSuite extends MongoCampBaseServerSuite {
 
   private def newBudget() = new TransferBudget(largest, largest, 10)
 
+  private lazy val formerBudgets = (FileTransfers.uploads, FileTransfers.downloads)
+  private lazy val formerWait    = ConfigurationService.getConfigValue[Any](DefaultConfigurations.ConfigKeyFileTransferWaitDefault).toString
+
+  override def beforeAll(): Unit = {
+    super.beforeAll()
+    formerBudgets
+    formerWait
+  }
+
   override def beforeEach(context: BeforeEach): Unit = {
     FileTransfers.uploads = newBudget()
     FileTransfers.downloads = newBudget()
@@ -42,9 +51,9 @@ class FileTransferSuite extends MongoCampBaseServerSuite {
   }
 
   override def afterAll(): Unit = {
-    FileTransfers.uploads = new TransferBudget(100 * largest, largest, 100)
-    FileTransfers.downloads = new TransferBudget(100 * largest, largest, 100)
-    waitDefault("30s")
+    FileTransfers.uploads = formerBudgets._1
+    FileTransfers.downloads = formerBudgets._2
+    waitDefault(formerWait)
     super.afterAll()
   }
 

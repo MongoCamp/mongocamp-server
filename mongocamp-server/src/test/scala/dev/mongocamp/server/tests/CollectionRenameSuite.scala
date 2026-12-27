@@ -103,6 +103,11 @@ class CollectionRenameSuite extends MongoCampBaseServerSuite {
     val withoutAdminister = rename("accounts", """{"target": "test"}""", token = testUserBearerToken)
     assert(Set(401, 403).contains(withoutAdminister.code.code), s"unexpected status ${withoutAdminister.code.code}")
     assertEquals(exists("accounts"), true)
+    // dropTarget needs the administrate grant for the target, the write grant is not enough
+    val accounts          = count("accounts")
+    val withoutDropRights = rename("test", """{"target": "accounts", "dropTarget": true}""", token = testUserBearerToken)
+    assertEquals(withoutDropRights.code.code, 403)
+    assertEquals((count("accounts"), exists("test")), (accounts, true))
   }
 
   test("cleanup") {

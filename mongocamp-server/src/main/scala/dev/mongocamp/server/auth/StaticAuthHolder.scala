@@ -37,11 +37,14 @@ class StaticAuthHolder extends AuthHolder with LazyLogging {
 
   private lazy val roles: List[Role] = {
     roleEntries
-      .map(
-        string => decode[Option[Role]](string)
+      .flatMap(
+        string => {
+          val role = decode[Option[Role]](string).toOption.flatten
+          // the default is an empty object
+          if (role.isEmpty && string.replaceAll("\\s", "") != "{}") logger.error(s"an entry of ${DefaultConfigurations.ConfigKeyAuthRoles} is no valid role and is ignored: $string")
+          role
+        }
       )
-      .filter(_.isRight)
-      .map(_.getOrElse(None).get)
   }
 
   override def findUser(userId: String, password: String): UserInformation = {

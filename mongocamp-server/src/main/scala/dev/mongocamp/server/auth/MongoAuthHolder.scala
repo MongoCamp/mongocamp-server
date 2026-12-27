@@ -36,6 +36,8 @@ class MongoAuthHolder extends EditableAuthHolder with LazyLogging {
 
   private val KeyName = "name"
 
+  private val MinApiKeyLength = 16
+
   def createIndicesAndInitData(): Boolean = {
     // before the first user, so that a second instance that starts at the same time cannot create it again
     createUniqueIndex(userDao, KeyUserId)
@@ -48,21 +50,23 @@ class MongoAuthHolder extends EditableAuthHolder with LazyLogging {
       if (userDao.count().result() == 0) {
         val generatedUserId = "admin"
         val roleName        = "adminRole"
-        userDao
-          .insertOne(UserInformation(userId = generatedUserId, password = SecretHash.hashPassword(newPassword), apiKey = None, roles = List(roleName)))
-          .result()
-
-        rolesDao
-          .insertOne(
-            Role(
-              roleName,
-              isAdmin = true,
-              List(
-                Grant(all, read = true, write = true, administrate = true, ModelConstants.grantTypeCollection),
-                Grant(all, read = true, write = true, administrate = true, ModelConstants.grantTypeBucket)
+        // the user is the last one: without a user the next start does it again, so a crash never leaves an admin without rights
+        if (findRole(roleName).isEmpty) {
+          rolesDao
+            .insertOne(
+              Role(
+                roleName,
+                isAdmin = true,
+                List(
+                  Grant(all, read = true, write = true, administrate = true, ModelConstants.grantTypeCollection),
+                  Grant(all, read = true, write = true, administrate = true, ModelConstants.grantTypeBucket)
+                )
               )
             )
-          )
+            .result()
+        }
+        userDao
+          .insertOne(UserInformation(userId = generatedUserId, password = SecretHash.hashPassword(newPassword), apiKey = None, roles = List(roleName)))
           .result()
 
         if (givenPassword.isDefined) {
@@ -159,6 +163,8 @@ class MongoAuthHolder extends EditableAuthHolder with LazyLogging {
       throw MongoCampException("User already exists.", StatusCode.BadRequest)
     }
     val apiKey = userInformation.apiKey.filterNot(_.isBlank)
+    // only its hash without a salt is stored, that needs a key that nobody can guess
+    if (apiKey.exists(_.length < MinApiKeyLength)) throw MongoCampException.badRequestException(s"the api key needs at least $MinApiKeyLength characters")
     userDao.insertOne(userInformation.copy(password = SecretHash.hashPassword(userInformation.password), apiKey = None)).result()
     apiKey.foreach(
       key => setFields(Map(KeyUserId -> userInformation.userId), apiKeyFields(key))

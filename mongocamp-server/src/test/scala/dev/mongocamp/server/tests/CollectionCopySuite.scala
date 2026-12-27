@@ -142,6 +142,10 @@ class CollectionCopySuite extends MongoCampBaseServerSuite {
     assert(Set(401, 403).contains(noRead.code.code), s"unexpected status ${noRead.code.code}")
     // read grant for accounts, write grant for users: allowed, the target exists
     assertEquals(copy("accounts", """{"target": "users"}""", token = testUserBearerToken).code.code, 409)
+    // dropTarget needs the administrate grant for the target, the write grant is not enough
+    val accounts = count("accounts")
+    assertEquals(copy("users", """{"target": "accounts", "dropTarget": true}""", token = testUserBearerToken).code.code, 403)
+    assertEquals(count("accounts"), accounts)
   }
 
   test("cleanup") {
