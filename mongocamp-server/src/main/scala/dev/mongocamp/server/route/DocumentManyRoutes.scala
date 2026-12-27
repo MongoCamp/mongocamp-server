@@ -206,7 +206,16 @@ object DocumentManyRoutes extends CollectionBaseRoute {
         )
       }(
         (response, oldValues, part) =>
-          EventSystem.publish(UpdateDocumentEvent(authorizedCollectionRequest.userInformation, response, SecretFieldService.withoutAll(authorizedCollectionRequest.collection, oldValues), part.number, part.count, Some(part.requestId)))
+          EventSystem.publish(
+            UpdateDocumentEvent(
+              authorizedCollectionRequest.userInformation,
+              response,
+              SecretFieldService.withoutAll(authorizedCollectionRequest.collection, oldValues),
+              part.number,
+              part.count,
+              Some(part.requestId)
+            )
+          )
       )
     }
   }
@@ -243,7 +252,16 @@ object DocumentManyRoutes extends CollectionBaseRoute {
         DeleteResponse(result.wasAcknowledged(), result.getDeletedCount)
       }(
         (response, oldValues, part) =>
-          EventSystem.publish(DeleteDocumentEvent(authorizedCollectionRequest.userInformation, response, SecretFieldService.withoutAll(authorizedCollectionRequest.collection, oldValues), part.number, part.count, Some(part.requestId)))
+          EventSystem.publish(
+            DeleteDocumentEvent(
+              authorizedCollectionRequest.userInformation,
+              response,
+              SecretFieldService.withoutAll(authorizedCollectionRequest.collection, oldValues),
+              part.number,
+              part.count,
+              Some(part.requestId)
+            )
+          )
       )
     }
   }

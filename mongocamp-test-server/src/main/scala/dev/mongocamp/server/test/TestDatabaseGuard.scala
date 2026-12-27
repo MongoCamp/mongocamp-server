@@ -16,12 +16,20 @@ object TestDatabaseGuard {
 
   def check(databasesToIgnore: List[String]): Unit = synchronized {
     if (!checked) {
-      val provider    = MongoDatabase.databaseProvider
-      val marker      = provider.dao("admin:mongocamp_tests")
-      val prefix      = ConfigurationRead.noPublishReader.getConfigValue[String](DefaultConfigurations.ConfigKeyAuthPrefix)
+      val provider = MongoDatabase.databaseProvider
+      val marker   = provider.dao("admin:mongocamp_tests")
+      val prefix   = ConfigurationRead.noPublishReader.getConfigValue[String](DefaultConfigurations.ConfigKeyAuthPrefix)
       val collections = provider.databaseNames
         .filterNot(databasesToIgnore.contains)
-        .flatMap(db => provider.collectionNames(db).filterNot(_.startsWith(prefix)).map(name => s"$db.$name"))
+        .flatMap(
+          db =>
+            provider
+              .collectionNames(db)
+              .filterNot(_.startsWith(prefix))
+              .map(
+                name => s"$db.$name"
+              )
+        )
       requireTestDatabase(marker.count().result() > 0, collections, sys.env.get(AllowVariable).contains("true"))
       if (marker.count().result() == 0) marker.insertOne(Map("usedByTests" -> true)).result()
       checked = true

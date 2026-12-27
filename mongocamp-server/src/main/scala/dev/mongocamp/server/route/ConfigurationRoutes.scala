@@ -2,10 +2,10 @@ package dev.mongocamp.server.route
 
 import com.typesafe.scalalogging.LazyLogging
 import dev.mongocamp.server.config.DefaultConfigurations
-import dev.mongocamp.server.exception.ErrorDescription
-import dev.mongocamp.server.file.FileAdapterHolder
 import dev.mongocamp.server.event.server.ShutdownRequestedEvent
 import dev.mongocamp.server.event.EventSystem
+import dev.mongocamp.server.exception.ErrorDescription
+import dev.mongocamp.server.file.FileAdapterHolder
 import dev.mongocamp.server.model.auth.UserInformation
 import dev.mongocamp.server.model.JsonValue
 import dev.mongocamp.server.model.MongoCampConfiguration
@@ -15,9 +15,9 @@ import dev.mongocamp.server.plugin.RoutesPlugin
 import dev.mongocamp.server.route.JsonBody.jsonBody
 import dev.mongocamp.server.service.ConfigurationService
 import dev.mongocamp.server.service.ConfigurationValueService
+import dev.mongocamp.server.service.ExistingResourceService
 import dev.mongocamp.server.Server
 import dev.mongocamp.server.ServerExitCode
-import dev.mongocamp.server.service.ExistingResourceService
 import io.circe.generic.auto._
 import scala.collection.immutable.ListMap
 import scala.concurrent.duration.DurationInt
@@ -101,9 +101,7 @@ object ConfigurationRoutes extends BaseRoute with RoutesPlugin with LazyLogging 
   def getConfig(configKey: String): Future[Either[(StatusCode, ErrorDescription, ErrorDescription), MongoCampConfiguration]] = {
     Future.successful {
       Right {
-        ConfigurationValueService.masked(
-          ConfigurationService.getConfig(configKey).getOrElse(throw ExistingResourceService.notFound("configuration not found"))
-        )
+        ConfigurationValueService.masked(ConfigurationService.getConfig(configKey).getOrElse(throw ExistingResourceService.notFound("configuration not found")))
       }
     }
   }

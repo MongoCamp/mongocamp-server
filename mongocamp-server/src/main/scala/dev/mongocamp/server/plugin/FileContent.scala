@@ -21,7 +21,9 @@ object FileContent {
   /** Skips the first bytes, sends the given number of bytes and ends the source then. */
   def slice(skip: Long, bytes: Long): Flow[ByteString, ByteString, NotUsed] =
     Flow[ByteString]
-      .statefulMap(() => (skip, bytes))(
+      .statefulMap(
+        () => (skip, bytes)
+      )(
         {
           case ((toSkip, toSend), chunk) =>
             val rest = chunk.drop(math.min(toSkip, chunk.length.toLong).toInt)
@@ -30,7 +32,12 @@ object FileContent {
         },
         _ => None
       )
-      .takeWhile({ case (_, isMoreNeeded) => isMoreNeeded }, inclusive = true)
+      .takeWhile(
+        {
+          case (_, isMoreNeeded) => isMoreNeeded
+        },
+        inclusive = true
+      )
       .collect { case (sent, _) if sent.nonEmpty => sent }
 
 }

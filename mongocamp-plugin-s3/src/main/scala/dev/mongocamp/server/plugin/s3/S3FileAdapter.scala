@@ -15,7 +15,8 @@ import java.nio.charset.StandardCharsets.UTF_8
 import org.mongodb.scala.Document
 import sttp.model.StatusCode
 
-/** Stores the content of the files in S3. Their information (name, metadata) stays in MongoDB, so that the search and the grants are the same as with GridFS. */
+/** Stores the content of the files in S3. Their information (name, metadata) stays in MongoDB, so that the search and the grants are the same as with GridFS.
+  */
 class S3FileAdapter extends FilePlugin {
 
   override val name: String = S3Plugin.HandlerName

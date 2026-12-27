@@ -14,8 +14,8 @@ import org.jgroups.Address
 import org.jgroups.BytesMessage
 import org.jgroups.JChannel
 import org.jgroups.Message
-import scala.concurrent.Await
 import scala.concurrent.duration.DurationInt
+import scala.concurrent.Await
 import scala.jdk.CollectionConverters._
 import scala.util.Failure
 import scala.util.Success

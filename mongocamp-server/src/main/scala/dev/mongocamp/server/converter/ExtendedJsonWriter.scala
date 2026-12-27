@@ -24,13 +24,14 @@ import org.bson.BsonValue
 import scala.collection.immutable.SeqMap
 
 /** The documents of a response with the types of the values, as MongoDB Extended JSON: the query parameter `extendedJson`.
-  *   - `relaxed`, the default: numbers are numbers except integers beyond 2^53 (`{"$numberLong": ...}`, a JavaScript client would round them), the other types are wrappers (`{"$oid": ...}`, `{"$date": "2024-06-15T12:00:00Z"}`, `{"$numberDecimal": "10.25"}`)
+  *   - `relaxed`, the default: numbers are numbers except integers beyond 2^53 (`{"$numberLong": ...}`, a JavaScript client would round them), the other types
+  *     are wrappers (`{"$oid": ...}`, `{"$date": "2024-06-15T12:00:00Z"}`, `{"$numberDecimal": "10.25"}`)
   *   - `canonical`: every number has a wrapper too (`{"$numberInt": "5"}`, `{"$numberLong": "5"}`, `{"$numberDouble": "1.5"}`), so nothing is lost for a 64 bit
   *     integer or a double that is a whole number
   *
   * A text that looks like an ISO-8601 instant is `{"$string": "..."}` in both modes (a plain one is read as a date in a request body). The wrappers are the
-  * ones that are read in a request body ([[ExtendedJsonConverter]], `$date`, `$numberLong`), what is read in canonical mode can be sent as it is. `plain` is the
-  * format of 1.x without types: an ObjectId and a date as text.
+  * ones that are read in a request body ([[ExtendedJsonConverter]], `$date`, `$numberLong`), what is read in canonical mode can be sent as it is. `plain` is
+  * the format of 1.x without types: an ObjectId and a date as text.
   */
 object ExtendedJsonWriter {
 
@@ -107,7 +108,7 @@ object ExtendedJsonWriter {
     case date: BsonDateTime if mode == Relaxed && date.getValue >= 0 && date.getValue <= MaxIsoDate =>
       Map("$date" -> DateTimeFormatter.ISO_OFFSET_DATE_TIME.format(Instant.ofEpochMilli(date.getValue).atOffset(ZoneOffset.UTC)))
     case date: BsonDateTime if mode == Canonical => Map("$date" -> Map("$numberLong" -> date.getValue.toString))
-    case document: BsonDocument =>
+    case document: BsonDocument                  =>
       // a field of the user with the name of the wrapper, its text is not marked
       if (document.size() == 1 && document.containsKey("$date") && document.get("$date").isString)
         Map("$date" -> document.getString("$date").getValue)

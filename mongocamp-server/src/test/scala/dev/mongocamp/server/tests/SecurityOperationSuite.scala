@@ -67,7 +67,14 @@ class SecurityOperationSuite extends MongoCampBaseServerSuite {
 
   test("values that switch off a protection are refused") {
     def update(key: String, value: Any) = ConfigurationValueService.valueForUpdate(ConfigurationService.getConfig(key).get, value)
-    List("AUTH_APIKEYLENGTH" -> 0L, "AUTH_APIKEYLENGTH" -> 15L, "AUTH_EXPIRING_DURATION" -> "Inf", "AUTH_EXPIRING_DURATION" -> "0s", "IMPORT_MAX_BYTES" -> -1L, "FILE_UPLOAD_MAX_BYTES" -> -1L)
+    List(
+      "AUTH_APIKEYLENGTH"      -> 0L,
+      "AUTH_APIKEYLENGTH"      -> 15L,
+      "AUTH_EXPIRING_DURATION" -> "Inf",
+      "AUTH_EXPIRING_DURATION" -> "0s",
+      "IMPORT_MAX_BYTES"       -> -1L,
+      "FILE_UPLOAD_MAX_BYTES"  -> -1L
+    )
       .foreach {
         case (key, value) => intercept[MongoCampException](update(key, value))
       }

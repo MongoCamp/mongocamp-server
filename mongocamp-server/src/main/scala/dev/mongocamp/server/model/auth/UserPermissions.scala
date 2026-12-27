@@ -22,7 +22,7 @@ case class UserPermissions(isAdmin: Boolean, grants: List[Grant]) {
   private def hasCollectionGrant(collection: String, right: Grant => Boolean): Boolean = {
     isAdmin || collectionGrants.exists(
       collectionGrant => {
-        val grantName         = collectionGrant.name
+        val grantName = collectionGrant.name
         val isCollectionGrant = grantName == collection || // MongoDB distinguishes upper and lower case
           // who can write the roles or users is an admin, so these collections need a grant with their name
           (grantName.equalsIgnoreCase(AuthorizedCollectionRequest.all) && !CollectionNameService.needsOwnGrant(collection))

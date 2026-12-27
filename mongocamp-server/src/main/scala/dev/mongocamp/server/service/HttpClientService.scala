@@ -36,7 +36,11 @@ object HttpClientService {
       .headers(additionalHeaderByHost(uri.host.getOrElse("")))
       .response(asFile(tempFile.toJava))
     val response = Await.result(backend.send(request), 60.seconds)
-    response.header("location").filter(_ => response.code.isRedirect) match {
+    response
+      .header("location")
+      .filter(
+        _ => response.code.isRedirect
+      ) match {
       case Some(_) if redirects >= MaxRedirects => throw new MongoCampException("too many redirects", StatusCode.PreconditionFailed)
       case Some(location)                       => get(uri.resolve(uri"$location"), tempFile, redirects + 1)
       case None                                 => response
@@ -45,7 +49,16 @@ object HttpClientService {
 
   /** The other server chooses the name, it must not leave the folder. */
   private[service] def safeFileName(name: String): String =
-    name.trim.stripPrefix("\"").takeWhile(c => c != '"' && c != ';').split("[/\\\\]").lastOption.getOrElse("").replaceAll("[^A-Za-z0-9._+-]", "_").takeRight(150)
+    name.trim
+      .stripPrefix("\"")
+      .takeWhile(
+        c => c != '"' && c != ';'
+      )
+      .split("[/\\\\]")
+      .lastOption
+      .getOrElse("")
+      .replaceAll("[^A-Za-z0-9._+-]", "_")
+      .takeRight(150)
 
   def downloadToFile(url: String, downloadDirectory: File): File = {
     val uri            = uri"$url"

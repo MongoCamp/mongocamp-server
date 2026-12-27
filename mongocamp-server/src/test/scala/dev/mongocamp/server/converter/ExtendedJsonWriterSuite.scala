@@ -90,22 +90,51 @@ class ExtendedJsonWriterSuite extends munit.FunSuite {
 
   test("the direct way gives the same as the JSON of the driver") {
     val values = List[BsonValue](
-      new BsonDouble(0.0), new BsonDouble(-0.0), new BsonDouble(-3.0), new BsonDouble(1e15), new BsonDouble(9007199254740993.0), new BsonDouble(1e300),
-      new BsonDouble(1e-7), new BsonDouble(0.1), new BsonDouble(123456789.125), new BsonDouble(Double.NaN), new BsonDouble(Double.PositiveInfinity),
-      new BsonInt32(Int.MinValue), new BsonInt64(Long.MinValue), new BsonInt64(Long.MaxValue), new BsonInt64(0),
-      new BsonDateTime(0), new BsonDateTime(-1), new BsonDateTime(1718452800120L), new BsonDateTime(1718452800001L), new BsonDateTime(1718452860000L),
-      new BsonDateTime(253402300799999L), new BsonDateTime(253402300800000L), new BsonDateTime(Long.MinValue),
-      new BsonString(""), new BsonString("quote \" slash \\ line \n tab \t zero \u0000 umlaut ä emoji 😀"), new BsonString("2024-13-99T12:00:00Z"),
+      new BsonDouble(0.0),
+      new BsonDouble(-0.0),
+      new BsonDouble(-3.0),
+      new BsonDouble(1e15),
+      new BsonDouble(9007199254740993.0),
+      new BsonDouble(1e300),
+      new BsonDouble(1e-7),
+      new BsonDouble(0.1),
+      new BsonDouble(123456789.125),
+      new BsonDouble(Double.NaN),
+      new BsonDouble(Double.PositiveInfinity),
+      new BsonInt32(Int.MinValue),
+      new BsonInt64(Long.MinValue),
+      new BsonInt64(Long.MaxValue),
+      new BsonInt64(0),
+      new BsonDateTime(0),
+      new BsonDateTime(-1),
+      new BsonDateTime(1718452800120L),
+      new BsonDateTime(1718452800001L),
+      new BsonDateTime(1718452860000L),
+      new BsonDateTime(253402300799999L),
+      new BsonDateTime(253402300800000L),
+      new BsonDateTime(Long.MinValue),
+      new BsonString(""),
+      new BsonString("quote \" slash \\ line \n tab \t zero \u0000 umlaut ä emoji 😀"),
+      new BsonString("2024-13-99T12:00:00Z"),
       new BsonDocument("$date", new BsonString("2024-06-15T12:00:00Z")),
-      new BsonDocument("$date", new BsonInt32(1)), new BsonDocument("$oid", new BsonString("x")), new BsonDocument("$string", new BsonString("a")),
-      new BsonDocument(), new BsonArray(), new BsonUndefined(), new BsonSymbol("s"), new BsonJavaScript("f()")
+      new BsonDocument("$date", new BsonInt32(1)),
+      new BsonDocument("$oid", new BsonString("x")),
+      new BsonDocument("$string", new BsonString("a")),
+      new BsonDocument(),
+      new BsonArray(),
+      new BsonUndefined(),
+      new BsonSymbol("s"),
+      new BsonJavaScript("f()")
     )
     val special = new BsonDocument()
     values.zipWithIndex.foreach(
       (value, index) => special.append(s"v$index", value)
     )
     special.append("list", new BsonArray(values.asJava)).append("child", special.clone())
-    for (document <- List(original, special); mode <- ExtendedJsonWriter.Modes) {
+    for {
+      document <- List(original, special)
+      mode     <- ExtendedJsonWriter.Modes
+    } {
       val direct = ExtendedJsonWriter.toMap(document, mode)
       val text   = ExtendedJsonWriter.viaText(document, mode)
       text.keys.foreach(
@@ -142,12 +171,14 @@ class ExtendedJsonWriterSuite extends munit.FunSuite {
   }
 
   test("relaxed: the greatest and the smallest safe integer are numbers") {
-    List(9007199254740991L, -9007199254740991L).foreach { value =>
-      assertEquals(ExtendedJsonWriter.toMap(new BsonDocument("n", new BsonInt64(value)), ExtendedJsonWriter.Relaxed), Map[String, Any]("n" -> value))
+    List(9007199254740991L, -9007199254740991L).foreach {
+      value =>
+        assertEquals(ExtendedJsonWriter.toMap(new BsonDocument("n", new BsonInt64(value)), ExtendedJsonWriter.Relaxed), Map[String, Any]("n" -> value))
     }
-    List(9007199254740992L, -9007199254740992L).foreach { value =>
-      val expected = Map[String, Any]("n" -> Map("$numberLong" -> value.toString))
-      assertEquals(ExtendedJsonWriter.toMap(new BsonDocument("n", new BsonInt64(value)), ExtendedJsonWriter.Relaxed), expected)
+    List(9007199254740992L, -9007199254740992L).foreach {
+      value =>
+        val expected = Map[String, Any]("n" -> Map("$numberLong" -> value.toString))
+        assertEquals(ExtendedJsonWriter.toMap(new BsonDocument("n", new BsonInt64(value)), ExtendedJsonWriter.Relaxed), expected)
     }
   }
 

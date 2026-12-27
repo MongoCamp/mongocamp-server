@@ -46,7 +46,9 @@ class SecretHashSuite extends munit.FunSuite {
       // 1 TB of memory
       s"scrypt$$1073741824$$8$$1$$$storedSalt$$$key",
       ""
-    ).foreach(value => assert(!SecretHash.verifyPassword(password, value), value))
+    ).foreach(
+      value => assert(!SecretHash.verifyPassword(password, value), value)
+    )
   }
 
   test("weaker hashes are replaced") {

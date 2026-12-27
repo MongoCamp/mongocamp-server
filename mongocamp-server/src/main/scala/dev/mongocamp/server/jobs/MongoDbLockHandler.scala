@@ -103,7 +103,7 @@ class MongoDbLockHandler extends Semaphore with TablePrefixAware with LazyLoggin
           heldLock.renewal.cancel(false)
           collection
             .updateOne(
-              Document("_id" -> lockId(lockName), "owner" -> heldLock.owner),
+              Document("_id"  -> lockId(lockName), "owner"                      -> heldLock.owner),
               Document("$set" -> Document("expiresAt" -> new Date(0)), "$unset" -> Document("owner" -> ""))
             )
             .result()
@@ -139,11 +139,7 @@ class MongoDbLockHandler extends Semaphore with TablePrefixAware with LazyLoggin
   private def createLockDocument(lockName: String): Unit = {
     try
       collection
-        .updateOne(
-          Document("_id" -> lockId(lockName)),
-          Document("$setOnInsert" -> Document("expiresAt" -> new Date(0))),
-          UpdateOptions().upsert(true)
-        )
+        .updateOne(Document("_id" -> lockId(lockName)), Document("$setOnInsert" -> Document("expiresAt" -> new Date(0))), UpdateOptions().upsert(true))
         .result()
     catch {
       case e: MongoWriteException if e.getError.getCode == DuplicateKeyCode => // created by another instance

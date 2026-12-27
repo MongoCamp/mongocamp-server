@@ -51,11 +51,11 @@ class MongoLoginCounter(protected val clock: () => Long = () => System.currentTi
   /** The window is rotated and counted in one update, which is atomic across the instances. */
   def add(key: String, windowMillis: Long): Double = {
     indexes
-    val now                                   = clock()
-    val index                                 = now / windowMillis
-    def or(field: String, default: Any)       = Map("$ifNull" -> List("$" + field, default))
-    val same                                  = Map("$gte" -> List(or("index", -1L), index))
-    val following                             = Map("$eq" -> List(or("index", -1L), index - 1))
+    val now                             = clock()
+    val index                           = now / windowMillis
+    def or(field: String, default: Any) = Map("$ifNull" -> List("$" + field, default))
+    val same                            = Map("$gte" -> List(or("index", -1L), index))
+    val following                       = Map("$eq" -> List(or("index", -1L), index - 1))
     val update: Bson = Map(
       "$set" -> Map(
         "key" -> Map("$literal" -> key),

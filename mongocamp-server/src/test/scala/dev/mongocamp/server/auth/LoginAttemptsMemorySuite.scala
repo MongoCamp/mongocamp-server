@@ -18,10 +18,16 @@ class LoginAttemptsMemorySuite extends munit.FunSuite {
 
   private def counter(maxKeys: Int = 100) = new LoginCounter(() => now, maxKeys)
 
-  private def wrongPassword: Int           = throw MongoCampException.userOrPasswordException
-  private def code(result: => Int): Int    = Try(result).recover { case e: MongoCampException => e.statusCode.code }.get
-  private def own(count: Int)              = Some(key -> LoginLimit(count, window))
-  private def times(n: Int)(call: => Int) = (1 to n).map(_ => code(call)).toList
+  private def wrongPassword: Int = throw MongoCampException.userOrPasswordException
+  private def code(result: => Int): Int = Try(result).recover {
+    case e: MongoCampException => e.statusCode.code
+  }.get
+  private def own(count: Int) = Some(key -> LoginLimit(count, window))
+  private def times(n: Int)(call: => Int) = (1 to n)
+    .map(
+      _ => code(call)
+    )
+    .toList
 
   test("at the limit the password is not checked any more") {
     val attempts = new LoginAttempts(counter())
@@ -66,7 +72,14 @@ class LoginAttemptsMemorySuite extends munit.FunSuite {
           wrongPassword
         }))
     )
-    assertEquals(Await.result(codes, 20.seconds).groupMapReduce(identity)(_ => 1)(_ + _), Map(401 -> 5, 429 -> 35))
+    assertEquals(
+      Await
+        .result(codes, 20.seconds)
+        .groupMapReduce(identity)(
+          _ => 1
+        )(_ + _),
+      Map(401 -> 5, 429 -> 35)
+    )
     assertEquals(checks.get(), 5)
     assertEquals(most.get(), 5, "the attempts that are left run at the same time")
   }
@@ -77,18 +90,26 @@ class LoginAttemptsMemorySuite extends munit.FunSuite {
       running.withAttempt(key, 3, 0) {
         _ =>
           assertEquals(running.size, 1)
-          running.withAttempt(key, 3, 0)(_ => running.size)
+          running.withAttempt(key, 3, 0)(
+            _ => running.size
+          )
       },
       1
     )
     assertEquals(running.size, 0)
-    intercept[MongoCampException](running.withAttempt(key, 3, 0)(_ => wrongPassword))
+    intercept[MongoCampException](
+      running.withAttempt(key, 3, 0)(
+        _ => wrongPassword
+      )
+    )
     assertEquals(running.size, 0)
   }
 
   test("keys are only pushed out above the maximum") {
     val c = counter(maxKeys = 10)
-    (1 to 10).foreach(i => c.add(s"key-$i", window))
+    (1 to 10).foreach(
+      i => c.add(s"key-$i", window)
+    )
     assertEquals(c.size, 10)
     c.add("key-11", window)
     assertEquals(c.size, 9)
@@ -96,11 +117,17 @@ class LoginAttemptsMemorySuite extends munit.FunSuite {
 
   test("a key of the previous window is not expired, an older one is pushed out first") {
     val c = counter(maxKeys = 10)
-    (1 to 9).foreach(_ => c.add("old", window))
+    (1 to 9).foreach(
+      _ => c.add("old", window)
+    )
     now += window
-    (1 to 5).foreach(_ => c.add("previous", window))
+    (1 to 5).foreach(
+      _ => c.add("previous", window)
+    )
     now += window
-    (1 to 20).foreach(i => c.add(s"made-up-$i", window))
+    (1 to 20).foreach(
+      i => c.add(s"made-up-$i", window)
+    )
     assertEquals(c.count("previous", window), 5.0)
     assertEquals(c.count("old", window), 0.0)
   }

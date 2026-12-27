@@ -136,8 +136,9 @@ class AuthSuite extends MongoCampBaseServerSuite {
   }
 
   test("update password") {
-    val newPassword    = "test1234"
-    val updateResponse = executeRequestToResponse(adminApi.updatePassword("", "", testUserBearerToken, "")(PasswordUpdateRequest(newPassword, Some(TestAdditions.testPassword))))
+    val newPassword = "test1234"
+    val updateResponse =
+      executeRequestToResponse(adminApi.updatePassword("", "", testUserBearerToken, "")(PasswordUpdateRequest(newPassword, Some(TestAdditions.testPassword))))
     assertEquals(updateResponse.value, true)
     val userProfile = executeRequestToResponse(adminApi.login(Login(TestAdditions.testUser, newPassword)))
     assertEquals(userProfile.userProfile.user, TestAdditions.testUser)
@@ -170,7 +171,13 @@ class AuthSuite extends MongoCampBaseServerSuite {
       List((true, true, false))
     )
     val otherCase = executeRequestToResponse(adminApi.userPermissions("", "", testUserBearerToken, "")(Some("ACCOUNTS")))
-    assertEquals(otherCase.exists(p => p.read || p.write || p.administrate), false, "for MongoDB it is another collection")
+    assertEquals(
+      otherCase.exists(
+        p => p.read || p.write || p.administrate
+      ),
+      false,
+      "for MongoDB it is another collection"
+    )
     val other = executeRequestToResponse(adminApi.userPermissions("", "", testUserBearerToken, "")(Some("other")))
     assertEquals(
       other.map(

@@ -14,8 +14,8 @@ case class UserInformation(userId: String, password: String, apiKey: Option[Stri
 
   def getRoles: List[Role] = AuthHolder.handler.findRoles(this)
 
-  /** The rights of the user, read from the roles now. Every call reads the roles, so use one result for all checks of a request, and never keep it longer: a right
-    * that is taken away has to be gone with the next request.
+  /** The rights of the user, read from the roles now. Every call reads the roles, so use one result for all checks of a request, and never keep it longer: a
+    * right that is taken away has to be gone with the next request.
     */
   def resolvePermissions: UserPermissions = UserPermissions(getRoles)
 

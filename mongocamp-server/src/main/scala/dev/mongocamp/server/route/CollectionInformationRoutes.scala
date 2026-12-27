@@ -15,9 +15,9 @@ import dev.mongocamp.server.route.CollectionSchemaRoutes.sampleOf
 import dev.mongocamp.server.route.CollectionSchemaRoutes.sampleSize
 import dev.mongocamp.server.route.JsonBody.jsonBody
 import dev.mongocamp.server.service.CollectionNameService
-import dev.mongocamp.server.service.ParallelReads
 import dev.mongocamp.server.service.CollectionStatusService
 import dev.mongocamp.server.service.ExistingResourceService
+import dev.mongocamp.server.service.ParallelReads
 import dev.mongocamp.server.service.SchemaService
 import scala.concurrent.Future
 import sttp.capabilities

@@ -47,13 +47,13 @@ object ConnectionEnd {
 
   private val Key: AttributeKey[ConnectionEnd] = AttributeKey[ConnectionEnd]("connectionEnd")
 
-  /** The side of the requests ends with the connection, the one of the answers only notices it when it sends something. After a last request (`Connection: close`)
-    * it can end while the client still waits, then only the side of the answers counts.
+  /** The side of the requests ends with the connection, the one of the answers only notices it when it sends something. After a last request (`Connection:
+    * close`) it can end while the client still waits, then only the side of the answers counts.
     */
   def watch(handler: Flow[HttpRequest, HttpResponse, Any]): Flow[HttpRequest, HttpResponse, Any] =
     Flow.fromMaterializer {
       (_, _) =>
-        val connection                = new ConnectionEnd()
+        val connection               = new ConnectionEnd()
         @volatile var hasLastRequest = false
         Flow[HttpRequest]
           .map {
@@ -61,9 +61,19 @@ object ConnectionEnd {
               hasLastRequest = isLast(request)
               request.addAttribute(Key, connection)
           }
-          .watchTermination()((_, done) => done.onComplete(_ => if (!hasLastRequest) connection.end())(ExecutionContext.parasitic))
+          .watchTermination()(
+            (_, done) =>
+              done.onComplete(
+                _ => if (!hasLastRequest) connection.end()
+              )(ExecutionContext.parasitic)
+          )
           .via(handler)
-          .watchTermination()((_, done) => done.onComplete(_ => connection.end())(ExecutionContext.parasitic))
+          .watchTermination()(
+            (_, done) =>
+              done.onComplete(
+                _ => connection.end()
+              )(ExecutionContext.parasitic)
+          )
     }
 
   private def isLast(request: HttpRequest): Boolean = {

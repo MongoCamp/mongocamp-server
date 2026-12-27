@@ -55,7 +55,9 @@ private[paging] class PageReader(rows: Long, batch: Int, memory: RequestMemory) 
   private def whenReserved(expected: Long)(next: => Unit): Unit = {
     if (expected > RequestMemory.Threshold && expected > reserved) {
       reserved = expected
-      waiting = waiting.flatMap(_ => memory.reserveAnswer(expected))(ExecutionContext.parasitic)
+      waiting = waiting.flatMap(
+        _ => memory.reserveAnswer(expected)
+      )(ExecutionContext.parasitic)
     }
     waiting.onComplete {
       case Success(_) => next

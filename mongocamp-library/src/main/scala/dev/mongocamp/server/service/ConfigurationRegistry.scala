@@ -38,14 +38,8 @@ private[service] object ConfigurationRegistry {
   )
 
   private val corsHeadersAllowedOfVersion1 = List("Authorization", "Content-Type", "X-Requested-With", "X-AUTH-APIKEY")
-  private val corsHeadersExposedOfVersion1 = List(
-    "Content-Type",
-    "x-pagination-rows-per-page",
-    "x-pagination-current-page",
-    "x-pagination-count-rows",
-    "x-pagination-count-pages",
-    "x-request-id"
-  )
+  private val corsHeadersExposedOfVersion1 =
+    List("Content-Type", "x-pagination-rows-per-page", "x-pagination-current-page", "x-pagination-count-rows", "x-pagination-count-pages", "x-request-id")
 
   // def: every registration needs a new random secret
   def persistentDefaults: List[DefaultSetting] = List(

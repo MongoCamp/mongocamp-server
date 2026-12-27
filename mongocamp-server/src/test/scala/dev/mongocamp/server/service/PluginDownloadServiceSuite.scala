@@ -14,7 +14,12 @@ class PluginDownloadServiceSuite extends munit.FunSuite {
     )
 
   private def plugins(directory: File) =
-    directory.children.map(file => file.name.drop(13) -> file.contentAsString).toList.sorted
+    directory.children
+      .map(
+        file => file.name.drop(13) -> file.contentAsString
+      )
+      .toList
+      .sorted
 
   test("a failed download keeps only the former plugin of the same url") {
     val directory = File.newTemporaryDirectory()
@@ -56,11 +61,13 @@ class PluginDownloadServiceSuite extends munit.FunSuite {
 
   test("the name of a download has no folder and no parameters") {
     List(
-      "\"plugin-1.0.jar\""                  -> "plugin-1.0.jar",
-      "plugin.jar; size=5"                  -> "plugin.jar",
-      "\"../../other/plugin.jar\""          -> "plugin.jar",
-      "..\\..\\plugin.jar"                  -> "plugin.jar",
-      "a b\u0000.jar"                       -> "a_b_.jar"
-    ).foreach { case (name, expected) => assertEquals(HttpClientService.safeFileName(name), expected) }
+      "\"plugin-1.0.jar\""         -> "plugin-1.0.jar",
+      "plugin.jar; size=5"         -> "plugin.jar",
+      "\"../../other/plugin.jar\"" -> "plugin.jar",
+      "..\\..\\plugin.jar"         -> "plugin.jar",
+      "a b\u0000.jar"              -> "a_b_.jar"
+    ).foreach {
+      case (name, expected) => assertEquals(HttpClientService.safeFileName(name), expected)
+    }
   }
 }

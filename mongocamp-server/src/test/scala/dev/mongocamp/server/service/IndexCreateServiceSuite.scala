@@ -116,7 +116,9 @@ class IndexCreateServiceSuite extends munit.FunSuite {
     val plain = IndexCreateService.optionsFromIndexDocument(fromDatabase("""{"v": 2, "key": {"a": 1}, "name": "a_1", "unique": false}"""))
     assertEquals((plain.isUnique, plain.isSparse, plain.isHidden), (false, false, false))
     val text = IndexCreateService.optionsFromIndexDocument(
-      fromDatabase("""{"v": 2, "key": {"_fts": "text", "_ftsx": 1}, "name": "t", "weights": {"a": 3}, "default_language": "german", "language_override": "lang", "textIndexVersion": 3}""")
+      fromDatabase(
+        """{"v": 2, "key": {"_fts": "text", "_ftsx": 1}, "name": "t", "weights": {"a": 3}, "default_language": "german", "language_override": "lang", "textIndexVersion": 3}"""
+      )
     )
     assertEquals(text.getWeights.toBsonDocument().getInt32("a").getValue, 3)
     assertEquals((text.getDefaultLanguage, text.getLanguageOverride, text.getTextVersion.intValue()), ("german", "lang", 3))

@@ -46,7 +46,13 @@ class RequestMemorySuite extends MongoCampBaseServerSuite {
     formerWait
     val dao = MongoDatabase.databaseProvider.dao(collection)
     dao.drop().result()
-    dao.insertMany((1 to documents).map(i => Document("_id" -> i, "text" -> text))).result()
+    dao
+      .insertMany(
+        (1 to documents).map(
+          i => Document("_id" -> i, "text" -> text)
+        )
+      )
+      .result()
   }
 
   override def beforeEach(context: BeforeEach): Unit = {
@@ -70,7 +76,10 @@ class RequestMemorySuite extends MongoCampBaseServerSuite {
   }
 
   private def request(path: String): HttpRequest.Builder =
-    HttpRequest.newBuilder(URI.create(TestServer.serverBaseUrl + path)).header("Authorization", s"Bearer $adminBearerToken").header("Content-Type", "application/json")
+    HttpRequest
+      .newBuilder(URI.create(TestServer.serverBaseUrl + path))
+      .header("Authorization", s"Bearer $adminBearerToken")
+      .header("Content-Type", "application/json")
 
   private def send(request: HttpRequest.Builder): Future[HttpResponse[String]] = client.sendAsync(request.build(), BodyHandlers.ofString()).asScala
 
@@ -92,7 +101,9 @@ class RequestMemorySuite extends MongoCampBaseServerSuite {
     send(authorization.fold(put)(put.setHeader("Authorization", _)))
   }
 
-  private def chunked(body: String): BodyPublisher = BodyPublishers.ofInputStream(() => new ByteArrayInputStream(body.getBytes))
+  private def chunked(body: String): BodyPublisher = BodyPublishers.ofInputStream(
+    () => new ByteArrayInputStream(body.getBytes)
+  )
 
   private def eventually(what: => String)(condition: => Boolean): Unit = {
     val end = System.currentTimeMillis() + 15000
@@ -114,8 +125,10 @@ class RequestMemorySuite extends MongoCampBaseServerSuite {
   }
 
   List[(String, (Int, String) => Future[HttpResponse[String]])](
-    "list"        -> page,
-    "after"       -> ((rows, query) => page(rows, s"&after=$query")),
+    "list" -> page,
+    "after" -> (
+      (rows, query) => page(rows, s"&after=$query")
+    ),
     "aggregation" -> aggregate
   ).foreach {
     case (name, read) =>
@@ -206,8 +219,12 @@ class RequestMemorySuite extends MongoCampBaseServerSuite {
     val ids     = (1 to 60000).mkString(",")
     val request = this.request(s"/mongodb/collections/$collection/documents?rowsPerPage=1000&count=none")
     val find    = request.POST(BodyPublishers.ofString(s"""{"filter":{"_id":{"$$in":[$ids]}},"sort":{"_id":1},"projection":{}}"""))
-    val answers = (1 to 5).map(_ => send(find))
-    answers.foreach(answer => assertEquals(this.ids(result(answer)).size, 1000))
+    val answers = (1 to 5).map(
+      _ => send(find)
+    )
+    answers.foreach(
+      answer => assertEquals(this.ids(result(answer)).size, 1000)
+    )
     assertFree(RequestMemory.bodies)
     assertFree(RequestMemory.objects)
   }
@@ -215,7 +232,13 @@ class RequestMemorySuite extends MongoCampBaseServerSuite {
   test("a client that goes away gives the memory of its answer back") {
     // more than the buffers of the connection
     val large = MongoDatabase.databaseProvider.dao(s"$collection-large")
-    large.insertMany((1 to 20).map(i => Document("_id" -> i, "text" -> "x" * 2000000))).result()
+    large
+      .insertMany(
+        (1 to 20).map(
+          i => Document("_id" -> i, "text" -> "x" * 2000000)
+        )
+      )
+      .result()
     set(DefaultConfigurations.ConfigKeyPagingMaxBytes, "50000000")
     val uri    = URI.create(TestServer.serverBaseUrl)
     val socket = new Socket(uri.getHost, uri.getPort)

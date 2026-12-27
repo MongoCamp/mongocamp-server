@@ -3,8 +3,9 @@ package dev.mongocamp.server.service
 import dev.mongocamp.server.database.MongoDatabase
 import dev.mongocamp.server.exception.MongoCampException
 
-/** The password hash and the api key of the users collection and the values of the configurations (`AUTH_SECRET`). The routes for documents and collections do not answer them, and they refuse requests that would
-  * give them away in another form (a copy under another name, a filter that guesses them). `GET /admin/users` and `GET /system/configurations` are the ways to read them.
+/** The password hash and the api key of the users collection and the values of the configurations (`AUTH_SECRET`). The routes for documents and collections do
+  * not answer them, and they refuse requests that would give them away in another form (a copy under another name, a filter that guesses them).
+  * `GET /admin/users` and `GET /system/configurations` are the ways to read them.
   */
 object SecretFieldService {
 

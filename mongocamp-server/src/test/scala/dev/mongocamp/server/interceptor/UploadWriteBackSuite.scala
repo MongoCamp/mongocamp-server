@@ -17,7 +17,7 @@ import scala.concurrent.Await
 
 class UploadWriteBackSuite extends FunSuite {
 
-  private implicit val system: ActorSystem = ActorSystem("uploadWriteBack")
+  implicit private val system: ActorSystem = ActorSystem("uploadWriteBack")
 
   override def afterAll(): Unit = Await.result(system.terminate(), 10.seconds)
 

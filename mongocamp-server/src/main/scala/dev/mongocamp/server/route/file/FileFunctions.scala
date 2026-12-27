@@ -1,7 +1,7 @@
 package dev.mongocamp.server.route.file
 
-import dev.mongocamp.server.file.FileTransfers
 import dev.mongocamp.server.config.DefaultConfigurations
+import dev.mongocamp.server.file.FileTransfers
 import dev.mongocamp.server.model.FileInformation
 import dev.mongocamp.server.plugin.FileContent
 import dev.mongocamp.server.service.ConfigurationService
@@ -66,11 +66,15 @@ object FileFunctions {
     else {
       val content = loadContent
       request.part(content.length, tag) match {
-        case None                             => WholeFile(FileResult(FileTransfers.download(content, content.length, request.isPatient, request.connection), file.filename), tag)
+        case None => WholeFile(FileResult(FileTransfers.download(content, content.length, request.isPatient, request.connection), file.filename), tag)
         case Some(FileRequest.NotSatisfiable) => RangeNotSatisfiable(s"bytes */${content.length}")
         case Some(part: FileRequest.Bytes) =>
           val partOfContent = content.copy(length = part.length, source = content.part(part.first, part.length))
-          PartOfFile(FileResult(FileTransfers.download(partOfContent, content.length, request.isPatient, request.connection), file.filename), tag, s"bytes ${part.first}-${part.last}/${content.length}")
+          PartOfFile(
+            FileResult(FileTransfers.download(partOfContent, content.length, request.isPatient, request.connection), file.filename),
+            tag,
+            s"bytes ${part.first}-${part.last}/${content.length}"
+          )
       }
     }
   }

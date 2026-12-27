@@ -1,8 +1,8 @@
 package dev.mongocamp.server.tests
 
-import dev.mongocamp.server.auth.LoginLimiter
 import dev.mongocamp.driver.mongodb._
 import dev.mongocamp.server.auth.AuthHolder
+import dev.mongocamp.server.auth.LoginLimiter
 import dev.mongocamp.server.auth.TokenCache
 import dev.mongocamp.server.config.DefaultConfigurations
 import dev.mongocamp.server.database.MongoDatabase
@@ -48,7 +48,8 @@ class ReviewFindingsSuite extends MongoCampBaseServerSuite {
     finally ConfigurationService.updateConfig(key, former)
   }
 
-  private def grant(kind: String, administrate: Boolean) = s"""{"name":"review-bucket","read":true,"write":true,"administrate":$administrate,"grantType":"$kind"}"""
+  private def grant(kind: String, administrate: Boolean) =
+    s"""{"name":"review-bucket","read":true,"write":true,"administrate":$administrate,"grantType":"$kind"}"""
 
   test("a bucket is deleted and cleared with the administrate right only") {
     ok(send(Method.PUT, "/admin/roles", s"""{"name":"reviewWriter","isAdmin":false,"collectionGrants":[${grant("BUCKET", false)}]}"""))
@@ -69,7 +70,13 @@ class ReviewFindingsSuite extends MongoCampBaseServerSuite {
 
   test("the last admin stays an admin") {
     val admin = TestAdditions.adminUser
-    val role  = AuthHolder.handler.findUser(admin).roles.find(name => AuthHolder.handler.findRole(name).exists(_.isAdmin)).get
+    val role = AuthHolder.handler
+      .findUser(admin)
+      .roles
+      .find(
+        name => AuthHolder.handler.findRole(name).exists(_.isAdmin)
+      )
+      .get
     val refused = List(
       send(Method.DELETE, s"/admin/users/$admin"),
       send(Method.PATCH, s"/admin/users/$admin/roles", "[]"),
@@ -107,15 +114,36 @@ class ReviewFindingsSuite extends MongoCampBaseServerSuite {
     login(TestAdditions.adminUser, TestAdditions.adminPassword)
     RateLimitWindow.awaitEnoughTime(7.minutes)
     withConfig(DefaultConfigurations.ConfigKeyRateLimitLoginAddress, "3/7m", "100/15m") {
-      assertEquals((1 to 4).map(i => status(s"spray-$i", "Summer2026")).toList, List(401, 401, 401, 429))
+      assertEquals(
+        (1 to 4)
+          .map(
+            i => status(s"spray-$i", "Summer2026")
+          )
+          .toList,
+        List(401, 401, 401, 429)
+      )
       // others behind the same address (an office, a proxy) who logged in before still can
       login(TestAdditions.adminUser, TestAdditions.adminPassword)
     }
     withConfig(DefaultConfigurations.ConfigKeyRateLimitLoginUser, "2/7m", "100/15m") {
-      assertEquals((1 to 3).map(_ => status("one-user", "wrong")).toList, List(401, 401, 429))
+      assertEquals(
+        (1 to 3)
+          .map(
+            _ => status("one-user", "wrong")
+          )
+          .toList,
+        List(401, 401, 429)
+      )
       // a user who logged in from this address before is not locked out by others
       login(TestAdditions.adminUser, TestAdditions.adminPassword)
-      assertEquals((1 to 3).map(_ => status(TestAdditions.adminUser, "wrong")).toList, List(401, 401, 401))
+      assertEquals(
+        (1 to 3)
+          .map(
+            _ => status(TestAdditions.adminUser, "wrong")
+          )
+          .toList,
+        List(401, 401, 401)
+      )
       login(TestAdditions.adminUser, TestAdditions.adminPassword)
     }
   }
@@ -133,7 +161,9 @@ class ReviewFindingsSuite extends MongoCampBaseServerSuite {
         run("merge", """{"into":{"db":"other","coll":"x"}}""", testUserBearerToken),
         run("merge", """{"into":5}""", testUserBearerToken),
         run("out", "\"accounts:x\"", testUserBearerToken)
-      ).foreach(answer => assertEquals(answer.status, 403, answer.toString))
+      ).foreach(
+        answer => assertEquals(answer.status, 403, answer.toString)
+      )
       assertEquals(run("out", s"\"${MongoDatabase.CollectionNameUsers}\"", adminBearerToken).status, 400)
     }
     assertEquals(MongoDatabase.databaseProvider.collectionNames().contains("not-granted"), false)
@@ -158,21 +188,44 @@ class ReviewFindingsSuite extends MongoCampBaseServerSuite {
     def next[E](check: PartialFunction[Event, E]): Option[E] =
       Iterator.continually(events.poll(10, TimeUnit.SECONDS)).takeWhile(_ != null).collectFirst(check)
     ok(send(Method.PUT, "/mongodb/collections/reviewEvents/index", """{"keys":{"a":1},"indexOptionsRequest":{"name":"byA"}}"""))
-    assertEquals(next { case e: CreateIndexEvent => (e.userInformation.userId, e.collection, e.indexName) }, Some((TestAdditions.adminUser, "reviewEvents", "byA")))
+    assertEquals(
+      next {
+        case e: CreateIndexEvent => (e.userInformation.userId, e.collection, e.indexName)
+      },
+      Some((TestAdditions.adminUser, "reviewEvents", "byA"))
+    )
     ok(send(Method.DELETE, "/mongodb/collections/reviewEvents/index/byA"))
-    assertEquals(next { case e: DropIndexEvent => e.indexName }, Some("byA"))
+    assertEquals(
+      next {
+        case e: DropIndexEvent => e.indexName
+      },
+      Some("byA")
+    )
     ok(send(Method.PUT, "/admin/users", """{"userId":"eventUser","password":"password-1","roles":[]}"""))
     ok(send(Method.PATCH, "/admin/users/eventUser/roles", """["test"]"""))
-    assertEquals(next { case e: UpdateUserRoleEvent => (e.userInformation.userId, e.updatedUserId) }, Some((TestAdditions.adminUser, "eventUser")))
+    assertEquals(
+      next {
+        case e: UpdateUserRoleEvent => (e.userInformation.userId, e.updatedUserId)
+      },
+      Some((TestAdditions.adminUser, "eventUser"))
+    )
     ok(send(Method.DELETE, "/admin/users/eventUser"))
     MongoDatabase.databaseProvider.dao("reviewEvents").drop().result()
   }
 
   test("the write right on the target of $out is enough for the guard, in the database of the source") {
     def write(name: String) = s"""{"name":"$name","read":true,"write":true,"administrate":false,"grantType":"COLLECTION"}"""
-    val key    = DefaultConfigurations.ConfigKeyAggregationStagesDenied
-    val former = ConfigurationService.getConfigValue[List[String]](key)
-    ok(send(Method.PUT, "/admin/roles", s"""{"name":"outWriter","isAdmin":false,"collectionGrants":[${List("accounts", "outTarget", "geodata:companies", "geodata:outThere").map(write).mkString(",")}]}"""))
+    val key                 = DefaultConfigurations.ConfigKeyAggregationStagesDenied
+    val former              = ConfigurationService.getConfigValue[List[String]](key)
+    ok(
+      send(
+        Method.PUT,
+        "/admin/roles",
+        s"""{"name":"outWriter","isAdmin":false,"collectionGrants":[${List("accounts", "outTarget", "geodata:companies", "geodata:outThere")
+            .map(write)
+            .mkString(",")}]}"""
+      )
+    )
     ok(send(Method.PUT, "/admin/users", """{"userId":"outWriter","password":"password-1","roles":["outWriter"]}"""))
     val token = login("outWriter", "password-1")
     def out(source: String, target: String) =

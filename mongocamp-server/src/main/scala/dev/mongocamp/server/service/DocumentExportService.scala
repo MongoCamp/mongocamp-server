@@ -56,9 +56,14 @@ object DocumentExportService extends CirceSchema {
       .map(
         v =>
           encodeAnyToJson(v) match {
-            case json if json.isString => json.asString.map(s => if (escapeFormulas && isFormula(s)) s"'$s" else s).get
-            case json if json.isNull   => ""
-            case json                  => json.noSpaces
+            case json if json.isString =>
+              json.asString
+                .map(
+                  s => if (escapeFormulas && isFormula(s)) s"'$s" else s
+                )
+                .get
+            case json if json.isNull => ""
+            case json                => json.noSpaces
           }
       )
       .getOrElse("")
@@ -79,7 +84,12 @@ object DocumentExportService extends CirceSchema {
     .mkString(",") + "\r\n"
 
   /** The text of the export. For csv `columns` are the columns, for the other formats they are not used. */
-  def render(format: ExportFormat, documents: Source[Map[String, Any], NotUsed], columns: List[String], escapeFormulas: Boolean = true): Source[String, NotUsed] =
+  def render(
+    format: ExportFormat,
+    documents: Source[Map[String, Any], NotUsed],
+    columns: List[String],
+    escapeFormulas: Boolean = true
+  ): Source[String, NotUsed] =
     format match {
       case Ndjson =>
         documents.map(

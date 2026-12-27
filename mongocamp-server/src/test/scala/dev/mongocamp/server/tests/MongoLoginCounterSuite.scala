@@ -19,12 +19,16 @@ class MongoLoginCounterSuite extends MongoCampBaseServerSuite {
   private val start = (System.currentTimeMillis() / window + 60) * window
   private var now   = start
 
-  private val first  = new MongoLoginCounter(() => now)
-  private val second = new MongoLoginCounter(() => now)
+  private val first = new MongoLoginCounter(
+    () => now
+  )
+  private val second = new MongoLoginCounter(
+    () => now
+  )
 
-  private def newKey                 = s"login:test-${UUID.randomUUID()}:127.0.0.1"
-  private def collection             = MongoDatabase.databaseProvider.collection("mc_rate_limits")
-  private def stored(key: String)    = collection.find[Document](Map("_id" -> s"$key#s")).resultOption().map(_.toBsonDocument)
+  private def newKey              = s"login:test-${UUID.randomUUID()}:127.0.0.1"
+  private def collection          = MongoDatabase.databaseProvider.collection("mc_rate_limits")
+  private def stored(key: String) = collection.find[Document](Map("_id" -> s"$key#s")).resultOption().map(_.toBsonDocument)
 
   test("the instances count together") {
     now = start
@@ -40,14 +44,23 @@ class MongoLoginCounterSuite extends MongoCampBaseServerSuite {
   test("failures at the same time are all counted") {
     now = start
     val key = newKey
-    Await.result(Future.sequence((1 to 40).map(i => Future((if (i % 2 == 0) first else second).add(key, window)))), 30.seconds)
+    Await.result(
+      Future.sequence(
+        (1 to 40).map(
+          i => Future((if (i % 2 == 0) first else second).add(key, window))
+        )
+      ),
+      30.seconds
+    )
     assertEquals(first.count(key, window), 40.0)
   }
 
   test("the failures of the previous window fade out") {
     now = start
     val key = newKey
-    (1 to 4).foreach(_ => first.add(key, window))
+    (1 to 4).foreach(
+      _ => first.add(key, window)
+    )
     now = start + window * 3 / 2
     assertEquals(first.count(key, window), 2.0)
     first.add(key, window)
@@ -77,7 +90,12 @@ class MongoLoginCounterSuite extends MongoCampBaseServerSuite {
     assertEquals(document.getNumber("previous").intValue(), 0)
     assertEquals(document.getDateTime("expiresAt").getValue, start + 2 * window)
     val indexes = collection.listIndexes().resultList().map(_.toBsonDocument)
-    assert(indexes.exists(i => i.containsKey("expireAfterSeconds") && i.getDocument("key").containsKey("expiresAt")), indexes.toString)
+    assert(
+      indexes.exists(
+        i => i.containsKey("expireAfterSeconds") && i.getDocument("key").containsKey("expiresAt")
+      ),
+      indexes.toString
+    )
   }
 
   // other suites count the collections of the database
@@ -88,10 +106,16 @@ class MongoLoginCounterSuite extends MongoCampBaseServerSuite {
 
   test("failures of an instance whose clock is ahead count for the others") {
     val window = 1000L
-    val ahead  = new MongoLoginCounter(() => 5500L)
-    val behind = new MongoLoginCounter(() => 4500L)
+    val ahead = new MongoLoginCounter(
+      () => 5500L
+    )
+    val behind = new MongoLoginCounter(
+      () => 4500L
+    )
     ahead.reset("clock-ahead")
-    (1 to 3).foreach(_ => ahead.add("clock-ahead", window))
+    (1 to 3).foreach(
+      _ => ahead.add("clock-ahead", window)
+    )
     assertEquals(behind.count("clock-ahead", window), 3.0)
     ahead.reset("clock-ahead")
   }

@@ -3,9 +3,9 @@ package dev.mongocamp.server.event
 import dev.mongocamp.server.event.user.LoginEvent
 import dev.mongocamp.server.model.auth.UserInformation
 import java.util.concurrent.CopyOnWriteArrayList
+import org.jgroups.util.Util
 import org.jgroups.BytesMessage
 import org.jgroups.JChannel
-import org.jgroups.util.Util
 import org.jgroups.Message
 import scala.jdk.CollectionConverters._
 
@@ -15,7 +15,10 @@ class ClusterEventSuite extends munit.FunSuite {
 
   // the server finds others by their address, both instances are in this process here
   private def newChannel(): JChannel = {
-    val config = ClusterChannel.serverConfig().replace("<PING num_discovery_runs=\"3\"/>", "<LOCAL_PING/>").replace("desired_avg_gossip=\"5000\"", "desired_avg_gossip=\"300\"")
+    val config = ClusterChannel
+      .serverConfig()
+      .replace("<PING num_discovery_runs=\"3\"/>", "<LOCAL_PING/>")
+      .replace("desired_avg_gossip=\"5000\"", "desired_avg_gossip=\"300\"")
     ClusterChannel.create(config)
   }
 
@@ -51,7 +54,9 @@ class ClusterEventSuite extends munit.FunSuite {
       sender.connect(name)
       receiver.connect(name)
       waitFor(s"no cluster: ${sender.getView} ${receiver.getView}")(sender.getView.size() == 2 && receiver.getView.size() == 2)
-      val events = (1 to 60).map(_ => LoginEvent(event.userInformation))
+      val events = (1 to 60).map(
+        _ => LoginEvent(event.userInformation)
+      )
       // longer than several rounds of the STABLE protocol, which sends java objects of JGroups
       events.foreach {
         next =>
@@ -62,7 +67,9 @@ class ClusterEventSuite extends munit.FunSuite {
       assertEquals(received.asScala.map(_.id).toList, events.map(_.id).toList)
       // the sender only forgets sent messages after the answers of the others
       val table = sender.getProtocolStack.findProtocol[org.jgroups.protocols.pbcast.NAKACK2](classOf[org.jgroups.protocols.pbcast.NAKACK2])
-      waitFor(s"the sent messages stay in the memory: ${table.getXmitTableUndeliveredMsgs} ${table.getXmitTableNumCurrentRows}")(sentMessages(table) < events.size / 2)
+      waitFor(s"the sent messages stay in the memory: ${table.getXmitTableUndeliveredMsgs} ${table.getXmitTableNumCurrentRows}")(
+        sentMessages(table) < events.size / 2
+      )
     }
     finally {
       sender.close()
@@ -89,17 +96,25 @@ class ClusterEventSuite extends munit.FunSuite {
     // the port plus 50000 is used too
     val ports = Iterator
       .continually(10000 + scala.util.Random.nextInt(4900))
-      .filter(port => scala.util.Try(new java.net.ServerSocket(port).close()).isSuccess)
+      .filter(
+        port => scala.util.Try(new java.net.ServerSocket(port).close()).isSuccess
+      )
       .distinct
       .take(2)
       .toList
     def channelAt(port: Int, hosts: String): JChannel = {
       val settings = Map("jgroups.bind.port" -> port.toString, "jgroups.tcpping.initial_hosts" -> hosts)
-      settings.foreach((key, value) => System.setProperty(key, value))
+      settings.foreach(
+        (key, value) => System.setProperty(key, value)
+      )
       try ClusterChannel.create(ClusterChannel.serverConfig())
       finally settings.keys.foreach(System.clearProperty)
     }
-    val hosts    = ports.map(port => s"127.0.0.1[$port]").mkString(",")
+    val hosts = ports
+      .map(
+        port => s"127.0.0.1[$port]"
+      )
+      .mkString(",")
     val name     = s"cluster-tcpping-${System.nanoTime()}"
     val channels = ports.map(channelAt(_, hosts))
     try {

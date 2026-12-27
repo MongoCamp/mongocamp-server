@@ -28,7 +28,12 @@ trait ConfigurationRead extends LazyLogging {
 
   def getConfig(key: String): Option[MongoCampConfiguration] = {
     // the others are registered in the database, for that the connection and the prefix of the collections have to be readable
-    if (!isDefaultConfigsRegistered) registerNonPersistentDefaults(ConfigurationRegistry.nonPersistentDefaults.filter(setting => nonPersistentConfigs.get(setting.key).isEmpty))
+    if (!isDefaultConfigsRegistered)
+      registerNonPersistentDefaults(
+        ConfigurationRegistry.nonPersistentDefaults.filter(
+          setting => nonPersistentConfigs.get(setting.key).isEmpty
+        )
+      )
     val nonPersistent = nonPersistentConfigs.get(key)
     if (nonPersistent.isDefined) {
       nonPersistent

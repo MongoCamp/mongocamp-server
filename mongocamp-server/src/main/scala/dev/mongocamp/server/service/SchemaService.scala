@@ -31,14 +31,22 @@ object SchemaService {
 
   /** The names of the fields on the first level. The same query as `columnNames` of the driver, that one knows no time limit. */
   def columnNames(collectionName: String, sample: Option[Int]): List[String] = {
-    val sampleStage = sample.map(size => Map("$sample" -> Map("size" -> size))).toList
+    val sampleStage = sample
+      .map(
+        size => Map("$sample" -> Map("size" -> size))
+      )
+      .toList
     val pipeline = sampleStage ++ List(
       Map("$project" -> Map("fields" -> Map("$objectToArray" -> "$$ROOT"))),
-      Map("$unwind" -> "$fields"),
-      Map("$group" -> Map("_id" -> null, "names" -> Map("$addToSet" -> "$fields.k")))
+      Map("$unwind"  -> "$fields"),
+      Map("$group"   -> Map("_id" -> null, "names" -> Map("$addToSet" -> "$fields.k")))
     )
     limitedDao(collectionName)
-      .findAggregated(pipeline.map(stage => documentFromScalaMap(stage)))
+      .findAggregated(
+        pipeline.map(
+          stage => documentFromScalaMap(stage)
+        )
+      )
       .resultList(QueryTime.waitFor(QueryTime.query))
       .flatMap(mapFromDocument(_).get("names"))
       .flatMap(_.asInstanceOf[List[String]])

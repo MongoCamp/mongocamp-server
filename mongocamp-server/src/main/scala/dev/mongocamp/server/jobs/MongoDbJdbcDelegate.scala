@@ -31,7 +31,9 @@ class MongoDbJdbcDelegate extends StdJDBCDelegate {
   }
 
   // whether the last job of this thread could not be read because of the database
-  private val isJobUnreadable = ThreadLocal.withInitial[Boolean](() => false)
+  private val isJobUnreadable = ThreadLocal.withInitial[Boolean](
+    () => false
+  )
 
   override def selectJobDetail(connection: Connection, jobKey: JobKey, loadHelper: ClassLoadHelper): JobDetail = {
     isJobUnreadable.set(false)
@@ -54,11 +56,12 @@ class MongoDbJdbcDelegate extends StdJDBCDelegate {
     }
     else super.updateTriggerState(connection, triggerKey, state)
 
-  /** Without transactions a broken connection leaves a trigger that is marked as acquired but that nobody has in hand. It would not be executed again before all
-    * instances are restarted. There are two cases: its fired trigger was not written, or it was written and only the answer got lost.
+  /** Without transactions a broken connection leaves a trigger that is marked as acquired but that nobody has in hand. It would not be executed again before
+    * all instances are restarted. There are two cases: its fired trigger was not written, or it was written and only the answer got lost.
     *
-    * Quartz selects and acquires within the lock of the cluster, so no other instance is between the two writes now. The thread that asks here is the only one of
-    * this instance that acquires triggers, and it has executed or released the former ones: a fired trigger of this instance that is only acquired is a remainder.
+    * Quartz selects and acquires within the lock of the cluster, so no other instance is between the two writes now. The thread that asks here is the only one
+    * of this instance that acquires triggers, and it has executed or released the former ones: a fired trigger of this instance that is only acquired is a
+    * remainder.
     */
   override def selectTriggerToAcquire(connection: Connection, noLaterThan: Long, noEarlierThan: Long, maxCount: Int): JList[TriggerKey] = {
     selectTriggersInState(connection, Constants.STATE_ACQUIRED).asScala.foreach {
@@ -66,7 +69,9 @@ class MongoDbJdbcDelegate extends StdJDBCDelegate {
         val (remainders, others) = selectFiredTriggerRecords(connection, key.getName, key.getGroup).asScala.partition(
           fired => fired.getSchedulerInstanceId == instanceId && fired.getFireInstanceState == Constants.STATE_ACQUIRED
         )
-        remainders.foreach(fired => deleteFiredTrigger(connection, fired.getFireInstanceId))
+        remainders.foreach(
+          fired => deleteFiredTrigger(connection, fired.getFireInstanceId)
+        )
         if (!others.exists(_.getFireInstanceState == Constants.STATE_ACQUIRED)) {
           logger.warn(s"the trigger $key was acquired by nobody after an interruption, it is released")
           updateTriggerStateFromOtherState(connection, key, Constants.STATE_WAITING, Constants.STATE_ACQUIRED)

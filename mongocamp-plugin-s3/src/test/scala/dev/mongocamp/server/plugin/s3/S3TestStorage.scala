@@ -28,15 +28,17 @@ object S3TestStorage {
     // the settings are kept in the database, the other modules must not find them in theirs
     TestServer.externalServerUrl
     Map(
-      "CONNECTION_DATABASE"  -> "s3-test",
-      "FILE_HANDLER"         -> "s3",
-      "S3_BUCKET"            -> Bucket,
-      "S3_ENDPOINT"          -> endpoint,
-      "S3_PATH_STYLE"        -> "true",
-      "S3_PREFIX"            -> "files of/test",
-      "aws.accessKeyId"      -> "test",
-      "aws.secretAccessKey"  -> "test"
-    ).foreach { case (key, value) => System.setProperty(key, value) }
+      "CONNECTION_DATABASE" -> "s3-test",
+      "FILE_HANDLER"        -> "s3",
+      "S3_BUCKET"           -> Bucket,
+      "S3_ENDPOINT"         -> endpoint,
+      "S3_PATH_STYLE"       -> "true",
+      "S3_PREFIX"           -> "files of/test",
+      "aws.accessKeyId"     -> "test",
+      "aws.secretAccessKey" -> "test"
+    ).foreach {
+      case (key, value) => System.setProperty(key, value)
+    }
     val s3 = S3Client
       .builder()
       .httpClient(UrlConnectionHttpClient.create())

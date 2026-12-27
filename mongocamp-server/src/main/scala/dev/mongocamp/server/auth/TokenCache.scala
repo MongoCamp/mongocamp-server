@@ -201,7 +201,13 @@ object TokenCache extends LazyLogging {
 
   /** Whether the token was not ended, also not by another instance. */
   def isActive(token: String): Boolean =
-    if (authTokenCacheDB) tokenCacheDao.find(tokenFilter(token)).resultOption().exists(stored => new DateTime(stored.validTo).isAfterNow)
+    if (authTokenCacheDB)
+      tokenCacheDao
+        .find(tokenFilter(token))
+        .resultOption()
+        .exists(
+          stored => new DateTime(stored.validTo).isAfterNow
+        )
     else internalTokenCache.getIfPresent(token).exists(_.validTo.isAfterNow)
 
   /** Revokes the tokens of a user (password changed, user deleted). `keep` stays valid, so that a user who changes the own password stays logged in.
@@ -233,12 +239,7 @@ object TokenCache extends LazyLogging {
 
   def saveToken(token: String, userInformation: UserInformation, validTo: DateTime, sessionStart: DateTime = new DateTime()): Unit = {
     internalTokenCache.put(token, CachedToken(userInformation, sequence.incrementAndGet(), validTo, Some(sessionStart)))
-    val element = dev.mongocamp.server.model.auth.TokenCacheElement(
-      hashToken(token),
-      userInformation.userId,
-      validTo,
-      Some(sessionStart)
-    )
+    val element = dev.mongocamp.server.model.auth.TokenCacheElement(hashToken(token), userInformation.userId, validTo, Some(sessionStart))
     if (authTokenCacheDB) {
       // stored before the tokens are counted
       tokenCacheDao.insertOne(element).result()
@@ -256,7 +257,11 @@ object TokenCache extends LazyLogging {
       val tooMany                  = tokenCacheDao.count(others).result().toInt - (max - 1)
       if (tooMany > 0) {
         val oldest = tokenCacheDao.find(others, sort = Map(keyValidTo -> 1), limit = tooMany).resultList().map(_.token).toSet
-        tokensOfUser(userId).filter(token => oldest.contains(hashToken(token))).foreach(forget)
+        tokensOfUser(userId)
+          .filter(
+            token => oldest.contains(hashToken(token))
+          )
+          .foreach(forget)
         tokenCacheDao.deleteMany(Map(keyToken -> Map("$in" -> oldest.toList))).result()
       }
     }

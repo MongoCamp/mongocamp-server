@@ -19,9 +19,15 @@ class PersistenceSuite extends MicrometerBaseServerSuite {
     // the metrics are stored in steps (500ms at the tests): the second document from now on contains the requests above
     val before   = collections.map(storedMetrics)
     val waitTill = new DateTime().plusSeconds(15)
-    while (waitTill.isAfterNow && collections.map(storedMetrics).zip(before).exists((now, old) => now < old + 2)) {
+    while (
+      waitTill.isAfterNow && collections
+        .map(storedMetrics)
+        .zip(before)
+        .exists(
+          (now, old) => now < old + 2
+        )
+    )
       Thread.sleep(100)
-    }
   }
 
   private lazy val collections = List("monitoring_jvm", "monitoring_system", "monitoring_mongo_db", "monitoring_event")

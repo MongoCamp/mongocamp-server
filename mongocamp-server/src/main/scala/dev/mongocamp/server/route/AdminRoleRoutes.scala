@@ -2,17 +2,17 @@ package dev.mongocamp.server.route
 
 import dev.mongocamp.server.auth.AuthHolder
 import dev.mongocamp.server.database.paging.PaginationInfo
-import dev.mongocamp.server.event.EventSystem
 import dev.mongocamp.server.event.role.CreateRoleEvent
 import dev.mongocamp.server.event.role.DeleteRoleEvent
 import dev.mongocamp.server.event.role.UpdateRoleEvent
+import dev.mongocamp.server.event.EventSystem
 import dev.mongocamp.server.exception
 import dev.mongocamp.server.exception.ErrorDescription
 import dev.mongocamp.server.model.auth._
 import dev.mongocamp.server.model.JsonValue
-import dev.mongocamp.server.route.JsonBody.jsonBody
 import dev.mongocamp.server.route.parameter.paging.Paging
 import dev.mongocamp.server.route.parameter.paging.PagingFunctions
+import dev.mongocamp.server.route.JsonBody.jsonBody
 import dev.mongocamp.server.service.ExistingResourceService
 import io.circe.generic.auto._
 import scala.concurrent.Future

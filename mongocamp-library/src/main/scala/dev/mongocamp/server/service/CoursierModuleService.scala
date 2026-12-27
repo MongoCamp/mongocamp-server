@@ -1,10 +1,5 @@
 package dev.mongocamp.server.service
 
-import scala.concurrent.duration.Duration
-import scala.concurrent.Await
-import scala.concurrent.Promise
-import scala.concurrent.TimeoutException
-import scala.util.Try
 import better.files.File
 import com.typesafe.scalalogging.LazyLogging
 import coursier._
@@ -15,6 +10,11 @@ import coursier.parse.DependencyParser
 import coursier.util.StringInterpolators.*
 import dev.mongocamp.server.config.DefaultConfigurations
 import dev.mongocamp.server.library.BuildInfo
+import scala.concurrent.duration.Duration
+import scala.concurrent.Await
+import scala.concurrent.Promise
+import scala.concurrent.TimeoutException
+import scala.util.Try
 
 object CoursierModuleService extends LazyLogging {
 
@@ -104,7 +104,12 @@ object CoursierModuleService extends LazyLogging {
     case _ => false
   }
 
-  private def fetchMavenDependencies(dependencies: List[Dependency], resolutionParams: Option[ResolutionParams], useCustomMavenRepos: Boolean, attempt: Int = 1): List[File] = {
+  private def fetchMavenDependencies(
+    dependencies: List[Dependency],
+    resolutionParams: Option[ResolutionParams],
+    useCustomMavenRepos: Boolean,
+    attempt: Int = 1
+  ): List[File] = {
     try {
       var fetchCommand = Fetch().withDependencies(dependencies).withRepositories(repositoriesFor(useCustomMavenRepos))
 

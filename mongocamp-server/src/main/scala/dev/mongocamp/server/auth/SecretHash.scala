@@ -5,10 +5,10 @@ import dev.mongocamp.server.exception.MongoCampException
 import java.nio.charset.StandardCharsets.UTF_8
 import java.security.MessageDigest
 import java.security.SecureRandom
-import java.util.Base64
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Semaphore
 import java.util.concurrent.TimeUnit
+import java.util.Base64
 import java.util.HexFormat
 import javax.crypto.spec.SecretKeySpec
 import javax.crypto.Mac
@@ -28,9 +28,9 @@ import sttp.model.StatusCode
   */
 object SecretHash {
 
-  private val Prefix          = "scrypt"
-  private val Cost            = 16384
-  private val BlockSize       = 8
+  private val Prefix    = "scrypt"
+  private val Cost      = 16384
+  private val BlockSize = 8
   // 5 with N=2^14 and r=8 is one of the settings that OWASP recommends. A greater N would need more memory for every login
   private val Parallelization = 5
   private val KeyLength       = 32
@@ -116,7 +116,7 @@ object SecretHash {
 
   /** Whether a hash that fits should be replaced by a new one. */
   def needsUpgrade(stored: String): Boolean = !isScrypt(stored) || {
-    val parameters = stored.split('$')
+    val parameters                                    = stored.split('$')
     def isBelow(position: Int, minimum: Int): Boolean = parameters.lift(position).flatMap(_.toIntOption).exists(_ < minimum)
     // a higher cost with a lower parallelization is as strong
     isBelow(1, Cost) || (isBelow(3, Parallelization) && !parameters.lift(1).flatMap(_.toIntOption).exists(_ > Cost))

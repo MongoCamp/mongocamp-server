@@ -143,7 +143,13 @@ object BucketFileRoutes extends BucketBaseRoute with RoutesPlugin {
     )
     .in(query[Option[String]]("fileName").description("override filename of uploaded file"))
     // read before the body, see UploadSlot
-    .in(FileFunctions.waitInput.map(_ => ())(_ => false))
+    .in(
+      FileFunctions.waitInput.map(
+        _ => ()
+      )(
+        _ => false
+      )
+    )
     .out(jsonBody[InsertResponse])
     .summary("Insert File")
     .description("Insert one File in given Bucket")
@@ -286,7 +292,13 @@ object BucketFileRoutes extends BucketBaseRoute with RoutesPlugin {
       checkFileId(fileId)
       // only these fields: the file can have more fields than this server knows
       val changes: Map[String, Any] =
-        parameter._2.metadata.map(data => "metadata" -> convertFields(data)).toMap ++ parameter._2.filename.map(fileName => "filename" -> fileName)
+        parameter._2.metadata
+          .map(
+            data => "metadata" -> convertFields(data)
+          )
+          .toMap ++ parameter._2.filename.map(
+          fileName => "filename" -> fileName
+        )
       if (changes.isEmpty) throw MongoCampException.badRequestException("the filename or the metadata is needed")
 
       val dao    = FileInformationDao(authorizedCollectionRequest.collection)

@@ -12,7 +12,7 @@ import scala.concurrent.Await
 
 class FileContentSuite extends munit.FunSuite {
 
-  private implicit lazy val system: ActorSystem = ActorSystem("file-content")
+  implicit private lazy val system: ActorSystem = ActorSystem("file-content")
 
   override def afterAll(): Unit = Await.result(system.terminate(), 10.seconds)
 
@@ -30,13 +30,13 @@ class FileContentSuite extends munit.FunSuite {
   test("an adapter with files sends parts of them") {
     val file = File.newTemporaryFile().write("0123456789")
     val adapter = new FilePlugin {
-      override val name: String                                                   = "test"
-      override def getFile(bucket: String, fileId: String): File                  = file
-      override def deleteFile(bucket: String, fileId: String): Boolean            = true
-      override def putFile(bucket: String, fileId: String, file: File): Boolean   = true
-      override def size(bucket: String): Double                                   = 0
-      override def delete(bucket: String): Unit                                   = ()
-      override def clear(bucket: String): Boolean                                 = true
+      override val name: String                                                 = "test"
+      override def getFile(bucket: String, fileId: String): File                = file
+      override def deleteFile(bucket: String, fileId: String): Boolean          = true
+      override def putFile(bucket: String, fileId: String, file: File): Boolean = true
+      override def size(bucket: String): Double                                 = 0
+      override def delete(bucket: String): Unit                                 = ()
+      override def clear(bucket: String): Boolean                               = true
     }
     try {
       val content = adapter.getFileContent("bucket", FileInformation(new ObjectId(), "a.txt", 10, 0, new Date(), Map()))

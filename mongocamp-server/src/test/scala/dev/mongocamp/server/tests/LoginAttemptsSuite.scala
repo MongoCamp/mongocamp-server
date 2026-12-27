@@ -19,22 +19,36 @@ import scala.util.Try
 // two objects with their own counter stand for two instances of the server with RATE_LIMIT_STORE=mongo
 class LoginAttemptsSuite extends MongoCampBaseServerSuite {
 
-  private implicit val ec: ExecutionContext = ExecutionContext.fromExecutor(Executors.newVirtualThreadPerTaskExecutor())
+  implicit private val ec: ExecutionContext = ExecutionContext.fromExecutor(Executors.newVirtualThreadPerTaskExecutor())
 
   private val limit = LoginLimit(10, 60000L)
   // the start of a window in the future, so that the TTL index does not remove the documents of the test
   private val now = (System.currentTimeMillis() / limit.windowMillis + 60) * limit.windowMillis
 
-  private val first  = new LoginAttempts(new MongoLoginCounter(() => now))
-  private val second = new LoginAttempts(new MongoLoginCounter(() => now))
+  private val first = new LoginAttempts(
+    new MongoLoginCounter(
+      () => now
+    )
+  )
+  private val second = new LoginAttempts(
+    new MongoLoginCounter(
+      () => now
+    )
+  )
 
   private def newKey = s"login:test-${UUID.randomUUID()}:127.0.0.1"
 
   private def wrongPassword: Int = throw MongoCampException.userOrPasswordException
 
-  private def code(result: => Int): Int = Try(result).recover { case e: MongoCampException => e.statusCode.code }.get
+  private def code(result: => Int): Int = Try(result).recover {
+    case e: MongoCampException => e.statusCode.code
+  }.get
 
-  private def counts(codes: Seq[Future[Int]]): Map[Int, Int] = Await.result(Future.sequence(codes), 60.seconds).groupMapReduce(identity)(_ => 1)(_ + _)
+  private def counts(codes: Seq[Future[Int]]): Map[Int, Int] = Await
+    .result(Future.sequence(codes), 60.seconds)
+    .groupMapReduce(identity)(
+      _ => 1
+    )(_ + _)
 
   test("two instances together do not answer more wrong passwords than the limit") {
     val key = newKey
@@ -53,7 +67,9 @@ class LoginAttemptsSuite extends MongoCampBaseServerSuite {
   test("the right password is not told when the limit was reached during its check") {
     val key = newKey
     val result = code(first.run(Some(key -> limit), Nil) {
-      (1 to limit.count).foreach(_ => assertEquals(code(second.run(Some(key -> limit), Nil)(wrongPassword)), 401))
+      (1 to limit.count).foreach(
+        _ => assertEquals(code(second.run(Some(key -> limit), Nil)(wrongPassword)), 401)
+      )
       200
     })
     assertEquals(result, 429)
@@ -63,7 +79,14 @@ class LoginAttemptsSuite extends MongoCampBaseServerSuite {
 
   test("right passwords at the same time are not refused") {
     val key = newKey
-    assertEquals(counts((1 to 60).map(i => Future(code((if (i % 2 == 0) first else second).run(Some(key -> limit), Nil)(200))))), Map(200 -> 60))
+    assertEquals(
+      counts(
+        (1 to 60).map(
+          i => Future(code((if (i % 2 == 0) first else second).run(Some(key -> limit), Nil)(200)))
+        )
+      ),
+      Map(200 -> 60)
+    )
   }
 
   // other suites count the collections of the database

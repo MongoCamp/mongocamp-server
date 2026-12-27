@@ -71,7 +71,9 @@ class S3Storage(client: S3Client, val bucket: String) {
 
   private def getRequest(key: String, part: Option[(Long, Long)]): GetObjectRequest = {
     val request = GetObjectRequest.builder().bucket(bucket).key(key)
-    part.foreach { case (start, bytes) => request.range(s"bytes=$start-${start + bytes - 1}") }
+    part.foreach {
+      case (start, bytes) => request.range(s"bytes=$start-${start + bytes - 1}")
+    }
     request.build()
   }
 
@@ -80,10 +82,18 @@ class S3Storage(client: S3Client, val bucket: String) {
   def deleteAll(prefix: String): Unit =
     client.listObjectsV2Paginator(_.bucket(bucket).prefix(prefix)).asScala.foreach {
       page =>
-        val objects = page.contents().asScala.map(found => ObjectIdentifier.builder().key(found.key()).build()).toList
+        val objects = page
+          .contents()
+          .asScala
+          .map(
+            found => ObjectIdentifier.builder().key(found.key()).build()
+          )
+          .toList
         if (objects.nonEmpty) {
           val errors = client.deleteObjects(_.bucket(bucket).delete(_.objects(objects.asJava).quiet(true))).errors().asScala
-          errors.headOption.foreach(error => throw new IllegalStateException(s"${errors.size} files are still in S3, the first one because of ${error.code()}: ${error.message()}"))
+          errors.headOption.foreach(
+            error => throw new IllegalStateException(s"${errors.size} files are still in S3, the first one because of ${error.code()}: ${error.message()}")
+          )
         }
     }
 
@@ -97,7 +107,7 @@ object S3Storage {
   private val ChunkBytes = 64 * 1024
 
   /** The threads of Pekko for blocking calls are only 16 for all: if S3 answers slowly, they all wait for new downloads and nobody reads the running ones. */
-  private implicit val virtualThreads: ExecutionContext =
+  implicit private val virtualThreads: ExecutionContext =
     ExecutionContext.fromExecutor(Executors.newThreadPerTaskExecutor(Thread.ofVirtual().name("mongocamp-s3-", 0).factory()))
 
   /** The settings need a restart, so there is one client for all requests. */

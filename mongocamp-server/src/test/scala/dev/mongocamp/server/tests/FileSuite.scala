@@ -113,8 +113,8 @@ class FileSuite extends MongoCampBaseServerSuite {
   }
 
   test("a file of more than 8 MB is stored, FILE_UPLOAD_MAX_BYTES is the limit".tag(ServerInProcess)) {
-    val key  = DefaultConfigurations.ConfigKeyFileUploadMaxBytes
-    val file = File.newTemporaryFile().writeByteArray(new Array[Byte](9000000))
+    val key                             = DefaultConfigurations.ConfigKeyFileUploadMaxBytes
+    val file                            = File.newTemporaryFile().writeByteArray(new Array[Byte](9000000))
     def upload(metaData: String = "{}") = executeRequest(api.insertFile("", "", adminBearerToken, "")("upload-limit", file.toJava, metaData, Some("big.bin")))
     try {
       val stored = upload()

@@ -15,7 +15,11 @@ class InterruptibleProxy(targetHost: String, targetPort: Int) extends AutoClosea
 
   val port: Int = server.getLocalPort
 
-  Thread.ofVirtual().start(() => while (!server.isClosed) Try(server.accept()).foreach(accepted))
+  Thread
+    .ofVirtual()
+    .start(
+      () => while (!server.isClosed) Try(server.accept()).foreach(accepted)
+    )
 
   private def accepted(client: Socket): Unit =
     if (cut) client.close()
@@ -33,12 +37,20 @@ class InterruptibleProxy(targetHost: String, targetPort: Int) extends AutoClosea
       )
 
   private def copy(from: Socket, to: Socket): Unit =
-    Thread.ofVirtual().start(() => {
-      Try(from.getInputStream.transferTo(to.getOutputStream))
-      List(from, to).foreach(socket => { Try(socket.close()); sockets.remove(socket) })
-    })
+    Thread
+      .ofVirtual()
+      .start(
+        () => {
+          Try(from.getInputStream.transferTo(to.getOutputStream))
+          List(from, to).foreach(
+            socket => { Try(socket.close()); sockets.remove(socket) }
+          )
+        }
+      )
 
-  private def closeAll(): Unit = sockets.asScala.toList.foreach(socket => Try(socket.close()))
+  private def closeAll(): Unit = sockets.asScala.toList.foreach(
+    socket => Try(socket.close())
+  )
 
   def interrupt(): Unit = { cut = true; closeAll() }
 
