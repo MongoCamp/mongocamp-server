@@ -40,6 +40,8 @@ jobs:
         with:
           mongodb-version: ${{ matrix.mongodb-version }}
           mongodb-port: 4711
+      - name: Load the dependencies
+        run: .github/scripts/load-dependencies.sh s3
       - name: Run tests
         run: sbt testFull
   image-test:
