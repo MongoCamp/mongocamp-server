@@ -124,4 +124,23 @@ class IndexCreateServiceSuite extends munit.FunSuite {
     assertEquals((text.getDefaultLanguage, text.getLanguageOverride, text.getTextVersion.intValue()), ("german", "lang", 3))
   }
 
+  test("a duration of zero expires the documents at the time of the field") {
+    assertEquals(IndexCreateService.parseExpireAfter("0s").length, 0L)
+  }
+
+  test("a key without a name is refused in the older request too") {
+    refused(IndexCreateService.keysDocument(Some(Map(" " -> 1)), None))
+  }
+
+  test("a collation option of the wrong type is refused") {
+    refused(IndexCreateService.collation(Map("locale" -> "de", "strength" -> "two")))
+    refused(IndexCreateService.collation(Map("locale" -> 1)))
+  }
+
+  test("the text version and the expiry are given to the driver") {
+    val result = options(_.copy(textVersion = Some(3), expireAfter = Some("2m")))
+    assertEquals(result.getTextVersion.intValue(), 3)
+    assertEquals(result.getExpireAfter(java.util.concurrent.TimeUnit.SECONDS).longValue(), 120L)
+  }
+
 }

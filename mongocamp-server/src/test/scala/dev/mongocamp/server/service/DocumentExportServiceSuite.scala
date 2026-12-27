@@ -62,4 +62,9 @@ class DocumentExportServiceSuite extends munit.FunSuite {
     assertEquals(csvCell(List(1, 2)), "\"[1,2]\"")
     assertEquals(csvHeader(List("id", "full name", "a,b")), "id,full name,\"a,b\"\r\n")
   }
+
+  test("an empty text is an empty cell, it is no formula") {
+    assertEquals(run(Csv, List(Map("a" -> "", "b" -> null)), List("a", "b")), "a,b\r\n,\r\n")
+  }
+
 }

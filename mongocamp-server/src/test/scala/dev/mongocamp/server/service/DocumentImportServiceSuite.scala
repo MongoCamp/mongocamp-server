@@ -58,4 +58,12 @@ class DocumentImportServiceSuite extends munit.FunSuite {
     val small = State().withErrors(errors.take(3))
     assertEquals((small.errors.size, small.errorsTruncated), (3, false))
   }
+
+  test("errors that fill the list exactly do not truncate it") {
+    val errors = List.fill(DocumentImportService.MaxReportedErrors)(InsertError(1, 1, "broken"))
+    val state  = DocumentImportService.State().withErrors(errors)
+    assertEquals((state.errors.size, state.errorsTruncated), (DocumentImportService.MaxReportedErrors, false))
+    assertEquals(state.withErrors(errors.take(1)).errorsTruncated, true)
+  }
+
 }
