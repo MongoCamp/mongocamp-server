@@ -2,6 +2,9 @@ package dev.mongocamp.server.tests
 
 import dev.mongocamp.driver.mongodb._
 import dev.mongocamp.server.database.MongoDatabase
+import dev.mongocamp.server.exception.MongoCampException
+import dev.mongocamp.server.model.CollectionOptions
+import dev.mongocamp.server.service.CollectionOptionsService
 import dev.mongocamp.server.test.client.api.CollectionApi
 import dev.mongocamp.server.test.client.api.CollectionOptionsApi
 import dev.mongocamp.server.test.client.api.DocumentApi
@@ -151,4 +154,10 @@ class CollectionOptionsSuite extends MongoCampBaseServerSuite {
       name => executeRequest(collectionApi.deleteCollection("", "", adminBearerToken, "")(name))
     )
   }
+
+  test("the validation of a collection that does not exist is not changed") {
+    val error = intercept[MongoCampException](CollectionOptionsService.modify("optionsMissing", CollectionOptions(validationLevel = Some("off"))))
+    assertEquals(error.statusCode.code, 404)
+  }
+
 }

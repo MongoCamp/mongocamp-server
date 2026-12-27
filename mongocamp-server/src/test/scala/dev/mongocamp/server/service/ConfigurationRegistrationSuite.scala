@@ -49,7 +49,9 @@ class ConfigurationRegistrationSuite extends MongoCampBaseServerSuite {
       .find(_.exists)
       .getOrElse(fail("docs/config/environment-db.md not found"))
     val documented = documentation.lines
-      .filter(line => line.startsWith("|") && line.contains("Needs a restart"))
+      .filter(
+        line => line.startsWith("|") && line.contains("Needs a restart")
+      )
       .map(_.split('|')(1).trim)
       .toSet
     assert(documented.nonEmpty)
@@ -131,13 +133,19 @@ class ConfigurationRegistrationSuite extends MongoCampBaseServerSuite {
   test("a former default is not replaced while the environment sets the setting") {
     val key = "PAGING_MAX_ROWS"
     ConfigurationService.getConfig(key)
-    val original = ConfigurationService.getConfigFromDatabase(key).get.value
+    val original          = ConfigurationService.getConfigFromDatabase(key).get.value
+    def store(value: Any) = ConfigDao().updateOne(Map("key" -> key), Map("$set" -> Map("value" -> value))).result()
+    store(999L)
     System.setProperty(key, "4321")
     try {
-      ConfigurationService.replaceFormerDefault(key, original)
-      assertEquals(ConfigurationService.getConfigFromDatabase(key).get.value, original)
+      ConfigurationService.replaceFormerDefault(key, 999L)
+      assertEquals(ConfigurationService.getConfigFromDatabase(key).get.value, 999L: Any)
     }
-    finally System.clearProperty(key)
+    finally {
+      System.clearProperty(key)
+      store(original)
+      ConfigurationRead.invalidate(key)
+    }
   }
 
   test("a stored optional value is read again") {

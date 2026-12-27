@@ -130,4 +130,33 @@ class DatabaseErrorDescriptionSuite extends munit.FunSuite {
     val exception = new MongoBulkWriteException(BulkWriteResult.unacknowledged(), java.util.List.of(error), null, address, java.util.Set.of[String]())
     assertEquals(DatabaseErrorDescription.statusCode(exception), sttp.model.StatusCode.BadRequest)
   }
+
+  test("a database error is found up to ten causes deep, not deeper") {
+    def wrapped(times: Int): Throwable = (1 to times).foldLeft[Throwable](commandException)(
+      (cause, _) => new RuntimeException(cause)
+    )
+    assert(DatabaseErrorDescription.findDatabaseException(wrapped(10)).isDefined)
+    assert(DatabaseErrorDescription.findDatabaseException(wrapped(11)).isEmpty)
+  }
+
+  test("a duplicate key in a later write error of a bulk write is a conflict") {
+    import com.mongodb.bulk.BulkWriteError
+    import com.mongodb.bulk.BulkWriteResult
+    val errors = java.util.List.of(
+      new BulkWriteError(121, "Document failed validation", new BsonDocument(), 0),
+      new BulkWriteError(11000, "E11000 duplicate key error", new BsonDocument(), 1)
+    )
+    val exception = new com.mongodb.MongoBulkWriteException(BulkWriteResult.unacknowledged(), errors, null, address, java.util.Set.of[String]())
+    assertEquals(DatabaseErrorDescription.statusCode(exception), sttp.model.StatusCode.Conflict)
+  }
+
+  test("an error without a positive code has the code -1") {
+    assertEquals(DatabaseErrorDescription.describe(new com.mongodb.MongoException(0, "failed")).code, -1)
+  }
+
+  test("details at the start of a message and details that never end are handled") {
+    assertEquals(DatabaseErrorDescription.removeErrorDetails("details={a: 1}"), "")
+    assertEquals(DatabaseErrorDescription.removeErrorDetails("refused, details={a: {b"), "refused")
+  }
+
 }

@@ -76,6 +76,10 @@ class HttpClientServiceSuite extends MongoCampBaseServerSuite {
     assert(download("/named").name.matches("[A-Za-z0-9]{4}_named\\.jar"))
   }
 
+  test("an address without a usable name gets a random one") {
+    assert(download("/").name.matches("[A-Za-z0-9]{4}_[A-Za-z0-9]{10}"))
+  }
+
   test("five redirects are followed, a sixth is not") {
     download("/hops/5")
     assertEquals(requests.size, 6)

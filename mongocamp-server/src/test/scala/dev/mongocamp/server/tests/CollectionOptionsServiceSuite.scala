@@ -134,4 +134,11 @@ class CollectionOptionsServiceSuite extends munit.FunSuite {
     assertEquals(options.validator, Some(expected))
   }
 
+  test("each setting of the validation is given to the driver on its own") {
+    def validationOf(options: CollectionOptions) = CollectionOptionsService.toCreateCollectionOptions(options).getValidationOptions
+    assertEquals(validationOf(CollectionOptions(validationLevel = Some("moderate"))).getValidationLevel.getValue, "moderate")
+    assertEquals(validationOf(CollectionOptions(validationAction = Some("warn"))).getValidationAction.getValue, "warn")
+    assert(validationOf(CollectionOptions(validator = Some(Map("name" -> "a")))).getValidator != null)
+  }
+
 }
