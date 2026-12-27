@@ -13,12 +13,14 @@ import org.jgroups.JChannel
 import org.jgroups.Message
 import scala.jdk.CollectionConverters._
 
-case class ClusterSuiteEvent(value: String) extends Event
+case class ClusterSuiteEvent(value: String)       extends Event
 case class ClusterSuiteUnreadEvent(value: String) extends Event
-class ClusterSuiteBrokenEvent extends Event { val value = new Object() }
+class ClusterSuiteBrokenEvent                     extends Event { val value = new Object() }
 
 class ClusterSuiteListener(received: CopyOnWriteArrayList[String]) extends Actor {
-  def receive: Receive = { case ClusterSuiteEvent(value) => received.add(value) }
+  def receive: Receive = {
+    case ClusterSuiteEvent(value) => received.add(value)
+  }
 }
 
 // the event system of the server and a second instance in the same process
