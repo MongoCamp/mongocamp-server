@@ -1,5 +1,6 @@
 package dev.mongocamp.server.tests
 
+import dev.mongocamp.server.auth.LoginLimiter
 import dev.mongocamp.driver.mongodb._
 import dev.mongocamp.server.auth.AuthHolder
 import dev.mongocamp.server.auth.TokenCache
@@ -101,6 +102,8 @@ class ReviewFindingsSuite extends MongoCampBaseServerSuite {
 
   test("one password for many users is limited by the address, many addresses by the user") {
     def status(userId: String, password: String) = send(Method.POST, "/auth/login", s"""{"userId":"$userId","password":"$password"}""").status
+    // the attempts of an earlier run in the same process count otherwise
+    LoginLimiter.clearMemory()
     login(TestAdditions.adminUser, TestAdditions.adminPassword)
     RateLimitWindow.awaitEnoughTime(7.minutes)
     withConfig(DefaultConfigurations.ConfigKeyRateLimitLoginAddress, "3/7m", "100/15m") {
