@@ -105,4 +105,31 @@ class TransferBudgetSuite extends munit.FunSuite {
     assertEquals(FileTransfers.uploadMemory(-100 * mb, 128), 8 * mb)
   }
 
+  test("a waiting transfer leaves no timer, whether it starts, gives up or the server stops") {
+    val b       = budget()
+    val running = List.fill(3)(b.reserve(100, 1.hour))
+    // other suites of this process can only remove their timers
+    val before  = TransferBudget.pendingTimers
+    val starts  = b.reserve(100, 1.hour)
+    val leaves  = b.reserve(100, 1.hour)
+    val stopped = b.reserve(100, 1.hour)
+    assertEquals(TransferBudget.pendingTimers, before + 3)
+    running.head.release()
+    assert(isRunning(starts))
+    assertEquals(TransferBudget.pendingTimers, before + 2)
+    leaves.release()
+    assertEquals(TransferBudget.pendingTimers, before + 1)
+    b.close()
+    assert(isRefused(stopped))
+    assertEquals(TransferBudget.pendingTimers, before)
+  }
+
+  test("the state tells all bytes of one that is larger than its part") {
+    val tiny        = new TransferBudget(40, 100, 10)
+    val reservation = tiny.reserve(100, 1.minute)
+    assertEquals(tiny.state.reservedBytes, 100L)
+    reservation.release()
+    assertEquals(tiny.state.reservedBytes, 0L)
+  }
+
 }
