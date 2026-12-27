@@ -1,6 +1,7 @@
 package dev.mongocamp.server.plugin.requestlogging.plugin
 
 import dev.mongocamp.driver.mongodb._
+import dev.mongocamp.server.database.MongoDatabase
 import dev.mongocamp.server.database.TestAdditions
 import dev.mongocamp.server.event.http.HttpRequestCompletedEvent
 import dev.mongocamp.server.plugin.requestlogging.client.api.TestEndpointApi
@@ -11,7 +12,9 @@ import org.apache.pekko.actor.ActorRef
 import org.apache.pekko.actor.ActorSystem
 import org.apache.pekko.actor.Props
 import org.joda.time.{ Duration => JodaDuration }
+import org.mongodb.scala.bson.collection.immutable.Document
 import org.mongodb.scala.bson.BsonDocument
+import org.mongodb.scala.ObservableFuture
 import scala.concurrent.duration.Duration
 import scala.concurrent.duration.DurationInt
 import scala.concurrent.Await
@@ -101,5 +104,43 @@ class TestLoggingSuite extends MongoCampBaseServerSuite {
         )
     )
     assertEquals(logged(user).toSet, Set(s"$user-1", s"$user-2", s"$user-3"))
+  }
+
+  private def database = MongoDatabase.databaseProvider.database()
+
+  private def run[A](observable: org.mongodb.scala.Observable[A]): Unit = {
+    Await.result(observable.toFuture(), 20.seconds)
+    ()
+  }
+
+  test("a restart with the same retention keeps the index") {
+    def since = RequestLoggingDatabase.requestLoggingDao.collection
+      .aggregate[BsonDocument](List(Document("$indexStats" -> Document())))
+      .resultList()
+      .find(_.getString("name").getValue == RequestLoggingDatabase.RetentionIndexName)
+      .map(_.getDocument("accesses").getDateTime("since").getValue)
+    RequestLoggingDatabase.applyRetention(30.days)
+    val before = since
+    assert(before.isDefined)
+    Thread.sleep(20)
+    RequestLoggingDatabase.applyRetention(30.days)
+    assertEquals(since, before)
+  }
+
+  test("an entry that the database refuses does not lose the others") {
+    val user                            = s"refused-${System.nanoTime()}"
+    val name                            = RequestLoggingDatabase.CollectionNameRequestLog
+    def validator(rule: Document): Unit = run(database.runCommand(Document("collMod" -> name, "validator" -> rule)))
+    validator(Document("methodName" -> Document("$ne" -> "refused")))
+    try
+      withActor {
+        actor =>
+          actor ! event(user, 1)
+          actor ! event(user, 2).copy(methodName = "refused")
+          actor ! event(user, 3)
+          waitFor(logged(user).size >= 2)
+      }
+    finally validator(Document())
+    assertEquals(logged(user).toSet, Set(s"$user-1", s"$user-3"))
   }
 }
