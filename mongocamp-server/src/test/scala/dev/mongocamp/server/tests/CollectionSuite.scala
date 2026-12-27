@@ -16,21 +16,13 @@ class CollectionSuite extends MongoCampBaseServerSuite {
   lazy val documentsApi: DocumentApi    = DocumentApi()
 
   test("list all collections as admin".tag(ServerInProcess)) {
-    // Quartz creates this collection when the first one-shot trigger is stored, which depends on the order of the suites
-    val response = executeRequestToResponse(collectionApi.listCollections("", "", adminBearerToken, "")()).filterNot(_ == "mc_jobs_SIMPLE_TRIGGERS")
-    assertEquals(response.size, 17)
+    val response = executeRequestToResponse(collectionApi.listCollections("", "", adminBearerToken, "")())
     assertEquals(
-      response,
+      ServerCollections.withoutOnDemand(response),
       List(
         "accounts",
         "admin-test",
         "mc_configuration",
-        "mc_jobs_CRON_TRIGGERS",
-        "mc_jobs_FIRED_TRIGGERS",
-        "mc_jobs_JOB_DETAILS",
-        "mc_jobs_LOCKS",
-        "mc_jobs_SCHEDULER_STATE",
-        "mc_jobs_TRIGGERS",
         "mc_roles",
         "mc_token_cache",
         "mc_users",
