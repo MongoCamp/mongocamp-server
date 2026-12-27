@@ -53,7 +53,7 @@ object FileTransfers extends LazyLogging {
         .map {
           l =>
             val rest = l - heap - BesidesTheHeap
-            math.max(math.min(rest / 3, rest - waiting * WaitingUpload), SmallestBudget)
+            uploadMemory(rest, waiting)
         }
         .getOrElse(heap / 10)
       uploads = new TransferBudget(setting(DefaultConfigurations.ConfigKeyFileUploadMemoryMaxBytes).getOrElse(automatic), LargestUpload, waiting)
@@ -84,6 +84,13 @@ object FileTransfers extends LazyLogging {
     init()
     downloads.state
   }
+
+  /** For the uploads that run, the received data of the waiting ones needs memory too.
+    *
+    * @param rest
+    *   of the container, besides the heap and what the server always needs
+    */
+  private[file] def uploadMemory(rest: Long, waiting: Int): Long = math.max(math.min(rest / 3, rest - waiting * WaitingUpload), SmallestBudget)
 
   /** Transfers that still wait must not delay the end of the server. */
   def close(): Unit = List(uploads, downloads).filter(_ != null).foreach(_.close())
@@ -140,7 +147,7 @@ object FileTransfers extends LazyLogging {
   private val StoragePiece = 256L * 1024
 
   // an answer without its content (HEAD), then nobody ends the transfer
-  private val MaxTimeToStart = 30.seconds
+  @volatile private[server] var maxTimeToStart: FiniteDuration = 30.seconds
 
   /** Waits until there is memory for the download. The thread is a virtual one.
     *
@@ -174,7 +181,7 @@ object FileTransfers extends LazyLogging {
     val granted: Future[Unit] = reservation.granted
 
     granted.onComplete {
-      case Success(_) => TransferBudget.timer.schedule((() => expire()): Runnable, MaxTimeToStart.toMillis, TimeUnit.MILLISECONDS)
+      case Success(_) => TransferBudget.timer.schedule((() => expire()): Runnable, maxTimeToStart.toMillis, TimeUnit.MILLISECONDS)
       case _          => end()
     }(ExecutionContext.parasitic)
 

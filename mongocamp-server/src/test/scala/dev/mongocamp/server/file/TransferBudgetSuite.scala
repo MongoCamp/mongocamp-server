@@ -92,4 +92,13 @@ class TransferBudgetSuite extends munit.FunSuite {
     running.foreach(_.release())
     assertEquals(b.state.running, 0)
   }
+
+  test("the memory for uploads is a third of the rest, less if the waiting ones need it, never too little") {
+    val mb = 1024L * 1024
+    assertEquals(FileTransfers.uploadMemory(300 * mb, 0), 100 * mb)
+    assert(FileTransfers.uploadMemory(300 * mb, 10000) < 100 * mb)
+    assertEquals(FileTransfers.uploadMemory(3 * mb, 0), 8 * mb)
+    assertEquals(FileTransfers.uploadMemory(-100 * mb, 128), 8 * mb)
+  }
+
 }

@@ -43,7 +43,7 @@ case "$AREA" in
     SUITES="File* TransferBudget* GridFsUpload* BucketSuite UploadWriteBack*"
     ;;
   service)
-    FILES="service/$PREFIX*.scala !$PROTECTION"
+    FILES="service/$PREFIX*.scala !$PROTECTION !service/ExistingResourceService.scala"
     SUITES="Collection* Document* Config* Index* Schema* Capabilities* SystemCapabilities* SystemStats* SystemInfo* MongoDbInfo* Information* Plugin* HttpServerSettings* ParallelReads* MissingResource* DatabaseError* ResourceUsage* RequestThread*"
     ;;
   *)
@@ -59,6 +59,10 @@ rsync -a --delete --exclude=node_modules --exclude=.git --exclude=/design --excl
 cp -R "$COPY/mongocamp-library/src/main/scala" "$COPY/mongocamp-library/src/main/java" "$COPY/mongocamp-server/src/main/"
 cp -R "$COPY/mongocamp-test-server/src/main/scala" "$COPY/mongocamp-server/src/test/"
 rm -r "$COPY/mongocamp-library/src/main/scala" "$COPY/mongocamp-library/src/main/java" "$COPY/mongocamp-test-server/src/main/scala"
+# Stryker makes nonEmpty and filterNot of these, the types of the driver and of Java do not have them and the whole run would end. ExistingResourceService is left out
+# for the same reason
+sed -i.bak 's/!bulk\.getWriteErrors\.isEmpty/bulk.getWriteErrors.size() > 0/' "$COPY/mongocamp-server/$SOURCES/service/DocumentImportService.scala"
+sed -i.bak 's/if (document\.isEmpty)/if (document.size() == 0)/' "$COPY/mongocamp-server/$SOURCES/service/IndexCreateService.scala"
 echo "addSbtPlugin(\"io.stryker-mutator\" % \"sbt-stryker4s\" % \"$STRYKER_VERSION\")" > "$COPY/project/stryker.sbt"
 
 # a list of the configuration, without the expansion of * by the shell
