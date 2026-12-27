@@ -1,4 +1,5 @@
 package dev.mongocamp.server.tests
+import dev.mongocamp.driver.mongodb._
 import dev.mongocamp.server.database.MongoDatabase
 import dev.mongocamp.server.test.client.api.DocumentApi
 import dev.mongocamp.server.test.client.model.MongoFindRequest
@@ -602,4 +603,22 @@ class DocumentSuite extends MongoCampBaseServerSuite {
     assertEquals(checkAfterUpdate("list"), List(Map("c" -> "C"), Map("d" -> "D")))
 
   }
+
+  test("an update that changes nothing names no updated document") {
+    val id = executeRequestToResponse(documentsApi.insert("", "", adminBearerToken, "")("unchangedUpdate", Map("hello" -> "world"))).insertedIds.head
+    try {
+      // without the _id MongoDB 9 counts an identical replacement as a modification
+      val same     = Map[String, Any]("_id" -> id, "hello" -> "world")
+      val replaced = executeRequestToResponse(documentsApi.update("", "", adminBearerToken, "")("unchangedUpdate", id, same))
+      val partial  = executeRequestToResponse(documentsApi.updateDocumentPartial("", "", adminBearerToken, "")("unchangedUpdate", id, Map("hello" -> "world")))
+      List(replaced, partial).foreach {
+        response =>
+          assertEquals(response.matchedCount, 1L)
+          assertEquals(response.modifiedCount, 0L)
+          assertEquals(response.upsertedIds.toList, List())
+      }
+    }
+    finally MongoDatabase.databaseProvider.dao("unchangedUpdate").drop().result()
+  }
+
 }
