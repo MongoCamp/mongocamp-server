@@ -39,9 +39,16 @@ jobs:
         # there is no image of 1.x for arm64
         if: matrix.os == 'ubuntu-latest'
         run: docker/test-upgrade.sh mongocamp/mongocamp-server:1.9.2 mongocamp-server:test
-      # Maven Central limits the requests of the runners (HTTP 429)
+      # Maven Central limits the requests of the runners (HTTP 429). Saved only after a successful job: a cache without some of the files would stay like that
       - name: Cache of the dependencies
-        uses: coursier/cache-action@ee0650f98295f27a505e4bfd284c9bfaa913a465 # v9.0.1
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cache/coursier
+            ~/.ivy2/cache
+            ~/.sbt
+          key: dependencies-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('**/*.sbt', 'project/**') }}
+          restore-keys: dependencies-${{ runner.os }}-${{ runner.arch }}-
       - name: Set up JDK
         uses: coursier/setup-action@6eefb29fad2c9de9f52a5f2cef1154195c9d4609 # v3.1.1
         with:

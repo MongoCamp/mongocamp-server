@@ -20,6 +20,7 @@ import java.util.Properties
 import org.mongodb.scala.bson.collection.immutable.Document
 import org.quartz.impl.SchedulerRepository
 import org.quartz.impl.StdSchedulerFactory
+import org.quartz.spi.ClassLoadHelper
 import org.quartz.spi.OperableTrigger
 import org.quartz.utils.DBConnectionManager
 import org.quartz.utils.HikariCpPoolingConnectionProvider
@@ -29,6 +30,7 @@ import org.quartz.JobDetail
 import org.quartz.JobKey
 import org.quartz.Scheduler
 import org.quartz.SimpleScheduleBuilder
+import org.quartz.Trigger
 import org.quartz.TriggerBuilder
 import org.quartz.TriggerKey
 import scala.concurrent.duration.DurationInt
@@ -70,6 +72,19 @@ class BrokenConnectionJdbcDelegate extends MongoDbJdbcDelegate {
         throw new SQLException("the connection is broken")
       case _ => super.insertFiredTrigger(connection, trigger, state, job)
     }
+}
+
+// the connection breaks off while the job of a trigger is read: once when the trigger is acquired, once when it is fired
+object UnreadableJobJdbcDelegate {
+  val reads = new AtomicInteger(0)
+}
+class UnreadableJobJdbcDelegate extends MongoDbJdbcDelegate {
+  private val broken = java.lang.reflect.Proxy
+    .newProxyInstance(getClass.getClassLoader, Array(classOf[Connection]), (_, _, _) => throw new SQLException("the connection is broken"))
+    .asInstanceOf[Connection]
+
+  override def selectJobDetail(connection: Connection, jobKey: JobKey, loadHelper: ClassLoadHelper): JobDetail =
+    super.selectJobDetail(if (Set(3, 6).contains(UnreadableJobJdbcDelegate.reads.incrementAndGet())) broken else connection, jobKey, loadHelper)
 }
 
 // two server instances on the same database are simulated by two schedulers (or lock handlers) that only share the database
@@ -340,6 +355,23 @@ class JobClusterSuite extends MongoCampBaseServerSuite {
     }
     finally {
       scheduler.deleteJob(new JobKey("broken", "cluster"))
+      scheduler.shutdown(true)
+    }
+  }
+
+  test("a trigger whose job could not be read from the database is executed again") {
+    val runs      = new AtomicInteger(0)
+    val scheduler = newScheduler("unreadable", classOf[UnreadableJobJdbcDelegate])
+    val job: Job  = _ => runs.incrementAndGet()
+    scheduler.setJobFactory((_, _) => job)
+    try {
+      scheduleEvery(scheduler, "unreadable", 300)
+      scheduler.start()
+      eventually("the job is not executed after the break")(UnreadableJobJdbcDelegate.reads.get() > 8 && runs.get() >= 5)
+      assertNotEquals(scheduler.getTriggerState(new TriggerKey("unreadable", "cluster")), Trigger.TriggerState.ERROR)
+    }
+    finally {
+      scheduler.deleteJob(new JobKey("unreadable", "cluster"))
       scheduler.shutdown(true)
     }
   }
