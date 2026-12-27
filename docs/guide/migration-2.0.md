@@ -60,7 +60,7 @@ See [Lucene filters](/guide/api-behaviour#lucene-filters).
 | Passwords are replaced by scrypt hashes at the next login, API keys by their hash at the first start | Nothing, both stay valid |
 | An API key that is given for a new user needs at least 16 characters | |
 | The routes for documents do not answer secrets of `mc_users` and `mc_configuration` | Use the admin and configuration routes |
-| `AUTH_SECRET`, `CONNECTION_PASSWORD`, `AUTH_USERS`, `HTTP_CLIENT_HEADERS`, `PLUGINS_MAVEN_REPOSITORIES` and `PLUGINS_URLS` are masked, also in the events for plugins | |
+| `AUTH_SECRET`, `CONNECTION_PASSWORD`, `CONNECTION_URI`, `AUTH_USERS`, `HTTP_CLIENT_HEADERS`, `PLUGINS_MAVEN_REPOSITORIES` and `PLUGINS_URLS` are masked, also in the events for plugins | |
 | A grant for `*` does not contain the collections of the server (`mc_users`, `mc_roles`, `mc_configuration` and all others with `AUTH_PREFIX`), the databases `admin`, `config` and `local` and the `system.` collections | Add a grant with the name of the collection to the roles that need it. Whoever can write `mc_roles` or `mc_users` can become an admin. |
 | An empty password is refused with `400` | |
 | A new password needs at least 8 characters | Nothing for the existing ones, they still work. Change `AUTH_PASSWORD_MIN_LENGTH` for another minimum |

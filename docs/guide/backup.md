@@ -4,7 +4,7 @@ MongoCamp keeps its state in MongoDB. Only the content of files can be somewhere
 
 ## What to back up
 
-The API works with every database of the MongoDB (`database:collection`), back up all databases that you use. The server keeps its own data in the database `CONNECTION_DATABASE`.
+The API works with every database of the MongoDB (`database:collection`), back up all databases that you use. The server keeps its own data in the database `CONNECTION_DATABASE`, or in the one that `CONNECTION_URI` names.
 
 Most names begin with the value of [`AUTH_PREFIX`](/config/environment-db), `mc_` is the default. The job collections `mc_jobs_*` always have this name, whatever the prefix is. Two servers with different prefixes in one database share their jobs, so give every server an own database.
 
@@ -46,7 +46,7 @@ With files in S3, back up **MongoDB first and S3 afterwards**. Then the content 
    ```
 
    To restore into a MongoDB that still has data, add `--drop`. It replaces the collections of the dump, other collections stay.
-4. Start the server with the same `AUTH_PREFIX` and `CONNECTION_DATABASE`.
+4. Start the server with the same `AUTH_PREFIX` and `CONNECTION_DATABASE` (or database in `CONNECTION_URI`).
 
 Locks of jobs in the dump need no cleanup. A lock whose instance is gone expires, then the jobs run again.
 
