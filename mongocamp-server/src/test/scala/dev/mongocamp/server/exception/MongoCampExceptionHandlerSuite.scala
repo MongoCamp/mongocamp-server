@@ -37,4 +37,10 @@ class MongoCampExceptionHandlerSuite extends munit.FunSuite {
     assertEquals(counted(new com.mongodb.MongoException(2, "unknown operator")), 0L)
     assertEquals(counted(new IllegalStateException("broken")), 0L)
   }
+
+  test("an error that is not an exception is answered without its text") {
+    val result = new MongoCampExceptionHandler().apply(ExceptionContext(new AssertionError("secret"), sttp.tapir.endpoint, null))
+    val text   = Await.result(result, 5.seconds).map(_.value.toString).getOrElse("")
+    assert(text.contains("Unknown Error") && !text.contains("secret"), text)
+  }
 }
