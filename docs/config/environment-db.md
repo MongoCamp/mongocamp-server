@@ -9,7 +9,7 @@ The configurations can also change by using the configuration routes.
 
 | Configuration          | Description                                                                   |  Default   |
 |------------------------|-------------------------------------------------------------------------------|:----------:|
-| AUTH_HANDLER           | Handler for managing User and Role Data. Possible Values: `mongo` or `static` |   mongo    |
+| AUTH_HANDLER           | Handler for managing User and Role Data. Possible Values: `mongo` or `static`. Needs a restart. |   mongo    |
 | AUTH_APIKEYLENGTH      | Length of the generated API Key                                               |     32     |
 | AUTH_PASSWORD_MIN_LENGTH | Least number of characters of a new password, 1 to 1024                      |     8      |
 | AUTH_SECRET            | Private Key for JWT                                                           |   random   |
@@ -37,16 +37,16 @@ The configurations can also change by using the configuration routes.
 | PAGING_MAX_BYTES | The most bytes of the documents of a page (as BSON), read for every request, a larger page answers `400`. `0` takes 1/24 of the heap: 8 MB for a container of 512 MB, 25 MB for 1 GB and 60 MB for 2 GB. | 0 |
 | REQUEST_MEMORY_MAX_BYTES | Memory for all large JSON bodies and pages (more than 256 KB) that the server converts at the same time. About 20 times the size of a body and 12 times the size of a page count. `0` takes half of the heap. Needs a restart. | 0 |
 | AUTH_GRANT_DENIED_STATUS | HTTP status of a request that is refused because the user has no grant for the collection, bucket or admin route: `403`, or `401` as in 1.x. A client such as the UI clears its session on `401`. A missing or invalid token is always `401`. A stored `401` that was not set by an update is replaced by `403` at the start. |    403     |
-| AUTH_BEARER            | Enable Bearer Header Token for secured routes.                                |    true    |
-| AUTH_BASIC             | Enable HttpBasicAuth for secured routes.                                      |    true    |
-| AUTH_TOKEN             | Enable Api Key Token for secured routes.                                      |    true    |
+| AUTH_BEARER            | Enable Bearer Header Token for secured routes. Needs a restart.               |    true    |
+| AUTH_BASIC             | Enable HttpBasicAuth for secured routes. Needs a restart.                     |    true    |
+| AUTH_TOKEN             | Enable Api Key Token for secured routes. Needs a restart.                     |    true    |
 
 ## Server
 
 | Configuration          | Description | Default |
 |------------------------|-------------|:-------:|
-| SERVER_INTERFACE       |             | 0.0.0.0 |
-| SERVER_PORT            |             |  8080   |
+| SERVER_INTERFACE       | Needs a restart. | 0.0.0.0 |
+| SERVER_PORT            | Needs a restart. |  8080   |
 
 ## CORS
 
@@ -60,7 +60,7 @@ The configurations can also change by using the configuration routes.
 
 | Configuration  | Description                                                      | Default |
 |----------------|------------------------------------------------------------------|:-------:|
-| FILE_HANDLER   | `gridfs`, or `s3` with the [S3 plugin](../plugins/mongocamp/s3.md). Other plugins can add more. | gridfs  |
+| FILE_HANDLER   | `gridfs`, or `s3` with the [S3 plugin](../plugins/mongocamp/s3.md). Other plugins can add more. Needs a restart. | gridfs  |
 | FILE_CACHE_AGE | Used at File Header `cache-control` with value `max-age=`        | 7776000 |
 | FILE_LINK_MAX_DURATION | The longest time of a signed link to a file, has to be greater than 0s. Shorter links are possible with `expiresIn`. | 7d |
 
@@ -96,11 +96,11 @@ All plugins in Folder and Modules will be activated automatically. If your want 
 
 | Configuration                                           | Description                                             |         Default          |
 |---------------------------------------------------------|---------------------------------------------------------|:------------------------:|
-| PLUGINS_IGNORED                                         | List of ignored Plugins.                                |           `[]`           |
-| [PLUGINS_MODULES](properties/plugins-module.md)         | List of your used Plugins / Maven Dependencies.         |           `[]`           |
-| [PLUGINS_MAVEN_REPOSITORIES](properties/plugins-mvn.md) | List of your special MVN Repository (maybe private).    |           `[]`           |
-| PLUGINS_DIRECTORY                                       | Directory where the app search the plugins.             | `/opt/mongocamp/plugins` |
-| [PLUGINS_URLS](properties/plugins-urls.md)              | Urls of JARs the Server should download before startup. |           `[]`           |
+| PLUGINS_IGNORED                                         | List of ignored Plugins. Needs a restart.               |           `[]`           |
+| [PLUGINS_MODULES](properties/plugins-module.md)         | List of your used Plugins / Maven Dependencies. Needs a restart. |           `[]`           |
+| [PLUGINS_MAVEN_REPOSITORIES](properties/plugins-mvn.md) | List of your special MVN Repository (maybe private). Needs a restart. |           `[]`           |
+| PLUGINS_DIRECTORY                                       | Directory where the app search the plugins. Needs a restart. | `/opt/mongocamp/plugins` |
+| [PLUGINS_URLS](properties/plugins-urls.md)              | Urls of JARs the Server should download before startup. Needs a restart. |           `[]`           |
 
 Three settings are only read from the environment: `PLUGINS_ALLOW_HTTP=true` allows plugins and repositories without https, `PLUGINS_LOAD_TIMEOUT` (`5m`) ends the search for the `PLUGINS_MODULES`, then the server starts without them. With `PLUGINS_PUBLIC_REPOSITORIES=false` only the repositories of `PLUGINS_MAVEN_REPOSITORIES` are asked, so a public package with the name of an own plugin is never loaded. Dependencies have to be there too, or add `https://repo1.maven.org/maven2`.
 
@@ -118,5 +118,5 @@ The server runs the code of the plugins. An administrator can change `PLUGINS_UR
 
 | Configuration | Description                               | Default |
 |---------------|-------------------------------------------|:-------:|
-| DOCS_SWAGGER  | Should the SwaggerUI served by server.    |  false  |
-| DOCS_OPENAPI  | Should the OpenApi Yaml served by server. |  true   |
+| DOCS_SWAGGER  | Should the SwaggerUI served by server. Needs a restart. |  false  |
+| DOCS_OPENAPI  | Should the OpenApi Yaml served by server. Needs a restart. |  true   |

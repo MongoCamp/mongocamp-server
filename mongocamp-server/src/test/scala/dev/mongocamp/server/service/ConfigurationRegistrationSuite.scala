@@ -43,7 +43,7 @@ class ConfigurationRegistrationSuite extends MongoCampBaseServerSuite {
     assertEquals(marked, NeedRestart)
   }
 
-  test("every setting that the documentation marks with a restart is marked in the server") {
+  test("the documentation marks exactly the listed settings with a restart") {
     val documentation = Iterator
       .iterate(File(System.getProperty("user.dir")))(_.parent)
       .takeWhile(_ != null)
@@ -54,10 +54,10 @@ class ConfigurationRegistrationSuite extends MongoCampBaseServerSuite {
       .filter(
         line => line.startsWith("|") && line.contains("Needs a restart")
       )
-      .map(_.split('|')(1).trim)
+      // a name can be a link to its own page
+      .map(_.split('|')(1).trim.stripPrefix("[").takeWhile(_ != ']'))
       .toSet
-    assert(documented.nonEmpty)
-    assertEquals(documented.diff(NeedRestart), Set.empty[String])
+    assertEquals(documented, NeedRestart)
   }
 
   private def uniqueKey = s"TEST_SETTING_${UUID.randomUUID().toString.take(8).toUpperCase}"
