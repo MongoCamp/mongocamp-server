@@ -30,8 +30,9 @@ class ApiDocsSuite extends MongoCampBaseServerSuite {
       // the UI serves the file, it must not be there a second time
       assert(swagger.size > 1 && swagger.distinct == swagger, swagger.toString)
     }
-    finally former.foreach {
-      case (key, value) => value.fold(System.clearProperty(key))(System.setProperty(key, _))
-    }
+    finally
+      former.foreach {
+        case (key, value) => value.fold(System.clearProperty(key))(System.setProperty(key, _))
+      }
   }
 }
