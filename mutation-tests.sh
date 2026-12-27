@@ -44,7 +44,7 @@ case "$AREA" in
     ;;
   service)
     FILES="service/$PREFIX*.scala !$PROTECTION !service/ExistingResourceService.scala"
-    SUITES="Collection* Document* Config* Index* Schema* Capabilities* SystemCapabilities* SystemStats* SystemInfo* MongoDbInfo* Information* Plugin* HttpServerSettings* ParallelReads* MissingResource* DatabaseError* ResourceUsage* RequestThread* RequestLimit* Security* ReviewFindings* Aggregat* Coursier* FormerDefaults* ClassIndex*"
+    SUITES="Collection* Document* Config* Index* Schema* Capabilities* SystemCapabilities* SystemStats* SystemInfo* MongoDbInfo* Information* Plugin* HttpServerSettings* ParallelReads* MissingResource* DatabaseError* ResourceUsage* RequestThread* RequestLimit* Security* ReviewFindings* Aggregat* Coursier* HttpClient* FormerDefaults* ClassIndex*"
     ;;
   *)
     echo "usage: $0 <area> [prefix of the files], areas: $AREAS" >&2
