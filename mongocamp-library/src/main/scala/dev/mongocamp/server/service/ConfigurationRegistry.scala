@@ -21,6 +21,7 @@ private[service] object ConfigurationRegistry {
   @volatile var isDefaultConfigsRegistered: Boolean = false
 
   val nonPersistentDefaults: List[DefaultSetting] = List(
+    DefaultSetting(ConfigKeyConnectionUri, MongoCampConfiguration.confTypeStringOption),
     DefaultSetting(ConfigKeyConnectionHost, MongoCampConfiguration.confTypeString),
     DefaultSetting(ConfigKeyConnectionPort, MongoCampConfiguration.confTypeLong),
     DefaultSetting(ConfigKeyConnectionDatabase, MongoCampConfiguration.confTypeString),
@@ -29,6 +30,7 @@ private[service] object ConfigurationRegistry {
     DefaultSetting(ConfigKeyConnectionAuthDb, MongoCampConfiguration.confTypeString, Some("admin")),
     DefaultSetting(ConfigKeyAuthPrefix, MongoCampConfiguration.confTypeString, Some("mc_")),
     DefaultSetting(ConfigKeyPluginsAllowHttp, MongoCampConfiguration.confTypeBoolean),
+    DefaultSetting(ConfigKeyPluginsPublicRepositories, MongoCampConfiguration.confTypeBoolean),
     DefaultSetting(ConfigKeyPluginsLoadTimeout, MongoCampConfiguration.confTypeDuration),
     DefaultSetting(ConfigKeyAuthAdminPassword, MongoCampConfiguration.confTypeStringOption),
     DefaultSetting(ConfigKeyAuthUsers, MongoCampConfiguration.confTypeStringList),

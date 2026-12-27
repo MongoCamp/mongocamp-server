@@ -1,5 +1,6 @@
 package dev.mongocamp.server.database
 
+import com.mongodb.connection.ConnectionPoolSettings
 import com.mongodb.event.CommandListener
 import com.mongodb.event.ConnectionPoolListener
 import com.typesafe.scalalogging.LazyLogging
@@ -7,9 +8,14 @@ import dev.mongocamp.driver.mongodb.database.DatabaseProvider
 import dev.mongocamp.driver.mongodb.database.MongoConfig
 import dev.mongocamp.driver.mongodb.database.Secret
 import dev.mongocamp.server.config.DefaultConfigurations
+import dev.mongocamp.server.exception.MongoCampException
 import dev.mongocamp.server.library.BuildInfo
 import dev.mongocamp.server.service.ConfigurationRead
+import java.util.concurrent.TimeUnit
+import org.mongodb.scala.ConnectionString
+import org.mongodb.scala.MongoClientSettings
 import scala.collection.mutable.ArrayBuffer
+import sttp.model.StatusCode
 
 object MongoDatabase extends LazyLogging {
 
@@ -28,10 +34,15 @@ object MongoDatabase extends LazyLogging {
   lazy val CollectionNameJobs          = s"${collectionPrefix}jobs"
   lazy val CollectionNameFileLinks     = s"${collectionPrefix}file_links"
 
+  /** The prefix of the collections of Quartz (quartz.properties), it does not follow `AUTH_PREFIX`. */
+  val JobCollectionsPrefix = "mc_jobs_"
+
   /** The users, roles, configurations and other collections that the server keeps for itself (name without the database). */
-  def isServerCollection(name: String): Boolean = {
+  def isServerCollection(name: String): Boolean = isServerCollection(name, collectionPrefix)
+
+  private[server] def isServerCollection(name: String, prefix: String): Boolean = {
     val names = Set(CollectionNameConfiguration, CollectionNameUsers, CollectionNameRoles, CollectionNameTokenCache, CollectionNameRateLimits, CollectionNameJobs, CollectionNameFileLinks)
-    names.contains(name) || (collectionPrefix.nonEmpty && name.startsWith(collectionPrefix))
+    names.contains(name) || name.startsWith(JobCollectionsPrefix) || (prefix.nonEmpty && name.startsWith(prefix))
   }
 
   @volatile private var _databaseProvider: DatabaseProvider = null
@@ -51,22 +62,61 @@ object MongoDatabase extends LazyLogging {
 
   /** A former provider stays open: the collections that were already used keep it. */
   def createNewDatabaseProvider(): DatabaseProvider = synchronized {
+    val connection = connectionUri.map(configOfUri).getOrElse(configOfSettings)
+    logger.trace(s"Creating new DatabaseProvider with connection: $connection")
+    val dbProvider = DatabaseProvider(connection)
+    _databaseProvider = dbProvider
+    dbProvider
+  }
+
+  /** `CONNECTION_URI`, for example for TLS or a replica set. It wins over all other settings of the connection. */
+  def connectionUri: Option[String] =
+    ConfigurationRead.noPublishReader.getConfigValue[Option[String]](DefaultConfigurations.ConfigKeyConnectionUri).flatMap(checkedUri)
+
+  private[server] def checkedUri(text: String): Option[String] = {
+    val uri = Option(text.trim).filter(_.nonEmpty)
+    // the jobs have their own client, both have to use the same database
+    uri.filter(new ConnectionString(_).getDatabase == null).foreach {
+      _ =>
+        throw MongoCampException(
+          s"${DefaultConfigurations.ConfigKeyConnectionUri} needs the name of the database: mongodb://host:27017/mongocamp",
+          StatusCode.PreconditionFailed
+        )
+    }
+    uri
+  }
+
+  private val applicationName = s"${BuildInfo.name}/${BuildInfo.version}"
+
+  private[server] def configOfUri(uri: String): MongoConfig = {
+    val connectionString = new ConnectionString(uri)
+    val settings = MongoClientSettings
+      .builder()
+      // the defaults of the driver library first, the options of the uri win
+      .applyToConnectionPoolSettings(
+        (pool: ConnectionPoolSettings.Builder) => {
+          pool.maxConnectionIdleTime(MongoConfig.DefaultPoolMaxConnectionIdleTime.toLong, TimeUnit.SECONDS).maxSize(MongoConfig.DefaultPoolMaxSize)
+          connectionPoolListener.foreach(pool.addConnectionPoolListener)
+        }
+      )
+      .applyConnectionString(connectionString)
+    commandListener.foreach(settings.addCommandListener)
+    MongoConfig(connectionString.getDatabase, applicationName = applicationName, customClientSettings = Some(settings.build()))
+  }
+
+  private def configOfSettings: MongoConfig = {
     val configRead = ConfigurationRead.noPublishReader
-    val connection = MongoConfig(
+    MongoConfig(
       configRead.getConfigValue[String](DefaultConfigurations.ConfigKeyConnectionDatabase),
       configRead.getConfigValue[String](DefaultConfigurations.ConfigKeyConnectionHost),
       configRead.getConfigValue[Long](DefaultConfigurations.ConfigKeyConnectionPort).toInt,
-      s"${BuildInfo.name}/${BuildInfo.version}",
+      applicationName,
       configRead.getConfigValue[Option[String]](DefaultConfigurations.ConfigKeyConnectionUsername),
       configRead.getConfigValue[Option[String]](DefaultConfigurations.ConfigKeyConnectionPassword).map(Secret(_)),
       configRead.getConfigValue[String](DefaultConfigurations.ConfigKeyConnectionAuthDb),
       connectionPoolListener = connectionPoolListener.toList,
       commandListener = commandListener.toList
     )
-    logger.trace(s"Creating new DatabaseProvider with connection: $connection")
-    val dbProvider = DatabaseProvider(connection)
-    _databaseProvider = dbProvider
-    dbProvider
   }
 
 }

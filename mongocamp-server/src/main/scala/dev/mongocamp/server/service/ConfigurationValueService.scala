@@ -17,6 +17,7 @@ object ConfigurationValueService {
   private val SecretKeys = Set(
     DefaultConfigurations.ConfigKeyAuthSecret,
     DefaultConfigurations.ConfigKeyConnectionPassword,
+    DefaultConfigurations.ConfigKeyConnectionUri,
     DefaultConfigurations.ConfigKeyAuthUsers,
     DefaultConfigurations.ConfigKeyAuthAdminPassword,
     DefaultConfigurations.ConfigKeyHttpClientHeaders,

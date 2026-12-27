@@ -53,4 +53,25 @@ class PluginRepositorySuite extends FunSuite {
     val mirror = coursier.MavenRepository("https://mirror.example.com/maven")
     assertEquals(CoursierModuleService.repositories(List(own), List(mirror)).take(2), List(own, mirror))
   }
+
+  test("a text that is no boolean is an error, not false: AUTH_BASIC=yes must not switch a protection off") {
+    List("yes", "1", "on").foreach(
+      text => intercept[MongoCampException](ConfigurationRead.noPublishReader.convertStringToValue(text, "Boolean", "AUTH_BASIC"))
+    )
+    assertEquals(ConfigurationRead.noPublishReader.convertStringToValue(" TRUE", "Boolean"), true)
+    assertEquals(ConfigurationRead.noPublishReader.convertStringToValue("false", "Boolean"), false)
+  }
+
+  test("the password of a repository can contain : and @") {
+    def loginOf(text: String) = {
+      val repository = dev.mongocamp.server.plugin.coursier.Repository.mvn(text)
+      (repository.root, repository.authentication.map(login => (login.userOpt.getOrElse(""), login.passwordOpt.getOrElse(""))))
+    }
+    assertEquals(loginOf("user:pass@https://repo.example.com/maven"), ("https://repo.example.com/maven", Some(("user", "pass"))))
+    assertEquals(loginOf("user:p@ss:w@rd@https://repo.example.com/maven"), ("https://repo.example.com/maven", Some(("user", "p@ss:w@rd"))))
+    assertEquals(loginOf("https://repo.example.com/maven"), ("https://repo.example.com/maven", None))
+    List("user@https://repo.example.com", ":pass@https://repo.example.com", "https://user:pass@repo.example.com", "repo.example.com").foreach(
+      text => intercept[MongoCampException](dev.mongocamp.server.plugin.coursier.Repository.mvn(text))
+    )
+  }
 }

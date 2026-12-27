@@ -43,7 +43,7 @@ private[service] object ConfigurationTypeConverter {
       case MongoCampConfiguration.confTypeLongList     => list[Long]
       case MongoCampConfiguration.confTypeDurationList => list[String].map(duration)
       case MongoCampConfiguration.confTypeString       => stringValue
-      case MongoCampConfiguration.confTypeBoolean      => text.toBooleanOption.getOrElse(false)
+      case MongoCampConfiguration.confTypeBoolean      => text.toBooleanOption.getOrElse(notConvertible)
       case MongoCampConfiguration.confTypeDouble       => text.toDoubleOption.getOrElse(notConvertible)
       case MongoCampConfiguration.confTypeLong         => text.toLongOption.getOrElse(notConvertible)
       case MongoCampConfiguration.confTypeDuration     => duration(text)

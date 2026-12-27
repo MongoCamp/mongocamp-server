@@ -1,5 +1,6 @@
 package dev.mongocamp.server.tests
 
+import dev.mongocamp.server.plugin.JobPlugin
 import dev.mongocamp.server.test.client.api.JobsApi
 import dev.mongocamp.server.test.client.model.JobConfig
 import dev.mongocamp.server.test.CountingTestJob
@@ -11,8 +12,10 @@ class JobSuite extends MongoCampBaseServerSuite {
   lazy val jobsApi: JobsApi = JobsApi()
 
   test("check pre triggered job was running".tag(ServerInProcess)) {
-    // test fails sometime if only JobSuite is running
     executeRequestToResponse(jobsApi.possibleJobsList("", "", adminBearerToken, "")())
+    // it runs every five seconds, the server can have started just now
+    val end = System.currentTimeMillis() + 20000
+    while (CountingTestJob.counter == 0 && System.currentTimeMillis() < end) Thread.sleep(100)
     assertEquals(CountingTestJob.counter > 0, true)
   }
 
@@ -128,4 +131,26 @@ class JobSuite extends MongoCampBaseServerSuite {
     assertEquals(response.header("x-error-message").get, "user not authorized for request")
   }
 
+  test("an update that fails keeps the job, a rename moves it".tag(ServerInProcess)) {
+    def keys = JobPlugin.jobsList().filter(_.group == "UpdateGroup").map(_.name).toSet
+    val className = "dev.mongocamp.server.test.CountingTestJob"
+    val user      = dev.mongocamp.server.model.auth.UserInformation("admin", "", None, List())
+    def config(name: String, cron: String) = dev.mongocamp.server.model.JobConfig(name, className, "", cron, "UpdateGroup", 1)
+    val cron = "0 0 0 1 1 ? 2099"
+    JobPlugin.addJob(config("first", cron))
+    JobPlugin.addJob(config("second", cron))
+    // the trigger would never fire, the scheduler refuses it
+    intercept[Exception](JobPlugin.updateJob(user, "UpdateGroup", "first", config("first", "0 0 0 1 1 ? 2001")))
+    intercept[Exception](JobPlugin.updateJob(user, "UpdateGroup", "first", config("renamed", "0 0 0 1 1 ? 2001")))
+    intercept[Exception](JobPlugin.updateJob(user, "UpdateGroup", "first", config("second", cron)))
+    assertEquals(keys, Set("first", "second"))
+    assertEquals(JobPlugin.getTriggerList("UpdateGroup", "first").size, 1)
+    assert(JobPlugin.updateJob(user, "UpdateGroup", "first", config("first", "0 0 0 2 1 ? 2099")))
+    assertEquals(JobPlugin.jobsList().find(job => job.group == "UpdateGroup" && job.name == "first").map(_.cronExpression), Some("0 0 0 2 1 ? 2099"))
+    assertEquals(JobPlugin.getTriggerList("UpdateGroup", "first").size, 1)
+    assert(JobPlugin.updateJob(user, "UpdateGroup", "first", config("renamed", cron)))
+    assertEquals(keys, Set("renamed", "second"))
+    intercept[dev.mongocamp.server.exception.MongoCampException](JobPlugin.executeJob("UpdateGroup", "first"))
+    keys.foreach(JobPlugin.deleteJob(user, "UpdateGroup", _))
+  }
 }

@@ -142,7 +142,14 @@ trait ConfigurationRead extends LazyLogging {
     checkEnv(configKey)
     // a stored configuration takes the variable at its first use, a wrong one has to stop the start
     if (ConfigurationTypeConverter.TextTypes.contains(configType)) loadEnvValue(configKey).foreach(convertStringToValue(_, configType, configKey))
-    if (getConfigFromDatabase(configKey).isEmpty) {
+    val stored = getConfigFromDatabase(configKey)
+    // a plugin whose default was not found has stored an entry without a value
+    val withoutValue = value.isDefined && stored.exists(_.value == null)
+    if (withoutValue) {
+      ConfigDao().deleteOne(Map("key" -> configKey)).result()
+      ConfigurationRead.invalidate(configKey)
+    }
+    if (stored.isEmpty || withoutValue) {
       val dbConfiguration: MongoCampConfiguration = convertToDbConfiguration(configKey, configType, value, comment, needsRestartForActivation)
       val configToInsert: MongoCampConfiguration = {
         try {
