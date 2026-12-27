@@ -25,7 +25,7 @@ case "$AREA" in
   protection)
     FILES="$PROTECTION"
     [ -z "$PREFIX" ] || FILES="service/$PREFIX*.scala"
-    SUITES="Aggregat* SecretFields* CollectionName* CollectionGrant* CollectionRename* OtherDatabase* FileLink* GrantDenied* Security* ConfigurationValue* ConfigSuite FormerDefaults* RequestLimit* ReviewFindings* SecondReview* InvalidPathValue*"
+    SUITES="Aggregat* SecretFields* PluginRepository* CollectionName* CollectionGrant* CollectionRename* OtherDatabase* FileLink* GrantDenied* Security* ConfigurationValue* ConfigSuite FormerDefaults* RequestLimit* ReviewFindings* SecondReview* InvalidPathValue*"
     ;;
   converter)
     FILES="converter/$PREFIX*.scala"
