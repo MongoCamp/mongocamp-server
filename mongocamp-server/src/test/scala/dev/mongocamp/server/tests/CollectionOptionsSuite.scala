@@ -160,4 +160,15 @@ class CollectionOptionsSuite extends MongoCampBaseServerSuite {
     assertEquals(error.statusCode.code, 404)
   }
 
+  test("the options of the collections of a bucket cannot be changed") {
+    val files = "optionsBucket.files"
+    MongoDatabase.databaseProvider.dao(files).insertOne(Map("filename" -> "a.txt")).result()
+    try {
+      val response = executeRequest(optionsApi.modifyCollectionOptions("", "", adminBearerToken, "")(files, json("""{"validationLevel": "off"}""")))
+      assertEquals(response.code.code, 400)
+      assertEquals(response.header("x-error-message"), Some("the collection belongs to the server or to a bucket and cannot be changed here"))
+    }
+    finally MongoDatabase.databaseProvider.dao(files).drop().result()
+  }
+
 }
