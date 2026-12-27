@@ -176,7 +176,7 @@ jobs:
   vulnerability_scanner:
     # latest is only there after the image for arm64
     needs: [ release, image-arm64 ]
-    if: ${{ !cancelled() && needs.release.result == 'success' }}
+    if: ${{ !cancelled() && needs.release.result == 'success' && needs.image-arm64.result != 'failure' }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
