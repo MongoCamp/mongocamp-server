@@ -104,4 +104,24 @@ class CollectionOptionsServiceSuite extends munit.FunSuite {
     val options = CollectionOptionsService.parseOptions(BsonDocument.parse("""{"name": "plain", "type": "collection", "options": {}}"""))
     assertEquals(options, CollectionOptions(capped = Some(false)))
   }
+
+  test("the ends of the strength of a collation") {
+    List(1, 5).foreach(strength => CollectionOptionsService.checkForCreate(CollectionOptions(collation = Some(CollectionCollation("en", Some(strength))))))
+    List(0, 6).foreach(strength => assert(refused(CollectionOptions(collation = Some(CollectionCollation("en", Some(strength))))).contains("strength")))
+    assert(refused(CollectionOptions(capped = Some(true), sizeInBytes = Some(4096), maxDocuments = Some(-1))).contains("maxDocuments"))
+  }
+
+  test("the values of a validator keep their types, the size is only for a capped collection") {
+    val options = CollectionOptionsService.parseOptions(
+      BsonDocument.parse(
+        """{"options": {"capped": false, "size": 4096, "max": 5, "collation": {"locale": "en", "caseLevel": true, "numericOrdering": true},
+          |"validator": {"text": "a", "yes": true, "int": 5, "long": {"$numberLong": "6"}, "double": 1.5, "nothing": null, "list": [1, "b", {"c": false}]}}}""".stripMargin
+      )
+    )
+    assertEquals((options.sizeInBytes, options.maxDocuments), (None, None))
+    assertEquals(options.collation.map(c => (c.caseLevel, c.numericOrdering)), Some((Some(true), Some(true))))
+    val expected = Map[String, Any]("text" -> "a", "yes" -> true, "int" -> 5, "long" -> 6L, "double" -> 1.5, "nothing" -> null, "list" -> List(1, "b", Map("c" -> false)))
+    assertEquals(options.validator, Some(expected))
+  }
+
 }

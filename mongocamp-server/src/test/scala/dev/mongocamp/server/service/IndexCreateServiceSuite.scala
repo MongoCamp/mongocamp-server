@@ -104,4 +104,22 @@ class IndexCreateServiceSuite extends munit.FunSuite {
     assertEquals(options.getCollation.getLocale, "de")
     assertEquals(options.getPartialFilterExpression.toBsonDocument().getBoolean("active").getValue, true)
   }
+
+  test("the bounds of a 2d index and the options of a text index are not mixed up") {
+    val bounds = options(_.copy(max = Some(180), min = Some(-90)))
+    assertEquals((bounds.getMax.doubleValue(), bounds.getMin.doubleValue()), (180.0, -90.0))
+    val plain = options(identity)
+    assertEquals((plain.getMax, plain.getMin, plain.isUnique, plain.isSparse, plain.isHidden), (null, null, false, false, false))
+  }
+
+  test("an index of the database without options stays without, a text index keeps its own") {
+    val plain = IndexCreateService.optionsFromIndexDocument(fromDatabase("""{"v": 2, "key": {"a": 1}, "name": "a_1", "unique": false}"""))
+    assertEquals((plain.isUnique, plain.isSparse, plain.isHidden), (false, false, false))
+    val text = IndexCreateService.optionsFromIndexDocument(
+      fromDatabase("""{"v": 2, "key": {"_fts": "text", "_ftsx": 1}, "name": "t", "weights": {"a": 3}, "default_language": "german", "language_override": "lang", "textIndexVersion": 3}""")
+    )
+    assertEquals(text.getWeights.toBsonDocument().getInt32("a").getValue, 3)
+    assertEquals((text.getDefaultLanguage, text.getLanguageOverride, text.getTextVersion.intValue()), ("german", "lang", 3))
+  }
+
 }
