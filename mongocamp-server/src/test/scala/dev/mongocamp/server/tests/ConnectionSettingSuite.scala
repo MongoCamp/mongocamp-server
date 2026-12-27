@@ -39,7 +39,22 @@ class ConnectionSettingSuite extends MongoCampBaseServerSuite {
     assertEquals(MongoDatabase.checkedUri("mongodb://localhost/data"), Some("mongodb://localhost/data"))
     val error = intercept[MongoCampException](MongoDatabase.checkedUri("mongodb://user:secret@localhost:27017"))
     assert(!error.getMessage.contains("secret"))
+    val notEncoded = intercept[MongoCampException](MongoDatabase.checkedUri("mongodb://user:sec/ret@localhost:27017/data"))
+    assert(!notEncoded.getMessage.contains("sec/") && !notEncoded.getMessage.contains("user"), notEncoded.getMessage)
     assertEquals(ConfigurationValueService.masked(DefaultConfigurations.ConfigKeyConnectionUri, "mongodb://user:secret@a/b"), ConfigurationValueService.Mask)
+  }
+
+  test("a boolean setting that is not stored takes the text of its variable") {
+    val key = "TEST_NOT_STORED_BOOLEAN"
+    try
+      List("false" -> false, "true" -> true).foreach {
+        (text, value) =>
+          System.setProperty(key, text)
+          ConfigurationService.registerNonPersistentConfig(key, MongoCampConfiguration.confTypeBoolean)
+          assertEquals(ConfigurationService.getConfigValue[Boolean](key), value)
+          ConfigurationService.removeConfig(key)
+      }
+    finally System.clearProperty(key)
   }
 
   test("a default of a plugin replaces an entry without a value, not one with a value") {

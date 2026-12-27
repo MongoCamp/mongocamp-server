@@ -106,6 +106,10 @@ private[server] trait ServerLifecycle extends RestServer {
     serverPluginsToActivate
       .map(
         plugin => {
+          val thread      = Thread.currentThread()
+          val classLoader = thread.getContextClassLoader
+          // the libraries of a plugin of the plugins directory find their reference.conf only with its class loader
+          thread.setContextClassLoader(plugin.getClass.getClassLoader)
           try plugin.activate()
           catch {
             // a missing plugin can be a missing protection, so the server does not start without it
@@ -113,6 +117,7 @@ private[server] trait ServerLifecycle extends RestServer {
               logger.error(s"the plugin ${plugin.getClass.getName} could not be activated, PLUGINS_IGNORED starts the server without it", e)
               throw e
           }
+          finally thread.setContextClassLoader(classLoader)
           EventSystem.publish(PluginLoadedEvent(plugin.getClass.getName, "ServerPlugin"))
           plugin
         }

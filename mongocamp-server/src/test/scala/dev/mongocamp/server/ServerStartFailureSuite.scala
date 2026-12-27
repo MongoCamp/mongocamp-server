@@ -17,9 +17,10 @@ class ServerStartFailureSuite extends FunSuite {
 
   test("an error before the server listens ends the process") {
     for {
-      thrown <- exitCodeOf(throw new IllegalArgumentException("wrong setting"))
-      failed <- exitCodeOf(Future.failed(new java.net.BindException("port in use")))
-    } yield assertEquals((thrown, failed), (Some(1), Some(1)))
+      thrown  <- exitCodeOf(throw new IllegalArgumentException("wrong setting"))
+      failed  <- exitCodeOf(Future.failed(new java.net.BindException("port in use")))
+      linkage <- exitCodeOf(throw new NoClassDefFoundError("library of a plugin"))
+    } yield assertEquals((thrown, failed, linkage), (Some(1), Some(1), Some(1)))
   }
 
   test("a started server goes on, also if a callback after the start failed") {

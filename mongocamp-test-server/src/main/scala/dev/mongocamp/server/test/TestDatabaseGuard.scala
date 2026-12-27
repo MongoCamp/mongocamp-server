@@ -31,7 +31,12 @@ object TestDatabaseGuard {
               )
         )
       // a plugin can write to a new container before this check
-      requireTestDatabase(MongoTestServer.isOwnContainer || marker.count().result() > 0, collections, sys.env.get(AllowVariable).contains("true"))
+      val ownContainer = MongoTestServer.isOwnContainer(
+        MongoDatabase.connectionUri,
+        ConfigurationRead.noPublishReader.getConfigValue[String](DefaultConfigurations.ConfigKeyConnectionHost),
+        ConfigurationRead.noPublishReader.getConfigValue[Long](DefaultConfigurations.ConfigKeyConnectionPort)
+      )
+      requireTestDatabase(ownContainer || marker.count().result() > 0, collections, sys.env.get(AllowVariable).contains("true"))
       if (marker.count().result() == 0) marker.insertOne(Map("usedByTests" -> true)).result()
       checked = true
     }

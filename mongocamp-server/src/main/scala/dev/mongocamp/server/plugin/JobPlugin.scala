@@ -224,7 +224,9 @@ object JobPlugin extends ServerPlugin with LazyLogging {
         else {
           try scheduleJob(newJob, replace = true)
           catch {
-            case e: SchedulerException => throw MongoCampException.badRequestException(s"${newJob.name} could not be scheduled: ${e.getMessage}")
+            // an error of the database is no wrong request
+            case e: JobPersistenceException => throw e
+            case e: SchedulerException      => throw MongoCampException.badRequestException(s"${newJob.name} could not be scheduled: ${e.getMessage}")
           }
           true
         }
