@@ -290,4 +290,12 @@ class FileSuite extends MongoCampBaseServerSuite {
     val response = executeRequest(api.deleteFile("", "", adminBearerToken, "")(BucketNameSample, "not-an-object-id"))
     assertEquals(response.code.code, 400)
   }
+
+  test("an update of an unknown file is a 404, one without changes a 400") {
+    def update(id: String, request: UpdateFileInformationRequest) =
+      executeRequest(api.updateFileInformation("", "", adminBearerToken, "")(BucketNameSample, id, request)).code.code
+    val unknown = "507f1f77bcf86cd799439011"
+    assertEquals(update(unknown, UpdateFileInformationRequest(Some("name"), None)), 404)
+    assertEquals(update(unknown, UpdateFileInformationRequest(None, None)), 400)
+  }
 }
