@@ -122,4 +122,15 @@ class ExtendedJsonConverterSuite extends munit.FunSuite {
     assert(!error.getMessage.contains("end"), error.getMessage)
   }
 
+  test("a part of a wrapper that is missing or has the wrong type is a bad request") {
+    refused("$numberDouble", true)
+    refused("$numberDecimal", 1.5)
+    refused("$binary", Map("subType" -> "00"))
+    refused("$binary", Map("base64" -> "AQID"))
+    refused("$regularExpression", Map("options" -> "i"))
+    refused("$uuid", 5)
+    assertEquals(convert("$numberDouble", 2), new BsonDouble(2.0))
+    assertEquals(convert("$minKey", "1"), new BsonMinKey())
+  }
+
 }
