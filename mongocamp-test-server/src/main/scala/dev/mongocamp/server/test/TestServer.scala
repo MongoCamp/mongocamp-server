@@ -4,6 +4,7 @@ import better.files.File
 import com.typesafe.scalalogging.LazyLogging
 import dev.mongocamp.server.database.TestAdditions
 import dev.mongocamp.server.service.ReflectionService
+import dev.mongocamp.server.service.TestSettings
 import dev.mongocamp.server.test.client.api.SystemApi
 import dev.mongocamp.server.RestServer
 import java.net.ServerSocket
@@ -41,6 +42,7 @@ object TestServer extends LazyLogging {
       try {
         if (!mongoServerStarted && externalServerUrl.isDefined) {
           MongoTestServer.useLocalRunningMongoDb()
+          TestSettings.forget()
           // the tests prepare and check their data in the database of the server
           server.registerMongoCampServerDefaultConfigs()
           mongoServerStarted = true
@@ -49,6 +51,7 @@ object TestServer extends LazyLogging {
           Future.successful {
             MongoTestServer.startMongoDatabase()
             setPort()
+            TestSettings.forget()
             server.registerMongoCampServerDefaultConfigs()
             server.registerServerShutdownCallBacks(
               () => _serverRunning = false
