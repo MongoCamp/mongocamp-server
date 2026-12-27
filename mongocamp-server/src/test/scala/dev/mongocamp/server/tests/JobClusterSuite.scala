@@ -1,5 +1,6 @@
 package dev.mongocamp.server.tests
 
+import dev.mongocamp.server.jobs.BrokenTriggers
 import better.files.Resource
 import dev.mongocamp.driver.mongodb._
 import dev.mongocamp.server.database.MongoDatabase
@@ -372,6 +373,32 @@ class JobClusterSuite extends MongoCampBaseServerSuite {
     }
     finally {
       scheduler.deleteJob(new JobKey("unreadable", "cluster"))
+      scheduler.shutdown(true)
+    }
+  }
+
+  test("broken triggers are released once for a database") {
+    val scheduler = newScheduler("released", classOf[MongoDbJdbcDelegate])
+    val key       = new TriggerKey("released", "cluster")
+    def break(): Unit = {
+      MongoDatabase.databaseProvider
+        .collection(s"${tablePrefix}TRIGGERS")
+        .updateMany(Document("TRIGGER_NAME" -> "released"), Document("$set" -> Document("TRIGGER_STATE" -> "ERROR")))
+        .result()
+      assertEquals(scheduler.getTriggerState(key), Trigger.TriggerState.ERROR)
+    }
+    try {
+      scheduleEvery(scheduler, "released", 60000)
+      BrokenTriggers.collection.deleteOne(Document("_id" -> BrokenTriggers.MarkerId)).result()
+      break()
+      BrokenTriggers.releaseOnce(scheduler)
+      assertEquals(scheduler.getTriggerState(key), Trigger.TriggerState.NORMAL)
+      break()
+      BrokenTriggers.releaseOnce(scheduler)
+      assertEquals(scheduler.getTriggerState(key), Trigger.TriggerState.ERROR)
+    }
+    finally {
+      scheduler.deleteJob(new JobKey("released", "cluster"))
       scheduler.shutdown(true)
     }
   }
