@@ -1,9 +1,19 @@
 package dev.mongocamp.server.tests
 
+import dev.mongocamp.server.database.paging.MongoPaginatedFilter
+import dev.mongocamp.server.database.paging.PaginationInfo
+import dev.mongocamp.server.database.DocumentCount
+import dev.mongocamp.server.database.MongoDatabase
 import dev.mongocamp.server.test.client.api.CollectionApi
 import dev.mongocamp.server.test.client.api.DocumentApi
 import dev.mongocamp.server.test.client.api.DocumentCountApi
 import dev.mongocamp.server.test.MongoCampBaseServerSuite
+import io.circe.Decoder
+import org.mongodb.scala.bson.collection.immutable.Document
+import org.mongodb.scala.model.Filters
+import scala.concurrent.duration.Duration
+import scala.concurrent.duration.DurationInt
+import scala.concurrent.Await
 
 class DocumentCountSuite extends MongoCampBaseServerSuite {
 
@@ -64,6 +74,23 @@ class DocumentCountSuite extends MongoCampBaseServerSuite {
   test("a user with a read grant can count") {
     val response = executeRequest(count(token = testUserBearerToken, name = "accounts"))
     assertEquals(response.code.code, 200)
+  }
+
+  test("a $where inside of an $or is counted as a find accepts it") {
+    val filter = Filters.or(Filters.equal("name", "a"), Filters.where("this.age == 30"))
+    val dao    = MongoDatabase.databaseProvider.dao(collection)
+    assertEquals(Await.result(DocumentCount.count(dao, filter, Duration.Zero), 20.seconds), 2L)
+  }
+
+  test("a page by number of a list of the server has the count") {
+    val dao = MongoDatabase.databaseProvider.dao(collection)
+    val page = MongoPaginatedFilter(dao)(using
+      Decoder.decodeJsonObject.map(
+        _ => Document()
+      )
+    ).paginate(2L, 2L)
+    assertEquals(page.paginationInfo, PaginationInfo(5L, 2L, 2L))
+    assertEquals(page.databaseObjects.size, 2)
   }
 
   test("cleanup") {
