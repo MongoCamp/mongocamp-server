@@ -10,29 +10,17 @@ import dev.mongocamp.server.event.index.CreateIndexEvent
 import dev.mongocamp.server.event.index.DropIndexEvent
 import dev.mongocamp.server.event.user.UpdateUserRoleEvent
 import dev.mongocamp.server.event.Event
-import dev.mongocamp.server.event.EventSystem
 import dev.mongocamp.server.exception.MongoCampException
 import dev.mongocamp.server.service.ConfigurationService
 import dev.mongocamp.server.test.MongoCampBaseServerSuite
 import dev.mongocamp.server.test.TestServer
-import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
-import org.apache.pekko.actor.Actor
-import org.apache.pekko.actor.Props
 import org.bson.BsonDocument
 import org.joda.time.DateTime
 import scala.concurrent.duration.DurationInt
 import sttp.client3._
 import sttp.model.Method
 import sttp.model.Uri
-
-object ReviewFindingsSuite {
-  val events = new LinkedBlockingQueue[Event]()
-
-  class Listener extends Actor {
-    override def receive: Receive = { case event: Event => events.add(event) }
-  }
-}
 
 class ReviewFindingsSuite extends MongoCampBaseServerSuite {
 
@@ -163,9 +151,9 @@ class ReviewFindingsSuite extends MongoCampBaseServerSuite {
   }
 
   test("changes of indexes and roles tell who changed what") {
-    EventSystem.subscribe(EventSystem.startActor(Props(new ReviewFindingsSuite.Listener), s"reviewEvents-${System.nanoTime()}"), classOf[Event])
+    val events = EventQueue.subscribe(classOf[Event])
     def next[E](check: PartialFunction[Event, E]): Option[E] =
-      Iterator.continually(ReviewFindingsSuite.events.poll(10, TimeUnit.SECONDS)).takeWhile(_ != null).collectFirst(check)
+      Iterator.continually(events.poll(10, TimeUnit.SECONDS)).takeWhile(_ != null).collectFirst(check)
     ok(send(Method.PUT, "/mongodb/collections/reviewEvents/index", """{"keys":{"a":1},"indexOptionsRequest":{"name":"byA"}}"""))
     assertEquals(next { case e: CreateIndexEvent => (e.userInformation.userId, e.collection, e.indexName) }, Some((TestAdditions.adminUser, "reviewEvents", "byA")))
     ok(send(Method.DELETE, "/mongodb/collections/reviewEvents/index/byA"))

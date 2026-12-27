@@ -4,7 +4,6 @@ import dev.mongocamp.driver.mongodb._
 import dev.mongocamp.server.database.MongoDatabase
 import dev.mongocamp.server.database.TestAdditions
 import dev.mongocamp.server.event.document.UpdateDocumentEvent
-import dev.mongocamp.server.event.EventSystem
 import dev.mongocamp.server.exception.MongoCampException
 import dev.mongocamp.server.interceptor.cors.Cors
 import dev.mongocamp.server.model.auth.Grant
@@ -15,22 +14,11 @@ import dev.mongocamp.server.service.ConfigurationService
 import dev.mongocamp.server.service.ConfigurationValueService
 import dev.mongocamp.server.test.MongoCampBaseServerSuite
 import dev.mongocamp.server.test.TestServer
-import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
-import org.apache.pekko.actor.Actor
-import org.apache.pekko.actor.Props
 import org.mongodb.scala.documentToUntypedDocument
 import sttp.client3._
 import sttp.model.Method
 import sttp.model.Uri
-
-object SecurityBypassSuite {
-  val updates = new LinkedBlockingQueue[UpdateDocumentEvent]()
-
-  class UpdateListener extends Actor {
-    override def receive: Receive = { case event: UpdateDocumentEvent => updates.add(event) }
-  }
-}
 
 /** Other ways to the data that a grant for all collections or a masked field protects. */
 class SecurityBypassSuite extends MongoCampBaseServerSuite {
@@ -105,12 +93,13 @@ class SecurityBypassSuite extends MongoCampBaseServerSuite {
   }
 
   test("the events of an update do not contain secret fields") {
-    EventSystem.subscribe(EventSystem.startActor(Props(new SecurityBypassSuite.UpdateListener), s"securityUpdates-${System.nanoTime()}"), classOf[UpdateDocumentEvent])
+    val updates = EventQueue.subscribe(classOf[UpdateDocumentEvent])
     val path = "/mongodb/collections/mc_configuration/documents"
     def former(): Map[String, Any] = {
-      val event = SecurityBypassSuite.updates.poll(10, TimeUnit.SECONDS)
-      assert(event != null, "no event")
-      event.oldValues.head
+      updates.poll(10, TimeUnit.SECONDS) match {
+        case event: UpdateDocumentEvent => event.oldValues.head
+        case _                          => fail("no event")
+      }
     }
     assertEquals(send(Method.PATCH, s"$path/many/update", Some("""{"document":{"$set":{"mark":1}},"filter":{"key":"AUTH_SECRET"}}"""))._1, 200)
     val many = former()

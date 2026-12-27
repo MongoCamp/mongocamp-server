@@ -8,8 +8,6 @@ import dev.mongocamp.server.database.MongoDatabase
 import dev.mongocamp.server.database.TestAdditions
 import dev.mongocamp.server.event.document.DeleteDocumentEvent
 import dev.mongocamp.server.event.document.UpdateDocumentEvent
-import dev.mongocamp.server.event.Event
-import dev.mongocamp.server.event.EventSystem
 import dev.mongocamp.server.exception.MongoCampException
 import dev.mongocamp.server.model.auth.Login
 import dev.mongocamp.server.route.DocumentImportRoutes
@@ -22,11 +20,8 @@ import dev.mongocamp.server.test.MongoCampBaseServerSuite
 import dev.mongocamp.server.test.TestServer
 import dev.mongocamp.server.ActorHandler
 import io.circe.generic.auto._
-import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
-import org.apache.pekko.actor.Actor
 import org.apache.pekko.actor.ActorSystem
-import org.apache.pekko.actor.Props
 import org.apache.pekko.stream.scaladsl.Sink
 import org.apache.pekko.stream.scaladsl.Source
 import org.mongodb.scala.bson.collection.immutable.Document
@@ -130,10 +125,7 @@ class RequestLimitSuite extends MongoCampBaseServerSuite {
   }
 
   test("the events of update and delete many have all old values, in parts".tag(ServerInProcess)) {
-    val events = new LinkedBlockingQueue[Event]()
-    val actor  = EventSystem.startActor(Props(new RequestLimitSuite.QueueActor(events)), s"requestLimitSuite-${System.nanoTime()}")
-    EventSystem.subscribe(actor, classOf[UpdateDocumentEvent])
-    EventSystem.subscribe(actor, classOf[DeleteDocumentEvent])
+    val events = EventQueue.subscribe(classOf[UpdateDocumentEvent], classOf[DeleteDocumentEvent])
     val dao = MongoDatabase.databaseProvider.dao("requestLimitEvents")
     dao
       .insertMany(
@@ -334,13 +326,5 @@ class RequestLimitSuite extends MongoCampBaseServerSuite {
     lookups.foreach(
       lookup => assert(lookup.getStringValue("planSummary").contains("IXSCAN"), lookup.toString)
     )
-  }
-}
-
-object RequestLimitSuite {
-  class QueueActor(events: LinkedBlockingQueue[Event]) extends Actor {
-    override def receive: Receive = {
-      case e: Event => events.add(e)
-    }
   }
 }

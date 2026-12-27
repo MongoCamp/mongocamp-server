@@ -7,27 +7,15 @@ import dev.mongocamp.server.database.MongoDaoHolder.userDao
 import dev.mongocamp.server.database.MongoDatabase
 import dev.mongocamp.server.database.TestAdditions
 import dev.mongocamp.server.event.http.HttpRequestCompletedEvent
-import dev.mongocamp.server.event.EventSystem
 import dev.mongocamp.server.exception.MongoCampException
 import dev.mongocamp.server.service.ConfigurationService
 import dev.mongocamp.server.service.ConfigurationValueService
 import dev.mongocamp.server.test.MongoCampBaseServerSuite
 import dev.mongocamp.server.test.TestServer
-import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
-import org.apache.pekko.actor.Actor
-import org.apache.pekko.actor.Props
 import sttp.client3._
 import sttp.model.Method
 import sttp.model.Uri
-
-object SecurityOperationSuite {
-  val requests = new LinkedBlockingQueue[HttpRequestCompletedEvent]()
-
-  class RequestListener extends Actor {
-    override def receive: Receive = { case event: HttpRequestCompletedEvent => requests.add(event) }
-  }
-}
 
 class SecurityOperationSuite extends MongoCampBaseServerSuite {
 
@@ -50,10 +38,12 @@ class SecurityOperationSuite extends MongoCampBaseServerSuite {
   }
 
   test("a client cannot choose the address in the request events") {
-    EventSystem.subscribe(EventSystem.startActor(Props(new SecurityOperationSuite.RequestListener), s"securityRequests-${System.nanoTime()}"), classOf[HttpRequestCompletedEvent])
+    val requests = EventQueue.subscribe(classOf[HttpRequestCompletedEvent])
     TestAdditions.backend.send(basicRequest.get(Uri.unsafeParse(TestServer.serverBaseUrl + "/version")).header("X-Forwarded-For", "6.6.6.6"))
     // other suites can send requests in the same server
-    val event = Iterator.continually(SecurityOperationSuite.requests.poll(10, TimeUnit.SECONDS)).takeWhile(_ != null).find(_.uri.endsWith("/version"))
+    val event = Iterator.continually(requests.poll(10, TimeUnit.SECONDS)).takeWhile(_ != null).collectFirst {
+      case e: HttpRequestCompletedEvent if e.uri.endsWith("/version") => e
+    }
     assert(event.isDefined, "no event")
     assert(Set("127.0.0.1", "0:0:0:0:0:0:0:1", "::1").contains(event.get.remoteAddress), event.get.remoteAddress)
   }
