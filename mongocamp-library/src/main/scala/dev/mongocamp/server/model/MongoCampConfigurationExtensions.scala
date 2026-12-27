@@ -65,6 +65,15 @@ object MongoCampConfigurationExtensions {
         if (mongoCampConfiguration.configType.equalsIgnoreCase(confTypeDuration)) {
           Duration(mongoCampConfiguration.value.toString)
         }
+        else if (mongoCampConfiguration.configType.toLowerCase().startsWith("option") && mongoCampConfiguration.value != null) {
+          // the database holds the value without the Option around it
+          mongoCampConfiguration.value match {
+            case text: String if mongoCampConfiguration.configType.equalsIgnoreCase(confTypeDurationOption) => Some(Duration(text))
+            case number: Int if mongoCampConfiguration.configType.equalsIgnoreCase(confTypeLongOption)      => Some(number.toLong)
+            case other if valueClass.isInstance(other)                                                      => Some(other)
+            case _                                                                                          => None
+          }
+        }
         else if (
           mongoCampConfiguration.configType.equalsIgnoreCase(MongoCampConfiguration.confTypeDurationList) && mongoCampConfiguration.value
             .isInstanceOf[List[?]]
