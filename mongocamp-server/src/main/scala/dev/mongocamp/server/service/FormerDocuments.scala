@@ -4,6 +4,7 @@ import com.typesafe.scalalogging.LazyLogging
 import dev.mongocamp.driver.mongodb._
 import dev.mongocamp.driver.mongodb.MongoDAO
 import dev.mongocamp.server.database.LongOperation
+import dev.mongocamp.server.database.ReadBatch
 import dev.mongocamp.server.ActorHandler
 import java.io.BufferedInputStream
 import java.io.DataInputStream
@@ -36,8 +37,6 @@ object FormerDocuments extends LazyLogging {
   // a part ends at 100 documents or 4 MiB, a single document can be greater
   private val PartBytes = 4L * 1024 * 1024
 
-  private val ReadBatchSize = 1000
-
   private val codec = new BsonDocumentCodec()
 
   /** Reads the documents, runs `write` and calls `publish` for every part with the result of the write and the documents. Without a document there is one
@@ -47,7 +46,7 @@ object FormerDocuments extends LazyLogging {
     val parts = new Parts
     try {
       implicit val system: ActorSystem = ActorHandler.requestActorSystem
-      val reading = Source.fromPublisher(dao.collection.find(filter).batchSize(ReadBatchSize).maxTime(LongOperation.MaxWait)).runForeach(parts.add)
+      val reading = Source.fromPublisher(dao.collection.find(filter).batchSize(ReadBatch.size(dao)).maxTime(LongOperation.MaxWait)).runForeach(parts.add)
       Await.result(reading, LongOperation.MaxWait)
       parts.finish()
       val result    = write
