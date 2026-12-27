@@ -266,5 +266,5 @@ object DocumentManyRoutes extends CollectionBaseRoute {
     }
   }
 
-  def listOfManyEndpoints(): List[ServerEndpoint[PekkoStreams with WebSockets, Future]] = List(insertManyEndpoint, updateManyEndpoint, deleteManyEndpoint)
+  def listOfManyEndpoints(): List[ServerEndpoint[PekkoStreams & WebSockets, Future]] = List(insertManyEndpoint, updateManyEndpoint, deleteManyEndpoint)
 }

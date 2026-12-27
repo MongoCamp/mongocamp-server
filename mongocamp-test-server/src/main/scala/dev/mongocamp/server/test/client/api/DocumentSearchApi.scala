@@ -35,9 +35,9 @@ class DocumentSearchApi(baseUrl: String) extends ClientCirceSchema {
           searchRequest.filter.map(
             f => "filter" -> Json.fromString(f)
           ),
-          Some("sort"       -> Json.arr(searchRequest.sort.map(Json.fromString): _*)),
-          Some("projection" -> Json.arr(searchRequest.projection.map(Json.fromString): _*))
-        ).flatten: _*
+          Some("sort"       -> Json.arr(searchRequest.sort.map(Json.fromString)*)),
+          Some("projection" -> Json.arr(searchRequest.projection.map(Json.fromString)*))
+        ).flatten*
       )
       .noSpaces
     basicRequest

@@ -15,7 +15,7 @@ object EventQueue {
     }
   }
 
-  def subscribe(classes: Class[_ <: Event]*): LinkedBlockingQueue[Event] = {
+  def subscribe(classes: Class[? <: Event]*): LinkedBlockingQueue[Event] = {
     val events   = new LinkedBlockingQueue[Event]()
     val listener = EventSystem.startActor(Props(new Listener(events)), s"eventQueue-${System.nanoTime()}")
     classes.foreach(EventSystem.subscribe(listener, _))

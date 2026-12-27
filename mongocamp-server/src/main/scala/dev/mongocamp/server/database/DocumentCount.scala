@@ -31,9 +31,9 @@ object DocumentCount {
         .database(dao.databaseName)
         .runCommand(command, dao.collection.readPreference)
         .toFuture()
-        .map(_.head.toBsonDocument.getNumber("n").longValue())(ExecutionContext.parasitic)
+        .map(_.head.toBsonDocument.getNumber("n").longValue())(using ExecutionContext.parasitic)
     }
-    else dao.count(filter, CountOptions().maxTime(maxTime.toMillis, TimeUnit.MILLISECONDS)).toFuture().map(_.head)(ExecutionContext.parasitic)
+    else dao.count(filter, CountOptions().maxTime(maxTime.toMillis, TimeUnit.MILLISECONDS)).toFuture().map(_.head)(using ExecutionContext.parasitic)
   }
 
   private def contains(value: BsonValue): Boolean = value match {

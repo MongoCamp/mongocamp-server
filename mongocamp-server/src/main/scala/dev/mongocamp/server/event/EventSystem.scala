@@ -24,7 +24,7 @@ import scala.util.Try
 object EventSystem extends LazyLogging {
 
   // read by the threads of the channel while plugins subscribe
-  private lazy val listeners = new CopyOnWriteArrayList[(ActorRef, Class[_ <: Event])]()
+  private lazy val listeners = new CopyOnWriteArrayList[(ActorRef, Class[? <: Event])]()
 
   private val channel: JChannel = {
     val channel = ClusterChannel.create(ClusterChannel.serverConfig())
@@ -88,10 +88,10 @@ object EventSystem extends LazyLogging {
   }
 
   /** Whether an event of this class has a reader: a plugin of this instance or another instance, whose plugins are not known here. */
-  def isRead(clazz: Class[_ <: Event]): Boolean =
+  def isRead(clazz: Class[? <: Event]): Boolean =
     listeners.asScala.exists(_._2.isAssignableFrom(clazz)) || Option(channel.getView).exists(_.size() > 1)
 
-  def subscribe(actorRef: ActorRef, clazz: Class[_ <: Event]): Unit = {
+  def subscribe(actorRef: ActorRef, clazz: Class[? <: Event]): Unit = {
     listeners.add((actorRef, clazz))
   }
 

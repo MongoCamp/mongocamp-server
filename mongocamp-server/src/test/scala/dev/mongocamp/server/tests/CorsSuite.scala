@@ -18,7 +18,7 @@ class CorsSuite extends MongoCampBaseServerSuite {
   // must be a def: the base url must not be read before the test server was started by the base suite
   private def baseUrl: String = TestServer.serverBaseUrl
 
-  private def assertCorsHeaders(response: Response[_], description: String): Unit = {
+  private def assertCorsHeaders(response: Response[?], description: String): Unit = {
     assertEquals(response.header(allowOriginKey).exists(_.nonEmpty), true, s"$description (${response.code.code}) has no $allowOriginKey header")
     assertEquals(response.header(allowHeadersKey).exists(_.nonEmpty), true, s"$description (${response.code.code}) has no $allowHeadersKey header")
   }

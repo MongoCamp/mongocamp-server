@@ -104,7 +104,7 @@ object FileLinkRoutes extends BucketBaseRoute with RoutesPlugin {
     }
   }
 
-  override def endpoints: List[ServerEndpoint[PekkoStreams with capabilities.WebSockets, Future]] =
+  override def endpoints: List[ServerEndpoint[PekkoStreams & capabilities.WebSockets, Future]] =
     List(createLinkEndpoint, revokeLinksEndpoint, signedFileEndpoint)
 
 }

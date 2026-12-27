@@ -57,11 +57,11 @@ class AuthSuite extends MongoCampBaseServerSuite {
     clearAdminToken
     Thread.sleep(1.seconds.toMillis)
     // no comparison of the count: the database deletes expired tokens at any time
-    def tokenIds() = tokenCacheDao.find().resultList().map(_.getObjectId("_id")).toSet
-    val idsBefore = tokenIds()
-    val refresh   = executeRequestToResponse(adminApi.refreshToken("", "", adminBearerToken, "")())
+    def tokens()     = tokenCacheDao.find().resultList().map(_.token).toSet
+    val tokensBefore = tokens()
+    val refresh      = executeRequestToResponse(adminApi.refreshToken("", "", adminBearerToken, "")())
     Thread.sleep(1.seconds.toMillis)
-    assert((tokenIds() -- idsBefore).nonEmpty, "the new token is not stored")
+    assert((tokens() -- tokensBefore).nonEmpty, "the new token is not stored")
     assertEquals(refresh.expirationDate.isAfterNow, true)
     assertEquals(refresh.userProfile.user, "admin")
     assertEquals(

@@ -158,6 +158,6 @@ object JobRoutes extends BaseRoute with RoutesPlugin {
     }
   }
 
-  override def endpoints: List[ServerEndpoint[PekkoStreams with capabilities.WebSockets, Future]] =
+  override def endpoints: List[ServerEndpoint[PekkoStreams & capabilities.WebSockets, Future]] =
     List(jobsListRoutes, registerJobRoutes, updateJobRoutes, deleteJobRoutes, executeJobRoutes, jobClassesRoutes)
 }

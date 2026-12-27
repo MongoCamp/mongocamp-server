@@ -38,7 +38,7 @@ class CoursierModuleSuite extends MongoCampBaseServerSuite with LazyLogging {
 
   test("only a module that no repository has is missing, a problem of the network is worth another attempt") {
     def error(messages: String*) =
-      new ResolutionError.CantDownloadModule(Resolution(), Module(Organization("a"), ModuleName("b"), Map()), "1", messages)
+      new ResolutionError.CantDownloadModule(Resolution(), Module(Organization("a"), ModuleName("b"), Map()), coursier.version.VersionConstraint("1"), messages)
     val missing = error("not found: https://a.example/b.pom", "not found: https://b.example/b.pom")
     val limited = error("not found: https://a.example/b.pom", "retryable HTTP error: https://b.example/b.pom (HTTP 429)")
     assert(CoursierModuleService.isMissing(missing))

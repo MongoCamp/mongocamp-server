@@ -14,7 +14,7 @@ import scala.util.Random
 object MongoTestServer extends LazyLogging {
   private var running: Boolean = false
 
-  private lazy val containerConfiguration: GenericContainer[_] = {
+  private lazy val containerConfiguration: GenericContainer[?] = {
     val mongoDbContainer = new GenericContainer(s"mongocamp/mongodb:latest")
     mongoDbContainer.withExposedPorts(27017)
     mongoDbContainer.waitingFor(Wait.forLogMessage("(.*?)child process started successfully, parent exiting(.*?)", 2).withStartupTimeout(60.seconds.toJava))

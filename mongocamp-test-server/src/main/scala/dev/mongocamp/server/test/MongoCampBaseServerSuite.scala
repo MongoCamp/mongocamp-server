@@ -60,9 +60,7 @@ trait MongoCampBaseServerSuite extends munit.FunSuite {
 
   def executeRequestToResponse[R <: Any](request: RequestT[Identity, Either[ResponseException[String, circe.Error], R], Any]): R = {
     val responseResult = executeRequest(request)
-    val response = responseResult.body.getOrElse {
-      throw new Exception(responseResult.body.left.get.getMessage)
-    }
+    val response       = responseResult.body.fold(error => throw new Exception(error.getMessage), identity)
     response
   }
 

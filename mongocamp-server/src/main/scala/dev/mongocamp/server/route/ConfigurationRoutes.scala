@@ -54,7 +54,7 @@ object ConfigurationRoutes extends BaseRoute with RoutesPlugin with LazyLogging 
             )
             .toMap
             .toSeq
-            .sortBy(_._1): _*
+            .sortBy(_._1)*
         )
       Right(
         SettingsResponse(
@@ -152,14 +152,14 @@ object ConfigurationRoutes extends BaseRoute with RoutesPlugin with LazyLogging 
           // the answer has to reach the client first
           Thread.sleep(1.seconds.toMillis)
           java.lang.System.exit(ServerExitCode.forShutdown(force))
-        }(scala.concurrent.ExecutionContext.global)
+        }(using scala.concurrent.ExecutionContext.global)
         JsonValue(true)
       }
     }
   }
 
   override def endpoints = {
-    var endpoints: List[ServerEndpoint[PekkoStreams with WebSockets, Future]] =
+    var endpoints: List[ServerEndpoint[PekkoStreams & WebSockets, Future]] =
       List(settingsEndpoint, listConfigurationEndpoint, getConfigEndpoint, updateConfigEndpoint, shutdownEndpoint)
     endpoints
   }

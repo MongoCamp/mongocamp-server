@@ -41,10 +41,10 @@ private[server] class RunningRequests extends LazyLogging {
         .map {
           case RouteResult.Complete(response) => RouteResult.Complete(response.withEntity(countDownload(response.entity)))
           case rejected                       => rejected
-        }(ExecutionContext.parasitic)
+        }(using ExecutionContext.parasitic)
         .andThen(
           _ => requests.decrementAndGet()
-        )(ExecutionContext.parasitic)
+        )(using ExecutionContext.parasitic)
     }
 
   /** Takes no more connections, waits for the running requests and closes the connections if some still run after `maxWait`. */
@@ -109,7 +109,7 @@ private[server] class RunningRequests extends LazyLogging {
       downloads.incrementAndGet()
       done.onComplete(
         _ => downloads.decrementAndGet()
-      )(ExecutionContext.parasitic)
+      )(using ExecutionContext.parasitic)
       value
   }
 }

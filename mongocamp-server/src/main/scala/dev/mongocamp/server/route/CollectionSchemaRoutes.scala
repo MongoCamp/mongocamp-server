@@ -96,7 +96,7 @@ object CollectionSchemaRoutes extends CollectionBaseRoute {
     }
   }
 
-  val endpoints: List[ServerEndpoint[PekkoStreams with capabilities.WebSockets, Future]] =
+  val endpoints: List[ServerEndpoint[PekkoStreams & capabilities.WebSockets, Future]] =
     List(getSchemaEndpoint, getSchemaAnalysisEndpoint)
 
 }

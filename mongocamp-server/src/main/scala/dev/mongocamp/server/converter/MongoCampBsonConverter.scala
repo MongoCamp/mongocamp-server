@@ -89,10 +89,10 @@ object MongoCampBsonConverter {
       }
     )
     val map: mutable.Map[String, Any] = setMap match {
-      case value: mutable.Map[String, Any] =>
-        value
-      case map: Map[String, Any] =>
-        val mutableMap = mutable.LinkedHashMap.from(map)
+      case value: mutable.Map[?, ?] =>
+        value.asInstanceOf[mutable.Map[String, Any]]
+      case map: Map[?, ?] =>
+        val mutableMap = mutable.LinkedHashMap.from(map.asInstanceOf[Map[String, Any]])
         document.put("$" + operationType, mutableMap)
         mutableMap
       case _ => throw MongoCampException.badRequestException(s"$$$operationType needs an object with the fields")

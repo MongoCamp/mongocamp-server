@@ -22,11 +22,11 @@ object FileUploadForm {
   // the greatest document of the database
   val MaxMetaDataBytes: Int = 16 * 1024 * 1024
 
-  private val fileCodec: Codec[List[Part[FileRange]], Part[File], OctetStream] = Codec.listHead(Codec.part(Codec.file))
+  private val fileCodec: Codec[List[Part[FileRange]], Part[File], OctetStream] = Codec.listHead(using Codec.part(using Codec.file))
 
   // a part that is read as text is in the memory, up to the size limit of an upload. The metadata are written to the disk too and only read if they are small
   private val metaDataCodec: Codec[List[Part[FileRange]], String, TextPlain] = Codec
-    .listHead(Codec.part(Codec.id[FileRange, TextPlain](TextPlain(), Schema.schemaForFileRange)))
+    .listHead(using Codec.part(using Codec.id[FileRange, TextPlain](TextPlain(), Schema.schemaForFileRange)))
     .mapDecode(
       (part: Part[FileRange]) =>
         if (part.body.file.length() > MaxMetaDataBytes) {

@@ -5,6 +5,7 @@ import dev.mongocamp.server.exception.ErrorCodes
 import dev.mongocamp.server.exception.MongoCampException
 import dev.mongocamp.server.service.ConfigurationService
 import dev.mongocamp.server.ConnectionEnd
+import dev.mongocamp.server.RequestAttributes
 import org.apache.pekko.http.scaladsl.model.AttributeKey
 import org.apache.pekko.http.scaladsl.model.HttpEntity
 import org.apache.pekko.http.scaladsl.model.HttpRequest
@@ -42,8 +43,8 @@ object RequestMemory {
   // a body without a length, the limit of the HTTP server
   private val LargestBody = 8L * 1024 * 1024
 
-  @volatile private[server] var bodies: TransferBudget  = _
-  @volatile private[server] var objects: TransferBudget = _
+  @volatile private[server] var bodies: TransferBudget  = scala.compiletime.uninitialized
+  @volatile private[server] var objects: TransferBudget = scala.compiletime.uninitialized
 
   private lazy val heap = Runtime.getRuntime.maxMemory()
 
@@ -96,7 +97,7 @@ object RequestMemory {
   val input: EndpointInput[RequestMemory] = extractFromRequest(of)
 
   private def of(request: ServerRequest): RequestMemory = request.underlying match {
-    case context: RequestContext => context.request.attribute(Key).getOrElse(unlimited)
+    case context: RequestContext => RequestAttributes.get(context.request, Key).getOrElse(unlimited)
     case _                       => unlimited
   }
 
@@ -195,7 +196,7 @@ class RequestMemory(connection: Option[ConnectionEnd], isPatient: Boolean) {
                 () => bytes
               )
             )
-        )(ExecutionContext.parasitic)
+        )(using ExecutionContext.parasitic)
     )
 
   // the reader of the body starts with the conversion when the body ends
@@ -204,7 +205,7 @@ class RequestMemory(connection: Option[ConnectionEnd], isPatient: Boolean) {
       () =>
         (if (bytes() > Threshold) reserveBody(bytes()) else Future.unit).map(
           _ => Source.empty[ByteString]
-        )(ExecutionContext.parasitic)
+        )(using ExecutionContext.parasitic)
     )
 
   // the length is unknown: most of these bodies are small, so they do not wait before they are large
@@ -219,7 +220,7 @@ class RequestMemory(connection: Option[ConnectionEnd], isPatient: Boolean) {
             if (before <= Threshold && length > Threshold)
               receiveBody(LargestBody).map(
                 _ => part
-              )(ExecutionContext.parasitic)
+              )(using ExecutionContext.parasitic)
             else Future.successful(part)
         }
         .concatLazy(
@@ -246,7 +247,7 @@ class RequestMemory(connection: Option[ConnectionEnd], isPatient: Boolean) {
             (_, done) =>
               done.onComplete(
                 _ => end()
-              )(ExecutionContext.parasitic)
+              )(using ExecutionContext.parasitic)
           )
         response.withEntity(HttpEntity.Default(strict.contentType, strict.contentLength, data))
       case _ =>

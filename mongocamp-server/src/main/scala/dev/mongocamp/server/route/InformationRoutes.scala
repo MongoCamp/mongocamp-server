@@ -77,5 +77,5 @@ object InformationRoutes extends BaseRoute with RoutesPlugin with LazyLogging {
     JsonValue("UP")
   }
 
-  override def endpoints: List[ServerEndpoint[PekkoStreams with capabilities.WebSockets, Future]] = List(version, health, ready)
+  override def endpoints: List[ServerEndpoint[PekkoStreams & capabilities.WebSockets, Future]] = List(version, health, ready)
 }

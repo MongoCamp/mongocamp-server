@@ -31,9 +31,9 @@ object RequestLoggingPlugin extends ServerPlugin with LazyLogging {
       // an index on many entries takes a while, the start does not wait for it
       Future {
         RequestLoggingDatabase.applyRetention(ConfigurationService.getConfigValue[Duration](ConfigKeyRequestLoggingRetention))
-      }(ExecutionContext.global).failed.foreach(
+      }(using ExecutionContext.global).failed.foreach(
         e => logger.warn(s"the retention of the request log is not active: ${e.getMessage}", e)
-      )(ExecutionContext.global)
+      )(using ExecutionContext.global)
       val requestLoggingActor = EventSystem.startActor(Props(classOf[RequestLoggingActor]), "requestLoggingActor")
       EventSystem.subscribe(requestLoggingActor, classOf[HttpRequestCompletedEvent])
     }

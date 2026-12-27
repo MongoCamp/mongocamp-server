@@ -15,5 +15,5 @@ object FileLinkRequest {
 
   implicit val encoder: Encoder[FileLinkRequest] = deriveEncoder
   implicit val decoder: Decoder[FileLinkRequest] =
-    Decoder.instance(_.get[Option[String]]("expiresIn")(Decoder.decodeOption(secondsOrDuration)).map(FileLinkRequest(_)))
+    Decoder.instance(_.get[Option[String]]("expiresIn")(using Decoder.decodeOption(using secondsOrDuration)).map(FileLinkRequest(_)))
 }

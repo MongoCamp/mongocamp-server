@@ -83,7 +83,7 @@ object Server extends LazyLogging with RouteConcatenation with ServerLifecycle {
     pluginList
   }
 
-  private def serverEndpoints: List[ServerEndpoint[PekkoStreams with WebSockets, Future]] = {
+  private def serverEndpoints: List[ServerEndpoint[PekkoStreams & WebSockets, Future]] = {
     AuthRoutes.endpoints ++ initializeRoutesPlugin.flatMap(_.endpoints)
   }
 
@@ -129,7 +129,7 @@ object Server extends LazyLogging with RouteConcatenation with ServerLifecycle {
                     action.foreach(
                       a => connection.foreach(_.remove(a))
                     )
-                }(ExecutionContext.parasitic)
+                }(using ExecutionContext.parasitic)
             } {
               withSizeLimit(ConfigurationService.getConfigValue[Long](DefaultConfigurations.ConfigKeyFileUploadMaxBytes))(
                 handleExceptions(refusedRequestHandler)(route)
@@ -153,7 +153,7 @@ object Server extends LazyLogging with RouteConcatenation with ServerLifecycle {
             case other =>
               memory.end()
               other
-          }(ExecutionContext.parasitic))(handleExceptions(refusedRequestHandler)(route))
+          }(using ExecutionContext.parasitic))(handleExceptions(refusedRequestHandler)(route))
         }
     }
 

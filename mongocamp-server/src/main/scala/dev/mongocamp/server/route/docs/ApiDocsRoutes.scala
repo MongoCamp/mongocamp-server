@@ -22,7 +22,7 @@ object ApiDocsRoutes extends BaseRoute {
   val nameAsyncApiDocsYamlName = "asyncapidocs.yaml"
   val nameOpenApiDocsYamlName  = "docs.yaml"
 
-  def docsYamlEndpoint(yamlName: String, content: String): ServerEndpoint[PekkoStreams with WebSockets, Future] = {
+  def docsYamlEndpoint(yamlName: String, content: String): ServerEndpoint[PekkoStreams & WebSockets, Future] = {
     def contentToResponse(): Future[Either[(StatusCode, ErrorDescription, ErrorDescription), (String, Long)]] = {
       handle {
         (content, content.getBytes.length)
@@ -45,8 +45,8 @@ object ApiDocsRoutes extends BaseRoute {
     endpoint
   }
 
-  def addDocsRoutes(serverEndpoints: List[ServerEndpoint[PekkoStreams with WebSockets, Future]]): List[ServerEndpoint[PekkoStreams with WebSockets, Future]] = {
-    val docs = ArrayBuffer[ServerEndpoint[PekkoStreams with WebSockets, Future]]()
+  def addDocsRoutes(serverEndpoints: List[ServerEndpoint[PekkoStreams & WebSockets, Future]]): List[ServerEndpoint[PekkoStreams & WebSockets, Future]] = {
+    val docs = ArrayBuffer[ServerEndpoint[PekkoStreams & WebSockets, Future]]()
 
     val swaggerEnabled = isSwaggerEnabled
     if (swaggerEnabled || ConfigurationService.getConfigValue[Boolean](DefaultConfigurations.ConfigKeyOpenApi)) {

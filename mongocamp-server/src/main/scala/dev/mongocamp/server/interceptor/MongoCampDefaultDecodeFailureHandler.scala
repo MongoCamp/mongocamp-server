@@ -23,9 +23,9 @@ import sttp.tapir.DecodeResult
 case class MongoCampDefaultDecodeFailureHandler(
   respond: DecodeFailureContext => Option[(StatusCode, List[Header])],
   failureMessage: DecodeFailureContext => String,
-  response: (StatusCode, List[Header], String) => ValuedEndpointOutput[_]
+  response: (StatusCode, List[Header], String) => ValuedEndpointOutput[?]
 ) extends DecodeFailureHandler[Future] {
-  override def apply(ctx: DecodeFailureContext)(implicit monad: MonadError[Future]): Future[Option[ValuedEndpointOutput[_]]] = {
+  override def apply(ctx: DecodeFailureContext)(implicit monad: MonadError[Future]): Future[Option[ValuedEndpointOutput[?]]] = {
     monad.unit {
       respond(ctx) match {
         case Some((sc, hs)) =>

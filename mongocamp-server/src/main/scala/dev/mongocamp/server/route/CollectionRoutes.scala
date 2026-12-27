@@ -9,7 +9,7 @@ import sttp.tapir.server.ServerEndpoint
 object CollectionRoutes extends CollectionBaseRoute with RoutesPlugin {
 
   // the order matters for the routing and for the OpenAPI document, for example /collections/info has to be before the collection routes
-  override def endpoints: List[ServerEndpoint[PekkoStreams with capabilities.WebSockets, Future]] =
+  override def endpoints: List[ServerEndpoint[PekkoStreams & capabilities.WebSockets, Future]] =
     CollectionInformationRoutes.endpoints ++
       CollectionSchemaRoutes.endpoints ++
       CollectionLifecycleRoutes.endpoints ++

@@ -42,8 +42,8 @@ object FileTransfers extends LazyLogging {
   private[file] val LargestUpload   = 2 * MB
   private[file] val LargestDownload = 2 * MB
 
-  @volatile private[server] var uploads: TransferBudget   = _
-  @volatile private[server] var downloads: TransferBudget = _
+  @volatile private[server] var uploads: TransferBudget   = scala.compiletime.uninitialized
+  @volatile private[server] var downloads: TransferBudget = scala.compiletime.uninitialized
 
   private lazy val initialized: Unit = {
     val heap    = Runtime.getRuntime.maxMemory()
@@ -120,7 +120,7 @@ object FileTransfers extends LazyLogging {
         if (now - last > 60000 && lastWarning.compareAndSet(last, now)) {
           logger.warn("a transfer of a file was refused, too many run at the same time. More memory for the server allows more of them")
         }
-    }(ExecutionContext.global)
+    }(using ExecutionContext.global)
     reservation
   }
 
@@ -192,7 +192,7 @@ object FileTransfers extends LazyLogging {
     granted.onComplete {
       case Success(_) => expireLater()
       case _          => end()
-    }(ExecutionContext.parasitic)
+    }(using ExecutionContext.parasitic)
 
     private def expireLater(): Unit = synchronized {
       if (!isStarted && !isEnded) expiry = Some(TransferBudget.timer.schedule((() => expire()): Runnable, maxTimeToStart.toMillis, TimeUnit.MILLISECONDS))
@@ -238,13 +238,13 @@ object FileTransfers extends LazyLogging {
         () =>
           start().map(
             _ => content
-          )(ExecutionContext.parasitic)
+          )(using ExecutionContext.parasitic)
       )
       .watchTermination()(
         (_, done) =>
           done.onComplete(
             _ => end()
-          )(ExecutionContext.parasitic)
+          )(using ExecutionContext.parasitic)
       )
   }
 }

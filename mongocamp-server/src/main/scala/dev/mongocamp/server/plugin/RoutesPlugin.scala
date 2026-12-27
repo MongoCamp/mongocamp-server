@@ -8,6 +8,6 @@ import sttp.tapir.server.ServerEndpoint
 
 trait RoutesPlugin extends BaseRoute {
 
-  def endpoints: List[ServerEndpoint[PekkoStreams with WebSockets, Future]]
+  def endpoints: List[ServerEndpoint[PekkoStreams & WebSockets, Future]]
 
 }

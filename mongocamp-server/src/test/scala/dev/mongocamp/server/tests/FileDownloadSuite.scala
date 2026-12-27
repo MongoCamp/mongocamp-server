@@ -32,7 +32,7 @@ class FileDownloadSuite extends MongoCampBaseServerSuite {
     finally file.delete()
   }
 
-  private def download(headers: (String, String)*): Answer = downloadOf(fileId, headers: _*)
+  private def download(headers: (String, String)*): Answer = downloadOf(fileId, headers*)
 
   private def downloadOf(id: String, headers: (String, String)*): Answer = {
     val uri      = Uri.unsafeParse(TestServer.serverBaseUrl + s"/mongodb/buckets/$Bucket/files/$id/file")

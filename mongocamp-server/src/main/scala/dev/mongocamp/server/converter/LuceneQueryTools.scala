@@ -84,7 +84,7 @@ object LuceneQueryTools {
   /** The filter as query parameter, a blank one is no filter. */
   private val optionalFilterCodec: Codec[List[String], Option[Query], TextPlain] =
     Codec
-      .listHeadOption(Codec.string)
+      .listHeadOption(using Codec.string)
       .mapDecode(
         (input: Option[String]) =>
           input.filterNot(_.isBlank) match {
