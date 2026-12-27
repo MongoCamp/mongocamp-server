@@ -69,35 +69,37 @@ class TestLoggingSuite extends MongoCampBaseServerSuite {
   private def logged(user: String): List[String] = RequestLoggingDatabase.requestLoggingDao.find(Map("userId" -> user)).resultList().map(_.requestId)
 
   test("many requests are all logged once, without a wait for the timer after every part") {
+    val user = s"many-${System.nanoTime()}"
     withActor {
       actor =>
         (1 to 6000).foreach(
-          number => actor ! event("many", number)
+          number => actor ! event(user, number)
         )
         val start = System.currentTimeMillis()
-        waitFor(RequestLoggingDatabase.requestLoggingDao.count(Map("userId" -> "many")).result() >= 6000)
+        waitFor(RequestLoggingDatabase.requestLoggingDao.count(Map("userId" -> user)).result() >= 6000)
         // 12 parts, one for every run of the timer would take 12 seconds
         assert(System.currentTimeMillis() - start < 8000)
         assertEquals(
-          logged("many").toSet,
+          logged(user).toSet,
           (1 to 6000)
             .map(
-              number => s"many-$number"
+              number => s"$user-$number"
             )
             .toSet
         )
     }
-    assertEquals(logged("many").size, 6000)
+    assertEquals(logged(user).size, 6000)
   }
 
   test("the end of the server writes the last requests") {
+    val user = s"last-${System.nanoTime()}"
     // the end comes before the first run of the timer
     withActor(
       actor =>
         (1 to 3).foreach(
-          number => actor ! event("last", number)
+          number => actor ! event(user, number)
         )
     )
-    assertEquals(logged("last").toSet, Set("last-1", "last-2", "last-3"))
+    assertEquals(logged(user).toSet, Set(s"$user-1", s"$user-2", s"$user-3"))
   }
 }
