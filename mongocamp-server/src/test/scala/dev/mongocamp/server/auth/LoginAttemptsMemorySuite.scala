@@ -2,7 +2,9 @@ package dev.mongocamp.server.auth
 
 import dev.mongocamp.server.exception.MongoCampException
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import scala.concurrent.duration.DurationInt
 import scala.concurrent.Await
 import scala.concurrent.ExecutionContext
@@ -90,9 +92,12 @@ class LoginAttemptsMemorySuite extends munit.FunSuite {
       running.withAttempt(key, 3, 0) {
         _ =>
           assertEquals(running.size, 1)
-          running.withAttempt(key, 3, 0)(
+          val inner = running.withAttempt(key, 3, 0)(
             _ => running.size
           )
+          // the outer attempt still runs, its count must stay
+          assertEquals(running.size, 1)
+          inner
       },
       1
     )
@@ -135,5 +140,62 @@ class LoginAttemptsMemorySuite extends munit.FunSuite {
   test("the text of a client has no line breaks in the log and is not longer than 100 characters") {
     assertEquals(LoginLimiter.forLog("a\nb\r\u2028c"), "a?b??c")
     assertEquals(LoginLimiter.forLog("x" * 5000).length, 100)
+  }
+
+  // starts an attempt that runs until `release`, the returned latch opens when it got its turn
+  private def startAttempt(running: RunningAttempts, limit: Int, failures: AtomicInteger, release: CountDownLatch) = {
+    val entered = new CountDownLatch(1)
+    Thread.ofVirtual().start {
+      () =>
+        running.withAttempt(key, limit, failures.get().toDouble) {
+          _ =>
+            entered.countDown()
+            release.await()
+        }
+    }
+    entered
+  }
+
+  test("an attempt at the limit does not wait for the running ones") {
+    val running  = new RunningAttempts()
+    val failures = new AtomicInteger()
+    val release  = new CountDownLatch(1)
+    try {
+      assert(startAttempt(running, 2, failures, release).await(5, TimeUnit.SECONDS))
+      failures.set(2)
+      // it starts at once, to be refused with the known failures
+      assert(startAttempt(running, 2, failures, release).await(5, TimeUnit.SECONDS))
+    }
+    finally release.countDown()
+  }
+
+  test("an attempt waits if failures from elsewhere leave less than are running") {
+    val running  = new RunningAttempts()
+    val failures = new AtomicInteger()
+    val release  = new CountDownLatch(1)
+    try {
+      assert(startAttempt(running, 3, failures, release).await(5, TimeUnit.SECONDS))
+      assert(startAttempt(running, 3, failures, release).await(5, TimeUnit.SECONDS))
+      // one attempt is left, two are running
+      failures.set(2)
+      val third = startAttempt(running, 3, failures, release)
+      assert(!third.await(300, TimeUnit.MILLISECONDS))
+      release.countDown()
+      assert(third.await(5, TimeUnit.SECONDS))
+    }
+    finally release.countDown()
+  }
+
+  test("a success without earlier failures keeps the failures that arrive during the check") {
+    val c        = counter()
+    val attempts = new LoginAttempts(c)
+    assertEquals(
+      code(attempts.run(own(3), Nil) {
+        c.add(key, window)
+        200
+      }),
+      200
+    )
+    assertEquals(c.count(key, window), 1.0)
   }
 }

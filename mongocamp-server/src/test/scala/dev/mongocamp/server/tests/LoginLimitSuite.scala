@@ -282,4 +282,17 @@ class LoginLimitSuite extends MongoCampBaseServerSuite {
     assertEquals(login("nobodyWithThisName", "wrong").code.code, 401)
     assertEquals(FailureCounter.Login.count, before + 1)
   }
+
+  test("only an attempt at the limit is counted as refused by the limit".tag(ServerInProcess)) {
+    val user = s"limitCounted${System.nanoTime()}"
+    setLimit("1/15m")
+    try {
+      val before = FailureCounter.LoginLimit.count
+      fail(user, 1)
+      assertEquals(FailureCounter.LoginLimit.count, before)
+      assertEquals(login(user, "wrong").code.code, 429)
+      assertEquals(FailureCounter.LoginLimit.count, before + 1)
+    }
+    finally setLimit("10/15m")
+  }
 }
