@@ -140,4 +140,15 @@ class ExtendedJsonWriterSuite extends munit.FunSuite {
     assertEquals(nested("c"), List("x", Map("d" -> "y")))
     intercept[MongoCampException](MongoCampBsonConverter.convertFields(Map("c" -> Map("$string" -> 5))))
   }
+
+  test("relaxed: the greatest and the smallest safe integer are numbers") {
+    List(9007199254740991L, -9007199254740991L).foreach { value =>
+      assertEquals(ExtendedJsonWriter.toMap(new BsonDocument("n", new BsonInt64(value)), ExtendedJsonWriter.Relaxed), Map[String, Any]("n" -> value))
+    }
+    List(9007199254740992L, -9007199254740992L).foreach { value =>
+      val expected = Map[String, Any]("n" -> Map("$numberLong" -> value.toString))
+      assertEquals(ExtendedJsonWriter.toMap(new BsonDocument("n", new BsonInt64(value)), ExtendedJsonWriter.Relaxed), expected)
+    }
+  }
+
 }

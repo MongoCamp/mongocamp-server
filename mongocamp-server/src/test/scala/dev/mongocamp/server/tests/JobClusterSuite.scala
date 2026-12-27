@@ -13,6 +13,7 @@ import java.sql.Connection
 import java.sql.SQLException
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.ThreadLocalRandom
 import java.util.Date
 import java.util.Properties
@@ -171,12 +172,54 @@ class JobClusterSuite extends MongoCampBaseServerSuite {
     assertEquals(other.isAlive, false)
   }
 
+  test("only the thread that holds a lock releases it") {
+    val lockHandler = newLockHandler()
+    lockHandler.releaseLock("NEVER_HELD")
+    lockHandler.obtainLock(null, "HELD")
+    var failure: Option[Throwable] = None
+    val stranger                   = new Thread(() => lockHandler.releaseLock("HELD"))
+    stranger.setUncaughtExceptionHandler((_, e) => failure = Some(e))
+    stranger.start()
+    stranger.join()
+    assertEquals(failure, None)
+    val waiting = obtainInThread(newLockHandler(), "HELD")
+    waiting.join(500)
+    assertEquals(waiting.isAlive, true)
+    lockHandler.releaseLock("HELD")
+    waiting.join(5000)
+    assertEquals(waiting.isAlive, false)
+  }
+
+  test("instances that need a new lock at the same time all get it, one after the other") {
+    // a lock is a document that the first one creates, the others get a duplicate key
+    val failures = new ConcurrentLinkedQueue[Throwable]()
+    (1 to 10).foreach { round =>
+      val handlers = List.fill(8)(newLockHandler())
+      val start    = new CountDownLatch(1)
+      val threads = handlers.map { lockHandler =>
+        val thread = new Thread(() => {
+          start.await()
+          lockHandler.obtainLock(null, s"NEW-$round")
+          lockHandler.releaseLock(s"NEW-$round")
+        })
+        thread.setUncaughtExceptionHandler((_, e) => failures.add(e))
+        thread.start()
+        thread
+      }
+      start.countDown()
+      threads.foreach(_.join())
+    }
+    assertEquals(failures.size(), 0, String.valueOf(failures.peek()))
+  }
+
   test("a held lock is extended beyond its lease") {
+    val lost   = FailureCounter.JobLock.count
     val holder = newLockHandler(leaseMillis = 600)
     holder.obtainLock(null, "EXTENDED")
     val waiting = obtainInThread(newLockHandler(), "EXTENDED")
     waiting.join(2000)
     assertEquals(waiting.isAlive, true)
+    assertEquals(FailureCounter.JobLock.count, lost)
     holder.releaseLock("EXTENDED")
     waiting.join(5000)
     assertEquals(waiting.isAlive, false)

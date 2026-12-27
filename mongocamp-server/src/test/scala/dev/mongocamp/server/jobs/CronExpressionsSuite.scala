@@ -70,7 +70,7 @@ class CronExpressionsSuite extends munit.FunSuite {
   }
 
   // Quartz cannot combine a day of the month and a day of the week, nor a list with # or L
-  List("0 8 * * L", "abc", "* * *", "61 * * * *", "0 8 * * 8", "", "@reboot", "0 0 13 * 5", "0 8 * * 1,5#2", "0 0 0/5 ? * 9").foreach(
+  List("0 8 * * L", "abc", "* * *", "61 * * * *", "0 8 * * 8", "0 8 * * FOO", "", "@reboot", "0 0 13 * 5", "0 8 * * 1,5#2", "0 0 0/5 ? * 9").foreach(
     expression =>
       test(s"`$expression` is refused") {
         intercept[IllegalArgumentException](CronExpressions.toQuartz(expression))

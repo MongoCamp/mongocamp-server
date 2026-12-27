@@ -164,4 +164,29 @@ class ReviewFindingsSuite extends MongoCampBaseServerSuite {
     ok(send(Method.DELETE, "/admin/users/eventUser"))
     MongoDatabase.databaseProvider.dao("reviewEvents").drop().result()
   }
+
+  test("the write right on the target of $out is enough for the guard, in the database of the source") {
+    def write(name: String) = s"""{"name":"$name","read":true,"write":true,"administrate":false,"grantType":"COLLECTION"}"""
+    val key    = DefaultConfigurations.ConfigKeyAggregationStagesDenied
+    val former = ConfigurationService.getConfigValue[List[String]](key)
+    ok(send(Method.PUT, "/admin/roles", s"""{"name":"outWriter","isAdmin":false,"collectionGrants":[${List("accounts", "outTarget", "geodata:companies", "geodata:outThere").map(write).mkString(",")}]}"""))
+    ok(send(Method.PUT, "/admin/users", """{"userId":"outWriter","password":"password-1","roles":["outWriter"]}"""))
+    val token = login("outWriter", "password-1")
+    def out(source: String, target: String) =
+      send(Method.POST, s"/mongodb/collections/$source/aggregate", s"""{"pipeline":[{"stage":"out","value":"$target"}],"allowDiskUse":false}""", token)
+    try
+      withConfig(key, former.filterNot(Set("$out", "$merge")), former) {
+        // the database refuses it because of the stages for the pages, see environment-db.md
+        assertEquals(out("accounts", "outTarget").status, 400)
+        // the grant is for the collection of the other database
+        assertEquals(out("accounts", "outThere").status, 403)
+        assertEquals(out("geodata:companies", "outTarget").status, 403)
+        assertEquals(out("geodata:companies", "outThere").status, 400)
+      }
+    finally {
+      send(Method.DELETE, "/admin/users/outWriter")
+      send(Method.DELETE, "/admin/roles/outWriter")
+    }
+  }
+
 }

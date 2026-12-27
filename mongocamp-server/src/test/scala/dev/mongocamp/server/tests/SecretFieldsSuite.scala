@@ -1,5 +1,7 @@
 package dev.mongocamp.server.tests
 
+import dev.mongocamp.server.exception.MongoCampException
+import dev.mongocamp.server.service.SecretFieldService
 import dev.mongocamp.server.database.MongoDatabase
 import dev.mongocamp.server.database.TestAdditions
 import dev.mongocamp.server.exception.ErrorCodes
@@ -125,4 +127,15 @@ class SecretFieldsSuite extends MongoCampBaseServerSuite {
     assertRefused(documents(configurations, "?filter=" + encoded("value:a*")))
     assertEquals(aggregate("test", s"""[{"stage":"lookup","value":{"from":"$configurations","pipeline":[],"as":"c"}}]""")._1, 403)
   }
+
+  test("only a use of a secret field is refused, not every filter and update") {
+    val name = MongoDatabase.CollectionNameUsers
+    def refused(body: => Unit): Unit = assertEquals(intercept[MongoCampException](body).statusCode.code, 400)
+    // the value of a field is compared as a whole, the names in it are no fields of the document
+    SecretFieldService.checkFilter(name, Map("profile" -> Map("password" -> 1)))
+    SecretFieldService.checkUpdate(name, Map("$inc" -> Map("count" -> 1), "$rename" -> Map("a" -> "b")))
+    refused(SecretFieldService.checkUpdate(name, Map("$rename" -> Map("password" -> "copy"))))
+    refused(SecretFieldService.checkUpdate(name, Map("$rename" -> Map("a" -> "password"))))
+  }
+
 }
