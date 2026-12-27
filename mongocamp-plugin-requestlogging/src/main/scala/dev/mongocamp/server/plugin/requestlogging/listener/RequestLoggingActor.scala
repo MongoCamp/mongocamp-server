@@ -8,6 +8,7 @@ import dev.mongocamp.server.event.EventSystem
 import dev.mongocamp.server.plugin.requestlogging.database.RequestLoggingDatabase
 import dev.mongocamp.server.BuildInfo
 import java.net.InetAddress
+import java.nio.charset.StandardCharsets
 import java.util.Date
 import org.apache.pekko.actor.Actor
 import org.apache.pekko.actor.Timers
@@ -39,13 +40,13 @@ private[plugin] class RequestLoggingActor extends Actor with Timers with LazyLog
 
     case event: HttpRequestCompletedEvent =>
       if (EventSystem.isCoordinator) {
-        if (entries.size < MaxEntries) {
-          entries = entries :+ toElement(event)
+        if (entries.size < maxEntries) {
+          add(toElement(event))
         }
         else {
           dropped += 1
         }
-        if (entries.size >= BatchSize) {
+        if (entries.size >= batchSize) {
           write()
         }
       }
@@ -56,7 +57,7 @@ private[plugin] class RequestLoggingActor extends Actor with Timers with LazyLog
       writing = None
       error match {
         case None =>
-          if (entries.size >= BatchSize) {
+          if (entries.size >= batchSize) {
             write()
           }
         case Some(e: MongoBulkWriteException) =>
@@ -64,9 +65,22 @@ private[plugin] class RequestLoggingActor extends Actor with Timers with LazyLog
         case Some(e) =>
           // the database is not available: again with the next timer
           logger.error(s"could not write to the request log, trying again: ${e.getMessage}", e)
-          dropped += Math.max(0, batch.size + entries.size - MaxEntries)
-          entries = (batch ++ entries).take(MaxEntries)
+          dropped += Math.max(0, batch.size + entries.size - maxEntries)
+          entries = (batch ++ entries).take(maxEntries)
       }
+  }
+
+  // an entry larger than a document may be can never be written, and the batch would be tried again without an end
+  private def add(entry: DatabaseRequestLoggingElement): Unit = {
+    val textBytes = entry.productIterator.collect {
+      case text: String => text.getBytes(StandardCharsets.UTF_8).length.toLong
+    }.sum
+    if (textBytes <= MaxTextBytes) {
+      entries = entries :+ entry
+    }
+    else {
+      logger.error(s"the request ${entry.requestId} is not in the request log, it is larger than a document may be")
+    }
   }
 
   private def write(): Unit =
@@ -75,24 +89,27 @@ private[plugin] class RequestLoggingActor extends Actor with Timers with LazyLog
         logger.warn(s"$dropped requests are not in the request log, the database is too slow")
         dropped = 0
       }
-      val (batch, rest) = entries.splitAt(BatchSize)
+      val (batch, rest) = entries.splitAt(batchSize)
       entries = rest
-      val result = insert(batch).toFuture()
+      val result = insert(batch)
       writing = Some(result)
       result.onComplete(
         written => self ! Written(batch, written.failed.toOption)
       )
     }
 
-  private def insert(batch: Vector[DatabaseRequestLoggingElement]) =
-    RequestLoggingDatabase.requestLoggingDao.insertMany(batch, new InsertManyOptions().ordered(false))
+  protected def batchSize: Int  = BatchSize
+  protected def maxEntries: Int = MaxEntries
+
+  protected def insert(batch: Vector[DatabaseRequestLoggingElement]): Future[Any] =
+    RequestLoggingDatabase.requestLoggingDao.insertMany(batch, new InsertManyOptions().ordered(false)).toFuture()
 
   // the server ends: wait for the running write too
   override def postStop(): Unit =
     try {
       writing.foreach(Await.ready(_, 4.seconds))
       if (entries.nonEmpty) {
-        insert(entries).result(4)
+        Await.result(insert(entries), 4.seconds)
       }
     }
     catch {
@@ -125,6 +142,8 @@ private[plugin] object RequestLoggingActor {
   val BatchSize     = 500
   val MaxEntries    = 10000
   val WriteInterval = 1.second
+  // the limit of a document of MongoDB, less the room for the field names and the other values
+  private val MaxTextBytes = 16 * 1024 * 1024 - 1024
 
   private case object Write
   private case class Written(batch: Vector[DatabaseRequestLoggingElement], error: Option[Throwable])
