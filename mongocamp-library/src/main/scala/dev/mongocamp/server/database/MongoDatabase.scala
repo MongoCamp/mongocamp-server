@@ -81,10 +81,21 @@ object MongoDatabase extends LazyLogging {
   def connectionUri: Option[String] =
     ConfigurationRead.noPublishReader.getConfigValue[Option[String]](DefaultConfigurations.ConfigKeyConnectionUri).flatMap(checkedUri)
 
+  private def parsed(uri: String): ConnectionString =
+    try new ConnectionString(uri)
+    catch {
+      // without the message of the driver: it can contain a part of a password with special characters that are not encoded
+      case _: IllegalArgumentException =>
+        throw MongoCampException(
+          s"${DefaultConfigurations.ConfigKeyConnectionUri} is no connection string of MongoDB, special characters in the password have to be encoded",
+          StatusCode.PreconditionFailed
+        )
+    }
+
   private[server] def checkedUri(text: String): Option[String] = {
     val uri = Option(text.trim).filter(_.nonEmpty)
     // the jobs have their own client, both have to use the same database
-    uri.filter(new ConnectionString(_).getDatabase == null).foreach {
+    uri.filter(parsed(_).getDatabase == null).foreach {
       _ =>
         throw MongoCampException(
           s"${DefaultConfigurations.ConfigKeyConnectionUri} needs the name of the database: mongodb://host:27017/mongocamp",

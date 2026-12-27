@@ -23,10 +23,12 @@ object MongoTestServer extends LazyLogging {
 
   def isRunning: Boolean = running
 
-  private var ownContainer: Boolean = false
+  private var ownContainer: Option[(String, Long)] = None
 
-  /** The database is a container that was started here, so all of its data is from the tests. */
-  def isOwnContainer: Boolean = ownContainer
+  /** These settings lead to a container that was started here, so all of its data is from the tests. Variables can lead to another database although a
+    * container runs.
+    */
+  def isOwnContainer(uri: Option[String], host: String, port: Long): Boolean = uri.isEmpty && ownContainer.contains((host, port))
 
   def checkForLocalRunningMongoDb(): Unit = {
     if (!running) {
@@ -58,7 +60,7 @@ object MongoTestServer extends LazyLogging {
     if (!running) {
       try {
         containerConfiguration.start()
-        ownContainer = true
+        ownContainer = Some((containerConfiguration.getHost, containerConfiguration.getMappedPort(27017).toLong))
       }
       catch {
         case _: Throwable =>

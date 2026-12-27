@@ -113,7 +113,8 @@ trait ConfigurationRead extends LazyLogging {
     else {
       val envValue = loadEnvValue(configKey)
       if (envValue.isDefined) {
-        envValue.get
+        // the other types are read from their text later
+        if (configType == MongoCampConfiguration.confTypeBoolean) convertStringToValue(envValue.get, configType, configKey) else envValue.get
       }
       else {
         try {
@@ -150,10 +151,6 @@ trait ConfigurationRead extends LazyLogging {
     val stored = getConfigFromDatabase(configKey)
     // a plugin whose default was not found has stored an entry without a value
     val withoutValue = value.isDefined && stored.exists(_.value == null)
-    if (withoutValue) {
-      ConfigDao().deleteMany(Map("key" -> configKey)).result()
-      ConfigurationRead.invalidate(configKey)
-    }
     if (stored.isEmpty || withoutValue) {
       val dbConfiguration: MongoCampConfiguration = convertToDbConfiguration(configKey, configType, value, comment, needsRestartForActivation)
       val configToInsert: MongoCampConfiguration = {
@@ -172,11 +169,18 @@ trait ConfigurationRead extends LazyLogging {
             dbConfiguration
         }
       }
-      val document       = configurationToDocument(configToInsert)
-      val insertResponse = ConfigDao().insertOne(document).result()
+      val document = configurationToDocument(configToInsert)
+      val acknowledged =
+        if (withoutValue) {
+          // in one step: another instance can start at the same time
+          val response = ConfigDao().updateOne(Map("key" -> configKey, "value" -> null), Document("$set" -> document)).result()
+          ConfigurationRead.invalidate(configKey)
+          response.wasAcknowledged()
+        }
+        else ConfigDao().insertOne(document).result().wasAcknowledged()
       publishConfigRegisterEvent(persistent = true, configKey, configType, value, comment, needsRestartForActivation = needsRestartForActivation)
       checkAndUpdateWithEnv(configKey)
-      insertResponse.wasAcknowledged()
+      acknowledged
     }
     else {
       false
