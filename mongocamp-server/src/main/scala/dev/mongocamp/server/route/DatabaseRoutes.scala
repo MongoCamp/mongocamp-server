@@ -142,7 +142,7 @@ object DatabaseRoutes extends RoutesPlugin {
     }
   }
 
-  override def endpoints: List[ServerEndpoint[PekkoStreams with capabilities.WebSockets, Future]] =
+  override def endpoints: List[ServerEndpoint[PekkoStreams & capabilities.WebSockets, Future]] =
     List(databaseEndpoint, databaseStatusEndpoint, databaseInfoEndpoint, deleteDatabaseEndpoint, collectionsEndpoint)
 
 }

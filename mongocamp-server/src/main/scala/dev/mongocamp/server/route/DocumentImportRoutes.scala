@@ -89,7 +89,7 @@ object DocumentImportRoutes extends CollectionBaseRoute {
             DocumentImportService.importBatch(dao, user, batch, state)
           })
       )
-      .runWith(Sink.headOption)(materializer)
+      .runWith(Sink.headOption)(using materializer)
       .map(
         state => Right(state.getOrElse(DocumentImportService.State()).response)
       )
@@ -101,5 +101,5 @@ object DocumentImportRoutes extends CollectionBaseRoute {
       }
   }
 
-  def endpoints: List[ServerEndpoint[PekkoStreams with WebSockets, Future]] = List(importEndpoint)
+  def endpoints: List[ServerEndpoint[PekkoStreams & WebSockets, Future]] = List(importEndpoint)
 }

@@ -10,7 +10,7 @@ object MongoCampConfigurationExtensions {
   implicit class ExtendedMongoCampConfiguration(val mongoCampConfiguration: MongoCampConfiguration) extends AnyVal {
     def typedValue[A <: Any](): A = {
 
-      val valueClass: Class[_] = {
+      val valueClass: Class[?] = {
         if (mongoCampConfiguration.configType.toLowerCase().contains(confTypeBoolean.toLowerCase())) {
           classOf[java.lang.Boolean]
         }
@@ -31,7 +31,7 @@ object MongoCampConfigurationExtensions {
         }
       }
 
-      val resultClass: Class[_] =
+      val resultClass: Class[?] =
         if (mongoCampConfiguration.configType.toLowerCase().startsWith("option")) {
           classOf[Option[valueClass.type]]
         }
@@ -42,7 +42,7 @@ object MongoCampConfigurationExtensions {
           valueClass
         }
 
-      val response = if (mongoCampConfiguration.value.isInstanceOf[Option[valueClass.type]]) {
+      val response = if (mongoCampConfiguration.value.isInstanceOf[Option[?]]) {
         val valueOption = mongoCampConfiguration.value.asInstanceOf[Option[A]]
         if (resultClass == classOf[Option[valueClass.type]]) {
           valueOption
@@ -67,7 +67,7 @@ object MongoCampConfigurationExtensions {
         }
         else if (
           mongoCampConfiguration.configType.equalsIgnoreCase(MongoCampConfiguration.confTypeDurationList) && mongoCampConfiguration.value
-            .isInstanceOf[List[String]]
+            .isInstanceOf[List[?]]
         ) {
           mongoCampConfiguration.value
             .asInstanceOf[List[String]]
@@ -77,7 +77,7 @@ object MongoCampConfigurationExtensions {
         }
         else if (
           mongoCampConfiguration.configType.equalsIgnoreCase(MongoCampConfiguration.confTypeDurationOption) && mongoCampConfiguration.value
-            .isInstanceOf[Option[String]]
+            .isInstanceOf[Option[?]]
         ) {
           mongoCampConfiguration.value
             .asInstanceOf[Option[String]]
@@ -88,19 +88,17 @@ object MongoCampConfigurationExtensions {
         else if (mongoCampConfiguration.configType.equalsIgnoreCase(confTypeLong) && mongoCampConfiguration.value.isInstanceOf[Int]) {
           mongoCampConfiguration.value.asInstanceOf[Int].toLong
         }
-        else if (
-          mongoCampConfiguration.value != null && mongoCampConfiguration.value.getClass.equals(resultClass) && mongoCampConfiguration.value.isInstanceOf[A]
-        ) {
+        else if (mongoCampConfiguration.value != null && mongoCampConfiguration.value.getClass.equals(resultClass)) {
           mongoCampConfiguration.value
         }
         else if (
-          mongoCampConfiguration.configType.equalsIgnoreCase(MongoCampConfiguration.confTypeLongList) && mongoCampConfiguration.value.isInstanceOf[List[Int]]
+          mongoCampConfiguration.configType.equalsIgnoreCase(MongoCampConfiguration.confTypeLongList) && mongoCampConfiguration.value.isInstanceOf[List[?]]
         ) {
           mongoCampConfiguration.value.asInstanceOf[List[Long]] // .map(s => s.toLong)
         }
         else if (
           mongoCampConfiguration.configType.equalsIgnoreCase(MongoCampConfiguration.confTypeLongOption) && mongoCampConfiguration.value
-            .isInstanceOf[Option[Int]]
+            .isInstanceOf[Option[?]]
         ) {
           mongoCampConfiguration.value.asInstanceOf[Option[Long]] // .map(s => s.toLong)
         }
@@ -114,18 +112,7 @@ object MongoCampConfigurationExtensions {
           }
         }
       }
-      if (response.isInstanceOf[A]) {
-        try
-          response.asInstanceOf[A]
-        catch {
-          case e: Exception =>
-            ""
-            throw e
-        }
-      }
-      else {
-        throw MongoCampException(s"$response is not instance of requested type", StatusCode.PreconditionFailed)
-      }
+      response.asInstanceOf[A]
     }
 
     def validate: Boolean = {
@@ -133,8 +120,7 @@ object MongoCampConfigurationExtensions {
       val configTypeIsValid  = allowedConfTypes.map(_.toLowerCase).contains(internalConfigType.toLowerCase)
       val valueIsValid =
         try {
-          val response = typedValue[Any]()
-          response
+          typedValue[Any]()
           true
         }
         catch {

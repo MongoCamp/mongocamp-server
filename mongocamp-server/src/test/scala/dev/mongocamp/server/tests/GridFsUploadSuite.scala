@@ -69,7 +69,7 @@ class GridFsUploadSuite extends MongoCampBaseServerSuite {
     assertEquals(dao(".chunks").count().result(), chunksBefore)
   }
 
-  private def fileInformation(id: String): FileInformation = FileInformation(FileInformationDao(bucket).findById(id).result())
+  private def fileInformation(id: String): FileInformation = FileInformation(FileInformationDao(bucket).findById(new org.bson.types.ObjectId(id)).result())
 
   private def download(id: String): Array[Byte] = download(fileInformation(id))
 

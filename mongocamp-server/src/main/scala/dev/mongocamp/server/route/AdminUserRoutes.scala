@@ -196,10 +196,10 @@ object AdminUserRoutes extends BaseRoute {
     }
   }
 
-  lazy val changeEndpoints: List[ServerEndpoint[PekkoStreams with WebSockets, Future]] =
+  lazy val changeEndpoints: List[ServerEndpoint[PekkoStreams & WebSockets, Future]] =
     List(addUsersEndpoint, updateApiKeyEndpoint, updatePasswordEndpoint, updateUserRolesEndpoint, deleteUserEndpoint)
 
-  lazy val readEndpoints: List[ServerEndpoint[PekkoStreams with WebSockets, Future]] =
+  lazy val readEndpoints: List[ServerEndpoint[PekkoStreams & WebSockets, Future]] =
     List(listUsersEndpoint, userEndpoint)
 
 }

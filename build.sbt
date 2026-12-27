@@ -8,6 +8,9 @@ lazy val root = Project(id = "mc-server-parent", base = file("."))
 
 ThisBuild / scalaVersion := "3.9.0"
 
+// a new warning stops the build
+ThisBuild / scalacOptions ++= Seq("-deprecation", "-feature", "-unchecked", "-Werror")
+
 val json = JsonFile(file("package.json"))
 
 ThisBuild / organization := json.stringValue("organization")

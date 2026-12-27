@@ -320,7 +320,7 @@ object IndexRoutes extends CollectionBaseRoute with RoutesPlugin {
 
   def requestToDBIndexOptions(indexOptionsRequestOption: Option[IndexOptionsRequest]): IndexOptions = IndexCreateService.indexOptions(indexOptionsRequestOption)
 
-  lazy val endpoints: List[ServerEndpoint[PekkoStreams with WebSockets, Future]] = List(
+  lazy val endpoints: List[ServerEndpoint[PekkoStreams & WebSockets, Future]] = List(
     listIndexEndpoint,
     indexStatsEndpoint,
     indexDetailsEndpoint,

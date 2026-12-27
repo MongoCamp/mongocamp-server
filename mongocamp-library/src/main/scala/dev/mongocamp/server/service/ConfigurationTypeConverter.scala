@@ -133,7 +133,7 @@ private[service] object ConfigurationTypeConverter {
     }
   }
 
-  private def listType(configType: String, list: List[_]): TypedValue = {
+  private def listType(configType: String, list: List[?]): TypedValue = {
     def keep(detectedType: String) = TypedValue(detectedType, Some(list))
 
     list.headOption.fold(keep(MongoCampConfiguration.confTypeStringList)) {
@@ -151,7 +151,7 @@ private[service] object ConfigurationTypeConverter {
     }
   }
 
-  private def optionType(configType: String, option: Option[_]): TypedValue = {
+  private def optionType(configType: String, option: Option[?]): TypedValue = {
     def keep(detectedType: String) = TypedValue(detectedType, Some(option))
 
     option.fold(keep(MongoCampConfiguration.confTypeStringOption)) {
@@ -176,7 +176,7 @@ private[service] object ConfigurationTypeConverter {
   }
 
   private def asOption(configuration: MongoCampConfiguration): MongoCampConfiguration =
-    if (configuration.value.isInstanceOf[Option[_]]) {
+    if (configuration.value.isInstanceOf[Option[?]]) {
       configuration
     }
     else {

@@ -17,7 +17,7 @@ import sttp.model.StatusCode
 import sttp.model.Uri
 
 object HttpClientService {
-  private lazy val backend: SttpBackend[Future, PekkoStreams with capabilities.WebSockets] = PekkoHttpBackend()
+  private lazy val backend: SttpBackend[Future, PekkoStreams & capabilities.WebSockets] = PekkoHttpBackend()
 
   def additionalHeaderByHost(host: String): Map[String, String] = {
     val hostHeadersString                                = ConfigurationService.getConfigValue[String](DefaultConfigurations.ConfigKeyHttpClientHeaders)

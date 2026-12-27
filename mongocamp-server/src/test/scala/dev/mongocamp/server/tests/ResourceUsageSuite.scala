@@ -88,7 +88,7 @@ class ResourceUsageSuite extends MongoCampBaseServerSuite {
     val buffer = new ByteArrayOutputStream()
     new ObjectOutputStream(buffer).writeObject(LoginEvent(user))
     val received = new ObjectInputStream(new ByteArrayInputStream(buffer.toByteArray)) {
-      override def resolveClass(description: ObjectStreamClass): Class[_] = Class.forName(description.getName, false, classOf[LoginEvent].getClassLoader)
+      override def resolveClass(description: ObjectStreamClass): Class[?] = Class.forName(description.getName, false, classOf[LoginEvent].getClassLoader)
     }.readObject().asInstanceOf[LoginEvent]
     assertEquals(received.userInformation, UserInformation("somebody", "", None, List("role")))
   }

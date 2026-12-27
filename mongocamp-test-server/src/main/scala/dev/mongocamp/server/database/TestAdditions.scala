@@ -65,7 +65,7 @@ object TestAdditions extends CirceSchema {
 
   def copyResourceFileToTempDir(tempDir: File, file: String): File = {
     val tempFile    = File.newTemporaryFile(parent = Some(tempDir))
-    val accountFile = tempFile.moveTo(tempFile.path.resolveSibling(file))(File.CopyOptions(overwrite = true))
+    val accountFile = tempFile.moveTo(tempFile.path.resolveSibling(file))(using File.CopyOptions(overwrite = true))
     accountFile.append(Resource.asString(file).getOrElse(""))
     accountFile
   }

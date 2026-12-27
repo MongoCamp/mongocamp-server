@@ -266,7 +266,7 @@ object AuthRoutes extends BaseRoute {
     }
   }
 
-  lazy val onlyMongoEndpoints: List[ServerEndpoint[PekkoStreams with WebSockets, Future]] = {
+  lazy val onlyMongoEndpoints: List[ServerEndpoint[PekkoStreams & WebSockets, Future]] = {
     if (AuthHolder.isMongoDbAuthHolder) {
       List(updatePasswordEndpoint, updateApiKeyEndpoint)
     }
@@ -275,7 +275,7 @@ object AuthRoutes extends BaseRoute {
     }
   }
 
-  lazy val onlyBearerEndpoints: List[ServerEndpoint[PekkoStreams with WebSockets, Future]] = {
+  lazy val onlyBearerEndpoints: List[ServerEndpoint[PekkoStreams & WebSockets, Future]] = {
     if (ConfigurationService.getConfigValue[Boolean](DefaultConfigurations.ConfigKeyAuthBearer)) {
       List(loginEndpoint, logoutEndpoint, logoutDeleteEndpoint, refreshTokenEndpoint)
     }
@@ -284,7 +284,7 @@ object AuthRoutes extends BaseRoute {
     }
   }
 
-  lazy val endpoints: List[ServerEndpoint[PekkoStreams with WebSockets, Future]] = {
+  lazy val endpoints: List[ServerEndpoint[PekkoStreams & WebSockets, Future]] = {
     onlyBearerEndpoints ++ onlyMongoEndpoints ++ List(profileEndpoint, permissionsEndpoint, checkAuthEndpoint)
   }
 

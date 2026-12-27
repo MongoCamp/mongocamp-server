@@ -1,6 +1,7 @@
 package dev.mongocamp.server.interceptor
 
 import dev.mongocamp.server.file.FileTransfers
+import dev.mongocamp.server.RequestAttributes
 import java.io.File
 import java.nio.channels.FileChannel
 import java.nio.file.NoSuchFileException
@@ -91,7 +92,7 @@ object UploadWriteBack {
   def prepare(request: HttpRequest): HttpRequest = {
     if (request.entity.contentType.mediaType.isMultipart) {
       val upload = new UploadWriteBack()
-      val slot   = request.attribute(FileTransfers.UploadSlotKey)
+      val slot   = RequestAttributes.get(request, FileTransfers.UploadSlotKey)
       // the body is only read after the login: who has no rights takes no place
       def flow: Flow[ByteString, ByteString, Any] =
         slot.fold[Flow[ByteString, ByteString, Any]](upload.flow)(
@@ -101,7 +102,7 @@ object UploadWriteBack {
                 s.start()
                   .map(
                     _ => upload.flow
-                  )(ExecutionContext.parasitic)
+                  )(using ExecutionContext.parasitic)
             )
         )
       val entity: RequestEntity = request.entity match {
@@ -119,7 +120,7 @@ object UploadWriteBack {
     }
   }
 
-  def register(request: HttpRequest, file: File): Unit = request.attribute(Key).foreach(_.add(file))
+  def register(request: HttpRequest, file: File): Unit = RequestAttributes.get(request, Key).foreach(_.add(file))
 
   private def force(file: File): Unit = {
     try {

@@ -21,7 +21,7 @@ private[server] object CorsPreflight {
       ctx =>
         options {
           complete {
-            val headers: ArrayBuffer[HttpHeader] = ArrayBuffer(corsHeaders(ctx.request): _*)
+            val headers: ArrayBuffer[HttpHeader] = ArrayBuffer(corsHeaders(ctx.request)*)
             headers += org.apache.pekko.http.scaladsl.model.headers.`Access-Control-Allow-Methods`(Seq(OPTIONS, POST, PUT, PATCH, GET, DELETE))
             HttpResponse(StatusCodes.OK).withHeaders(headers.toList)
           }

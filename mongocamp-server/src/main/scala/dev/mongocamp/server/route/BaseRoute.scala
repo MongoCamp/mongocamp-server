@@ -14,6 +14,7 @@ import dev.mongocamp.server.service.GrantDenied
 import io.circe.generic.semiauto.deriveEncoder
 import io.circe.Encoder
 import scala.concurrent.Future
+import scala.language.implicitConversions
 import sttp.model.headers.WWWAuthenticateChallenge
 import sttp.model.StatusCode
 import sttp.tapir._
@@ -70,7 +71,7 @@ abstract class BaseRoute extends TapirSchema with SchemaDerivation {
     else {
       throw exception.MongoCampException("not expected setting", StatusCode.InternalServerError)
     }
-    baseEndpoint.securityIn((authInput: EndpointInput[_ <: AuthInput]).asInstanceOf[EndpointInput[AuthInput]].and(clientAddress).mapTo[AuthInputWithAddress])
+    baseEndpoint.securityIn((authInput: EndpointInput[? <: AuthInput]).asInstanceOf[EndpointInput[AuthInput]].and(clientAddress).mapTo[AuthInputWithAddress])
   }
 
   protected val securedEndpoint = securedEndpointDefinition.serverSecurityLogic(

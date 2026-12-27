@@ -14,7 +14,7 @@ import sttp.tapir.server.model.ValuedEndpointOutput
 
 class MongoCampExceptionHandler extends ExceptionHandler[Future] with LazyLogging {
 
-  override def apply(ctx: ExceptionContext)(implicit monad: MonadError[Future]): Future[Option[ValuedEndpointOutput[_]]] = {
+  override def apply(ctx: ExceptionContext)(implicit monad: MonadError[Future]): Future[Option[ValuedEndpointOutput[?]]] = {
     val internalErrorStatusCode = StatusCode.InternalServerError
     val response = ctx.e match {
       case jEx: MongoCampException =>

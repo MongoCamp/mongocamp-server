@@ -55,7 +55,7 @@ object ConfigurationValueService {
     configType match {
       case s"List[$elementType]" =>
         value match {
-          case list: Iterable[_] if !list.isInstanceOf[Map[_, _]] => list.toList.map(convert(elementType, _).getOrElse(invalid))
+          case list: Iterable[_] if !list.isInstanceOf[Map[?, ?]] => list.toList.map(convert(elementType, _).getOrElse(invalid))
           case _                                                  => invalid
         }
       case s"Option[$elementType]" =>

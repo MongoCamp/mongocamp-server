@@ -119,5 +119,5 @@ object DocumentExportRoutes extends CollectionBaseRoute {
       )
     }
 
-  def endpoints: List[ServerEndpoint[PekkoStreams with WebSockets, Future]] = List(exportEndpoint)
+  def endpoints: List[ServerEndpoint[PekkoStreams & WebSockets, Future]] = List(exportEndpoint)
 }

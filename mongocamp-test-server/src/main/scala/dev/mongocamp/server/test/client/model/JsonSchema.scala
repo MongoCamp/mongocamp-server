@@ -6,4 +6,7 @@
   */
 package dev.mongocamp.server.test.client.model
 
+import scala.annotation.nowarn
+
+@nowarn("msg=reserved for internal compiler use")
 case class JsonSchema($schema: String, $ref: String, $defs: Map[String, JsonSchemaDefinition])

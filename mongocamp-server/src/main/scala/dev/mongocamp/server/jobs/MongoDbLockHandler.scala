@@ -34,7 +34,7 @@ class MongoDbLockHandler extends Semaphore with TablePrefixAware with LazyLoggin
 
   import MongoDbLockHandler._
 
-  private class HeldLock(val owner: String, val renewal: ScheduledFuture[_])
+  private class HeldLock(val owner: String, val renewal: ScheduledFuture[?])
 
   private var tablePrefix: String   = ""
   private var schedulerName: String = ""

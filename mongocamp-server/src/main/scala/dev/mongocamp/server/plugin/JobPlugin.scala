@@ -40,7 +40,7 @@ object JobPlugin extends ServerPlugin with LazyLogging {
   // a job that does not end must not keep the server from its end
   private val MaxWaitForJobs = 30.seconds
 
-  private[server] var provider: HikariCpPoolingConnectionProvider = _
+  private[server] var provider: HikariCpPoolingConnectionProvider = scala.compiletime.uninitialized
   private lazy val scheduler = {
     val configRead         = ConfigurationRead.noPublishReader
     val connectionDatabase = configRead.getConfigValue[String](DefaultConfigurations.ConfigKeyConnectionDatabase)
@@ -155,7 +155,7 @@ object JobPlugin extends ServerPlugin with LazyLogging {
     }
   }
 
-  private def withName(jobConfig: JobConfig, jobClass: Class[_ <: Job]): JobConfig =
+  private def withName(jobConfig: JobConfig, jobClass: Class[? <: Job]): JobConfig =
     if (jobConfig.name.isBlank) jobConfig.copy(name = jobClass.getSimpleName) else jobConfig
 
   private def alreadyAdded(jobConfig: JobConfig): MongoCampException =
@@ -172,9 +172,9 @@ object JobPlugin extends ServerPlugin with LazyLogging {
   def getTriggerList(groupName: String, jobName: String): List[Trigger] = scheduler.getTriggersOfJob(new JobKey(jobName, groupName)).asScala.toList
 
   def getJobClass(jobConfig: JobConfig) = {
-    var jobClass: Class[_ <: Job] = null
+    var jobClass: Class[? <: Job] = null
     try
-      jobClass = ReflectionService.getClassByName(jobConfig.className).asInstanceOf[Class[_ <: Job]]
+      jobClass = ReflectionService.getClassByName(jobConfig.className).asInstanceOf[Class[? <: Job]]
     catch {
       case _: ClassNotFoundException =>
         throw MongoCampException(
@@ -251,7 +251,7 @@ object JobPlugin extends ServerPlugin with LazyLogging {
 
   private def scheduleJob(dbJob: JobConfig, replace: Boolean = false): Unit = {
     try {
-      val jobClass = ReflectionService.getClassByName(dbJob.className).asInstanceOf[Class[_ <: Job]]
+      val jobClass = ReflectionService.getClassByName(dbJob.className).asInstanceOf[Class[? <: Job]]
       val job      = newJob(jobClass).withIdentity(dbJob.name, dbJob.group).build
       val trigger = newTrigger()
         .withIdentity(s"${dbJob.name}Trigger", dbJob.group)

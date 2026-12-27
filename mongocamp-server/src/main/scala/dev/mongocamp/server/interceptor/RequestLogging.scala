@@ -61,7 +61,7 @@ object RequestLogging {
         .filter(_.nonEmpty)
         .map("basic:" + _)
 
-  def responsesDuration[F[_]](labels: MetricLabels = MetricLabels.Default): Metric[F, _] =
+  def responsesDuration[F[_]](labels: MetricLabels = MetricLabels.Default): Metric[F, ?] =
     Metric[F, Unit](
       RequestLogging,
       onRequest = {
@@ -173,7 +173,6 @@ object RequestLogging {
                       )
 
                     EventSystem.publish(requestStartEvent)
-                    endpoint
                   }
               )
 

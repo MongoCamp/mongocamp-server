@@ -75,7 +75,6 @@ private[server] trait ServerLifecycle extends RestServer {
           }
           EventSystem.publish(ServerStartedEvent())
           doAfterServerStartUp()
-          serverBinding
         }
       )
   }

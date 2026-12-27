@@ -203,7 +203,7 @@ object BucketFileRoutes extends BucketBaseRoute with RoutesPlugin {
 
   def getFileInformation(bucketName: String, fileId: String): FileInformation = {
     checkFileId(fileId)
-    val result = FileInformationDao(bucketName).findById(fileId).resultOption()
+    val result = FileInformationDao(bucketName).findById(new ObjectId(fileId)).resultOption()
     result
       .map(
         dbFile => FileInformation(dbFile)
@@ -305,7 +305,7 @@ object BucketFileRoutes extends BucketBaseRoute with RoutesPlugin {
       val result = dao.updateOne(Map("_id" -> convertIdField(fileId)), Map("$set" -> changes)).result()
       if (result.getMatchedCount == 0) throw ExistingResourceService.documentNotFound
       val maybeValue: Option[ObjectId] = if (result.getModifiedCount == 1 && result.getUpsertedId == null) {
-        Some(fileId)
+        Some(new ObjectId(fileId))
       }
       else {
         Option(result.getUpsertedId).map(
@@ -327,7 +327,7 @@ object BucketFileRoutes extends BucketBaseRoute with RoutesPlugin {
     }
   }
 
-  override def endpoints: List[ServerEndpoint[PekkoStreams with capabilities.WebSockets, Future]] =
+  override def endpoints: List[ServerEndpoint[PekkoStreams & capabilities.WebSockets, Future]] =
     List(findAllEndpoint, findPostEndpoint) ++
       List(insertEndpoint, updateFileInfosEndpoint, getFileInfosEndpoint, getFileEndpoint, deleteFileEndpoint)
 

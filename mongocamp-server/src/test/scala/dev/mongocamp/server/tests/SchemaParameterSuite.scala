@@ -21,7 +21,7 @@ class SchemaParameterSuite extends MongoCampBaseServerSuite {
     (response.code.code, parse(response.body.fold(identity, identity)).getOrElse(Json.Null))
   }
 
-  private def analysis(params: (String, String)*): Json = get("schema/analysis", params: _*)._2
+  private def analysis(params: (String, String)*): Json = get("schema/analysis", params*)._2
 
   test("prepare documents") {
     val documents = (1 to count).map(
@@ -38,7 +38,7 @@ class SchemaParameterSuite extends MongoCampBaseServerSuite {
   }
 
   test("1000 documents are analysed by default, all with sampleSize 0") {
-    def sample(params: (String, String)*) = analysis(params: _*).hcursor.get[Long]("sample").toOption
+    def sample(params: (String, String)*) = analysis(params*).hcursor.get[Long]("sample").toOption
     assertEquals(sample(), Some(1000L))
     assertEquals(sample("sampleSize" -> "0"), Some(count.toLong))
     assertEquals(sample("sampleSize" -> "5"), Some(5L))

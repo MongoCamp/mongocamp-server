@@ -65,14 +65,14 @@ object ConnectionEnd {
             (_, done) =>
               done.onComplete(
                 _ => if (!hasLastRequest) connection.end()
-              )(ExecutionContext.parasitic)
+              )(using ExecutionContext.parasitic)
           )
           .via(handler)
           .watchTermination()(
             (_, done) =>
               done.onComplete(
                 _ => connection.end()
-              )(ExecutionContext.parasitic)
+              )(using ExecutionContext.parasitic)
           )
     }
 
@@ -81,7 +81,7 @@ object ConnectionEnd {
     header.exists(_.hasClose) || (request.protocol == HttpProtocols.`HTTP/1.0` && !header.exists(_.hasKeepAlive))
   }
 
-  def of(request: HttpRequest): Option[ConnectionEnd] = request.attribute(Key)
+  def of(request: HttpRequest): Option[ConnectionEnd] = RequestAttributes.get(request, Key)
 
   def of(request: ServerRequest): Option[ConnectionEnd] = request.underlying match {
     case context: RequestContext => of(context.request)
