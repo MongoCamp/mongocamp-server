@@ -27,9 +27,9 @@ class PageReaderSuite extends MongoCampBaseServerSuite {
 
   /** The test sends the documents itself and sees what the reader asks for. */
   private class Database extends Observable[RawBsonDocument] {
-    val requested                                = ListBuffer[Long]()
-    var cancelled                                = false
-    var reader: Observer[? >: RawBsonDocument]   = scala.compiletime.uninitialized
+    val requested                              = ListBuffer[Long]()
+    var cancelled                              = false
+    var reader: Observer[? >: RawBsonDocument] = scala.compiletime.uninitialized
     override def subscribe(observer: Observer[? >: RawBsonDocument]): Unit = {
       reader = observer
       observer.onSubscribe(new Subscription {
@@ -109,7 +109,12 @@ class PageReaderSuite extends MongoCampBaseServerSuite {
       val large  = new Database
       val failed = PageReader.read(large, 10, 5, new Memory)
       large.send(1000, 1001)
-      assertEquals(failed.value.flatMap(_.failed.toOption).collect { case e: MongoCampException => e.statusCode.code }, Some(400))
+      assertEquals(
+        failed.value.flatMap(_.failed.toOption).collect {
+          case e: MongoCampException => e.statusCode.code
+        },
+        Some(400)
+      )
       assertEquals(large.cancelled, true)
     }
     finally {
