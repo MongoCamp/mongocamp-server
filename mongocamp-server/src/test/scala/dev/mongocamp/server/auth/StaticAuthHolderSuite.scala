@@ -42,6 +42,25 @@ class StaticAuthHolderSuite extends munit.FunSuite {
 
   test("a user has the rights of the roles") {
     assertEquals(holder.findRoles(List("reader", "ADMINS", "unknown")).map(_.name), List("reader", "admins"))
-    assertEquals(holder.findUserOption("BERT").map(user => holder.findRoles(user.roles).exists(_.isAdmin)), Some(false))
+    assertEquals(
+      holder
+        .findUserOption("BERT")
+        .map(
+          user => holder.findRoles(user.roles).exists(_.isAdmin)
+        ),
+      Some(false)
+    )
+  }
+
+  test("a page of a static list has to be positive") {
+    val list = List(1, 2, 3)
+    def page(rows: Long, number: Long) =
+      dev.mongocamp.server.database.paging.PaginationResult
+        .listToPaginationResult(list, dev.mongocamp.server.route.parameter.paging.Paging(Some(rows), Some(number)))
+        ._1
+    assertEquals(page(2, 2), List(3))
+    List((0L, 1L), (-1L, 1L), (2L, 0L), (2L, Long.MaxValue)).foreach {
+      (rows, number) => intercept[dev.mongocamp.server.exception.MongoCampException](page(rows, number))
+    }
   }
 }

@@ -151,7 +151,7 @@ class PasswordHashingSuite extends MongoCampBaseServerSuite {
 
   test("the own password is changed only with the current one") {
     withUser("password-1") {
-      val token                                      = login("password-1").authToken
+      val token = login("password-1").authToken
       def update(password: String, current: Option[String]) =
         executeRequest(authApi.updatePassword("", "", token, "")(PasswordUpdateRequest(password, current))).code.code
       assertEquals(update("password-2", None), 400)

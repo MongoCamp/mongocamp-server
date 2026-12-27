@@ -21,7 +21,9 @@ class LoginCounterSuite extends munit.FunSuite {
   test("the failures of the previous window fade out") {
     now = 0
     val c = counter
-    (1 to 4).foreach(_ => c.add("a", window))
+    (1 to 4).foreach(
+      _ => c.add("a", window)
+    )
     assertEquals(c.count("a", window), 4.0)
     now = 1500
     assertEquals(c.count("a", window), 2.0)
@@ -39,8 +41,12 @@ class LoginCounterSuite extends munit.FunSuite {
   test("many keys do not push out the one with the most failures") {
     now = 0
     val c = counter
-    (1 to 5).foreach(_ => c.add("victim", window))
-    (1 to 100).foreach(i => c.add(s"made-up-$i", window))
+    (1 to 5).foreach(
+      _ => c.add("victim", window)
+    )
+    (1 to 100).foreach(
+      i => c.add(s"made-up-$i", window)
+    )
     assert(c.size <= 10, c.size)
     assertEquals(c.count("victim", window), 5.0)
   }
@@ -54,7 +60,7 @@ class LoginCounterSuite extends munit.FunSuite {
   }
 
   test("with a count of proxies the client is the entry at this position from the right") {
-    val connection                                      = Some("10.42.0.7")
+    val connection                                  = Some("10.42.0.7")
     def client(count: Int, header: String*): String = ClientAddress.of(connection, header.toList, count, Nil)
     assertEquals(client(1, "6.6.6.6, 1.1.1.1"), "1.1.1.1")
     assertEquals(client(2, "6.6.6.6, 1.1.1.1, 10.0.0.2"), "1.1.1.1")

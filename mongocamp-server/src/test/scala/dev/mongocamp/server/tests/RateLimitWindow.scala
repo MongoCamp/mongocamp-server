@@ -3,8 +3,8 @@ package dev.mongocamp.server.tests
 import scala.concurrent.duration.Duration
 import scala.concurrent.duration.DurationInt
 
-/** The failed logins are counted in windows of the clock (`10/15m`: from 9:00 to 9:15). A test whose logins fail before and after such a change counts a bit less
-  * than it expects, so it has to run inside of one window.
+/** The failed logins are counted in windows of the clock (`10/15m`: from 9:00 to 9:15). A test whose logins fail before and after such a change counts a bit
+  * less than it expects, so it has to run inside of one window.
   */
 object RateLimitWindow {
 

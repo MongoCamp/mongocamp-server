@@ -5,6 +5,7 @@ import com.mongodb.MongoBulkWriteException
 import com.mongodb.MongoCommandException
 import com.mongodb.MongoConfigurationException
 import com.mongodb.MongoException
+import com.mongodb.MongoOperationTimeoutException
 import com.mongodb.MongoSocketException
 import com.mongodb.MongoTimeoutException
 import com.mongodb.MongoWriteException
@@ -65,17 +66,17 @@ object DatabaseErrorDescription {
     86     // IndexKeySpecsConflict
   )
   private val badRequestCodes = Set(
-    2,  // BadValue
-    9,  // FailedToParse
-    14, // TypeMismatch
-    40, // ConflictingUpdateOperators
-    52, // DollarPrefixedFieldName
-    67, // CannotCreateIndex
-    72, // InvalidOptions
-    73, // InvalidNamespace
+    2,   // BadValue
+    9,   // FailedToParse
+    14,  // TypeMismatch
+    40,  // ConflictingUpdateOperators
+    52,  // DollarPrefixedFieldName
+    67,  // CannotCreateIndex
+    72,  // InvalidOptions
+    73,  // InvalidNamespace
     139, // JSInterpreterFailure
     291, // NoQueryExecutionPlans: $near without an index
-    121 // DocumentValidationFailure: a document that the validator of the collection refuses
+    121  // DocumentValidationFailure: a document that the validator of the collection refuses
   )
   // the server reports the checks of a stage or an expression ("a group specification must include an _id") with a code of the form Location<number>
   private val locationCodeName = """Location\d+""".r
@@ -103,7 +104,7 @@ object DatabaseErrorDescription {
     }
     if (bulkDuplicate || conflictCodes.contains(code)) StatusCode.Conflict
     else if (notFoundCodes.contains(code)) StatusCode.NotFound
-    else if (code == maxTimeExpiredCode) StatusCode.ServiceUnavailable
+    else if (code == maxTimeExpiredCode || exception.isInstanceOf[MongoOperationTimeoutException]) StatusCode.ServiceUnavailable
     else if (isBadRequest(code, codeName)) StatusCode.BadRequest
     else StatusCode.InternalServerError
   }
@@ -111,6 +112,8 @@ object DatabaseErrorDescription {
   def describe(exception: MongoException): ErrorDescription = {
     exception match {
       case limited if limited.getCode == maxTimeExpiredCode => ErrorDescription(ErrorCodes.queryTimeLimit, QueryTimeLimitMessage)
+      // the limit of a collection with a timeout, the driver replaces the error of the database
+      case _: MongoOperationTimeoutException => ErrorDescription(ErrorCodes.queryTimeLimit, QueryTimeLimitMessage)
       case command: MongoCommandException =>
         ErrorDescription(command.getErrorCode, removeInternalNames(command.getErrorMessage))
       case _: MongoTimeoutException | _: MongoSocketException | _: MongoConfigurationException =>

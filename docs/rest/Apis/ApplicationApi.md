@@ -12,6 +12,7 @@ All URIs are relative to *http://localhost*
 | [**settings**](ApplicationApi.md#settings) | **GET** /system/settings | System Settings |
 | [**systemMetrics**](ApplicationApi.md#systemMetrics) | **GET** /system/monitoring/system | System Metrics |
 | [**updateConfiguration**](ApplicationApi.md#updateConfiguration) | **PATCH** /system/configurations/{configurationKey} | Update Configuration |
+| [**shutdown**](ApplicationApi.md#shutdown) | **DELETE** /system | Shutdown MongoCamp |
 
 
 <a name="eventMetrics"></a>
@@ -212,4 +213,31 @@ Update Configuration
 
 - **Content-Type**: application/json
 - **Accept**: application/json, text/plain
+
+<a name="shutdown"></a>
+# **shutdown**
+> JsonValue_Boolean shutdown(force)
+
+Shutdown MongoCamp
+
+    Shut down the running application, administrators only. The docker image starts it again, unless `force` is set.
+
+### Parameters
+
+|Name | Type | Description  | Notes |
+|------------- | ------------- | ------------- | -------------|
+| **force** | **Boolean**| Shutdown the server without a restart | [query, default to false] |
+
+### Return type
+
+[**JsonValue_Boolean**](../Models/JsonValue_Boolean.md)
+
+### Authorization
+
+[httpAuth1](../README.md#httpAuth1), [httpAuth](../README.md#httpAuth), [apiKeyAuth](../README.md#apiKeyAuth)
+
+### HTTP request headers
+
+- **Content-Type**: Not defined
+- **Accept**: application/json
 

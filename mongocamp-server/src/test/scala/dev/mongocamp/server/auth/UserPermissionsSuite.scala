@@ -11,10 +11,14 @@ class UserPermissionsSuite extends munit.FunSuite {
     Grant(name, rights.contains("r"), rights.contains("w"), rights.contains("a"), grantType)
 
   private def permissions(roles: List[Grant]*) =
-    UserPermissions(roles.zipWithIndex.map { case (grants, index) => Role(s"role-$index", isAdmin = false, grants) }.toList)
+    UserPermissions(roles.zipWithIndex.map {
+      case (grants, index) => Role(s"role-$index", isAdmin = false, grants)
+    }.toList)
 
   private def rights(user: UserPermissions, collection: String): String =
-    List("r" -> user.canRead(collection), "w" -> user.canWrite(collection), "a" -> user.canAdministrate(collection)).collect { case (r, true) => r }.mkString
+    List("r" -> user.canRead(collection), "w" -> user.canWrite(collection), "a" -> user.canAdministrate(collection)).collect {
+      case (r, true) => r
+    }.mkString
 
   test("a user with several roles has the rights of all of them") {
     assertEquals(rights(permissions(List(grant("orders", "r")), List(grant("orders", "w"))), "orders"), "rw")

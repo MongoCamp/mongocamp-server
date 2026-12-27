@@ -7,6 +7,7 @@ import dev.mongocamp.server.database.MongoDatabase
 import dev.mongocamp.server.database.TestAdditions
 import dev.mongocamp.server.database.TestAdditions.copyResourceFileToTempDir
 import dev.mongocamp.server.model.BucketInformation.BucketCollectionSuffix
+import dev.mongocamp.server.model.FileUploadForm
 import dev.mongocamp.server.service.ConfigurationService
 import dev.mongocamp.server.test.client.api.FileApi
 import dev.mongocamp.server.test.client.model.MongoFindRequest
@@ -113,8 +114,8 @@ class FileSuite extends MongoCampBaseServerSuite {
   }
 
   test("a file of more than 8 MB is stored, FILE_UPLOAD_MAX_BYTES is the limit".tag(ServerInProcess)) {
-    val key  = DefaultConfigurations.ConfigKeyFileUploadMaxBytes
-    val file = File.newTemporaryFile().writeByteArray(new Array[Byte](9000000))
+    val key                             = DefaultConfigurations.ConfigKeyFileUploadMaxBytes
+    val file                            = File.newTemporaryFile().writeByteArray(new Array[Byte](9000000))
     def upload(metaData: String = "{}") = executeRequest(api.insertFile("", "", adminBearerToken, "")("upload-limit", file.toJava, metaData, Some("big.bin")))
     try {
       val stored = upload()
@@ -122,6 +123,9 @@ class FileSuite extends MongoCampBaseServerSuite {
       val id = stored.body.toOption.get.insertedIds.head
       assertEquals(executeRequestToResponse(api.getFileInformation("", "", adminBearerToken, "")("upload-limit", id)).length, 9000000L)
       assertEquals(upload("\"" + "x" * (17 * 1024 * 1024) + "\"").code.code, 400)
+      val atTheLimit = "{}" + " " * (FileUploadForm.MaxMetaDataBytes - 2)
+      assertEquals(upload(atTheLimit).code.code, 200)
+      assertEquals(upload(atTheLimit + " ").code.code, 400)
       ConfigurationService.updateConfig(key, 8000000L)
       assertEquals(upload().code.code, 413)
     }
@@ -289,5 +293,13 @@ class FileSuite extends MongoCampBaseServerSuite {
   test("delete a file with an invalid id answers 400") {
     val response = executeRequest(api.deleteFile("", "", adminBearerToken, "")(BucketNameSample, "not-an-object-id"))
     assertEquals(response.code.code, 400)
+  }
+
+  test("an update of an unknown file is a 404, one without changes a 400") {
+    def update(id: String, request: UpdateFileInformationRequest) =
+      executeRequest(api.updateFileInformation("", "", adminBearerToken, "")(BucketNameSample, id, request)).code.code
+    val unknown = "507f1f77bcf86cd799439011"
+    assertEquals(update(unknown, UpdateFileInformationRequest(Some("name"), None)), 404)
+    assertEquals(update(unknown, UpdateFileInformationRequest(None, None)), 400)
   }
 }

@@ -22,7 +22,7 @@ trait FilePlugin {
 
   /** The content for a download. An adapter whose [[getFile]] makes a temporary copy should override it, nobody deletes that copy. */
   def getFileContent(bucket: String, fileInformation: FileInformation): FileContent = {
-    val file = getFile(bucket, fileInformation._id.toHexString)
+    val file                               = getFile(bucket, fileInformation._id.toHexString)
     def readPart(start: Long, bytes: Long) = FileIO.fromPath(file.path, 8192, start).via(FileContent.slice(0, bytes))
     FileContent(file.size, file.contentType.getOrElse("application/octet-stream"), FileIO.fromPath(file.path), Some(readPart))
   }

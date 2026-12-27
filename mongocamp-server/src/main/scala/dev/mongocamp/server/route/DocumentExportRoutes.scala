@@ -42,16 +42,16 @@ object DocumentExportRoutes extends CollectionBaseRoute {
     .in("documents")
     .in("export")
     .in(query[String]("format").description("ndjson (one JSON document per line), json (one array) or csv").default("ndjson"))
-    .in(
-      LuceneQueryTools.filterInput("Filter Query like on the list of documents, by default all documents are exported")
-    )
+    .in(LuceneQueryTools.filterInput("Filter Query like on the list of documents, by default all documents are exported"))
     .in(query[List[String]]("sort").description("Sorting like on the list of documents, a leading - sorts descending").default(List.empty))
     .in(query[List[String]]("projection").description("The fields to export, for csv they are the columns in this order").default(List.empty))
     .in(query[Option[Int]]("limit").description("The greatest number of documents, by default all").default(None))
     .in(ExtendedJsonFunctions.extendedJsonParameter)
     .in(
       query[Boolean]("escapeFormulas")
-        .description("csv only: a text that a spreadsheet would run as a formula (it starts with =, +, - or @) gets a leading apostrophe. false exports it unchanged")
+        .description(
+          "csv only: a text that a spreadsheet would run as a formula (it starts with =, +, - or @) gets a leading apostrophe. false exports it unchanged"
+        )
         .default(true)
     )
     .in(FileFunctions.waitInput)
@@ -75,14 +75,14 @@ object DocumentExportRoutes extends CollectionBaseRoute {
   ): Future[Either[(StatusCode, ErrorDescription, ErrorDescription), (String, Source[ByteString, Any])]] =
     handle {
       val (formatName, luceneFilter, sortFields, projectionFields, limit, extendedJson, escapeFormulas, isPatient, connection) = parameter
-      val format                                                                        = DocumentExportService.parseFormat(formatName)
+      val format = DocumentExportService.parseFormat(formatName)
       // a csv export is for spreadsheets
       val defaultMode = if (format == DocumentExportService.Csv) None else Some(ExtendedJsonWriter.Relaxed)
-      val mode                                                                          = ExtendedJsonWriter.parseMode(extendedJson, defaultMode)
+      val mode        = ExtendedJsonWriter.parseMode(extendedJson, defaultMode)
       limit.foreach(
         value => if (value <= 0) throw MongoCampException.badRequestException("limit has to be greater than 0")
       )
-      val filter = convertFields(LuceneQueryTools.toFilterMap(luceneFilter, authorizedCollectionRequest.collection))
+      val filter     = convertFields(LuceneQueryTools.toFilterMap(luceneFilter, authorizedCollectionRequest.collection))
       val sort       = FieldList.sort(sortFields)
       val projection = FieldList.projection(projectionFields)
       val collection = authorizedCollectionRequest.collection
@@ -119,5 +119,5 @@ object DocumentExportRoutes extends CollectionBaseRoute {
       )
     }
 
-  def endpoints: List[ServerEndpoint[PekkoStreams with WebSockets, Future]] = List(exportEndpoint)
+  def endpoints: List[ServerEndpoint[PekkoStreams & WebSockets, Future]] = List(exportEndpoint)
 }

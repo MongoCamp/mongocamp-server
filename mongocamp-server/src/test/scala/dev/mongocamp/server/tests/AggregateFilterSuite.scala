@@ -81,6 +81,16 @@ class AggregateFilterSuite extends MongoCampBaseServerSuite {
     assertEquals(run(List(geoNear, PipelineStage("limit", 1)), None, name = "geodata:locations").code.code, 200)
   }
 
+  test("a stage can be written with its dollar sign, the rules are the same") {
+    val response = run(List(PipelineStage("$sort", Map("age" -> 1))), Some("type:b"))
+    assertEquals(response.code.code, 200, response.body.fold(_.getMessage, _ => ""))
+    assertEquals(response.body.getOrElse(Nil).map(_("age").toString), (11 to 20).toList.map(_.toString))
+    val geoNear =
+      PipelineStage("$geoNear", Map("near" -> Map("type" -> "Point", "coordinates" -> List(0, 0)), "distanceField" -> "distance", "spherical" -> true))
+    val refused = run(List(geoNear), Some("type:company"), name = "geodata:locations")
+    assertEquals(refused.header("x-error-code"), Some(ErrorCodes.filterNotSupported.toString))
+  }
+
   test("the filter does not widen what a user may read") {
     val denied = run(groupByType, Some("type:a"), name = "other", token = testUserBearerToken).code.code
     assert(Set(401, 403).contains(denied), s"unexpected status $denied")

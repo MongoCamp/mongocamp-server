@@ -36,7 +36,7 @@ object RequestLoggingRoutes extends BaseRoute with RoutesPlugin {
     })
   }
 
-  override def endpoints: List[ServerEndpoint[PekkoStreams with WebSockets, Future]] = {
+  override def endpoints: List[ServerEndpoint[PekkoStreams & WebSockets, Future]] = {
     List(blockingTestRoute)
   }
 }

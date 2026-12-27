@@ -1,10 +1,13 @@
 package dev.mongocamp.server.auth
 
 import com.github.blemale.scaffeine.Scaffeine
+import com.typesafe.scalalogging.LazyLogging
 import dev.mongocamp.driver.mongodb._
 import dev.mongocamp.server.auth.AuthHolder.handler
 import dev.mongocamp.server.config.DefaultConfigurations
 import dev.mongocamp.server.database.MongoDaoHolder.tokenCacheDao
+import dev.mongocamp.server.exception.ErrorCodes
+import dev.mongocamp.server.exception.MongoCampException
 import dev.mongocamp.server.jobs.CleanUpTokenJob
 import dev.mongocamp.server.model.auth.UserInformation
 import dev.mongocamp.server.model.JobConfig
@@ -22,7 +25,7 @@ import scala.concurrent.duration.DurationInt
 import scala.concurrent.duration.FiniteDuration
 import scala.jdk.CollectionConverters._
 
-object TokenCache {
+object TokenCache extends LazyLogging {
   val keyToken   = "token"
   val keyValidTo = "validTo"
   val keyUserId  = "userId"
@@ -75,8 +78,10 @@ object TokenCache {
     JobPlugin.addJob(JobConfig(cleanUpJobClass.getSimpleName, cleanUpJobClass.getName, "", "0 0/5 * ? * * *", "CleanUp", 10))
   }
   catch {
-    case _: Throwable =>
-      ""
+    // every start and every instance adds it
+    case e: MongoCampException if e.errorCode == ErrorCodes.jobAlreadyAdded => logger.debug("the job for the expired tokens exists")
+    // the tokens still end, only their entries stay in the database
+    case e: Throwable => logger.error("the job for the expired tokens could not be added", e)
   }
   // tokens that were replaced by a refresh: token -> epoch millis from which they are no longer valid
   private val supersededTokens = new ConcurrentHashMap[String, java.lang.Long]()
@@ -196,7 +201,13 @@ object TokenCache {
 
   /** Whether the token was not ended, also not by another instance. */
   def isActive(token: String): Boolean =
-    if (authTokenCacheDB) tokenCacheDao.find(tokenFilter(token)).resultOption().exists(stored => new DateTime(stored.validTo).isAfterNow)
+    if (authTokenCacheDB)
+      tokenCacheDao
+        .find(tokenFilter(token))
+        .resultOption()
+        .exists(
+          stored => new DateTime(stored.validTo).isAfterNow
+        )
     else internalTokenCache.getIfPresent(token).exists(_.validTo.isAfterNow)
 
   /** Revokes the tokens of a user (password changed, user deleted). `keep` stays valid, so that a user who changes the own password stays logged in.
@@ -226,32 +237,42 @@ object TokenCache {
   private def cachedTokensOfUser(userId: String): List[(String, CachedToken)] =
     internalTokenCache.asMap().filter(_._2.user.userId == userId).toList
 
-  def saveToken(token: String, userInformation: UserInformation, validTo: DateTime, sessionStart: DateTime = new DateTime()): Unit = {
+  def saveToken(
+    token: String,
+    userInformation: UserInformation,
+    validTo: DateTime,
+    sessionStart: DateTime = new DateTime(),
+    replacedToken: Option[String] = None
+  ): Unit = {
     internalTokenCache.put(token, CachedToken(userInformation, sequence.incrementAndGet(), validTo, Some(sessionStart)))
-    val element = dev.mongocamp.server.model.auth.TokenCacheElement(
-      hashToken(token),
-      userInformation.userId,
-      validTo,
-      Some(sessionStart)
-    )
+    val element = dev.mongocamp.server.model.auth.TokenCacheElement(hashToken(token), userInformation.userId, validTo, Some(sessionStart))
     if (authTokenCacheDB) {
       // stored before the tokens are counted
       tokenCacheDao.insertOne(element).result()
     }
     val max = ConfigurationService.getConfigValue[Long](DefaultConfigurations.ConfigKeyAuthTokensMaxPerUser)
-    if (max > 0) endOldestTokens(userInformation.userId, token, max.toInt)
+    if (max > 0) endOldestTokens(userInformation.userId, token, replacedToken, max.toInt)
   }
 
   /** Every login and refresh makes a token, without a limit a stolen token could fill the collection. The new token is never ended, also if it expires before
-    * the older ones.
+    * the older ones. The token that it replaces counts, but has its grace period and is not ended here: the refresh with it would fail.
     */
-  private def endOldestTokens(userId: String, newToken: String, max: Int): Unit = {
+  private def endOldestTokens(userId: String, newToken: String, replacedToken: Option[String], max: Int): Unit = {
     if (authTokenCacheDB) {
       val others: Map[String, Any] = Map(keyUserId -> userId, keyToken -> Map("$ne" -> hashToken(newToken)))
       val tooMany                  = tokenCacheDao.count(others).result().toInt - (max - 1)
       if (tooMany > 0) {
-        val oldest = tokenCacheDao.find(others, sort = Map(keyValidTo -> 1), limit = tooMany).resultList().map(_.token).toSet
-        tokensOfUser(userId).filter(token => oldest.contains(hashToken(token))).foreach(forget)
+        // the replaced token is left out after the search: otherwise the next one, of another client, would be ended for it
+        val oldest = tokenCacheDao
+          .find(others, sort = Map(keyValidTo -> 1), limit = tooMany)
+          .resultList()
+          .map(_.token)
+          .toSet -- replacedToken.map(hashToken)
+        tokensOfUser(userId)
+          .filter(
+            token => oldest.contains(hashToken(token))
+          )
+          .foreach(forget)
         tokenCacheDao.deleteMany(Map(keyToken -> Map("$in" -> oldest.toList))).result()
       }
     }
@@ -260,6 +281,9 @@ object TokenCache {
         .filter(_._1 != newToken)
         .sortBy(-_._2.sequence)
         .drop(max - 1)
+        .filterNot(
+          entry => replacedToken.contains(entry._1)
+        )
         .foreach(
           entry => forget(entry._1)
         )

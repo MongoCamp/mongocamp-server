@@ -21,6 +21,7 @@ private[service] object ConfigurationRegistry {
   @volatile var isDefaultConfigsRegistered: Boolean = false
 
   val nonPersistentDefaults: List[DefaultSetting] = List(
+    DefaultSetting(ConfigKeyConnectionUri, MongoCampConfiguration.confTypeStringOption),
     DefaultSetting(ConfigKeyConnectionHost, MongoCampConfiguration.confTypeString),
     DefaultSetting(ConfigKeyConnectionPort, MongoCampConfiguration.confTypeLong),
     DefaultSetting(ConfigKeyConnectionDatabase, MongoCampConfiguration.confTypeString),
@@ -29,6 +30,7 @@ private[service] object ConfigurationRegistry {
     DefaultSetting(ConfigKeyConnectionAuthDb, MongoCampConfiguration.confTypeString, Some("admin")),
     DefaultSetting(ConfigKeyAuthPrefix, MongoCampConfiguration.confTypeString, Some("mc_")),
     DefaultSetting(ConfigKeyPluginsAllowHttp, MongoCampConfiguration.confTypeBoolean),
+    DefaultSetting(ConfigKeyPluginsPublicRepositories, MongoCampConfiguration.confTypeBoolean),
     DefaultSetting(ConfigKeyPluginsLoadTimeout, MongoCampConfiguration.confTypeDuration),
     DefaultSetting(ConfigKeyAuthAdminPassword, MongoCampConfiguration.confTypeStringOption),
     DefaultSetting(ConfigKeyAuthUsers, MongoCampConfiguration.confTypeStringList),
@@ -36,14 +38,8 @@ private[service] object ConfigurationRegistry {
   )
 
   private val corsHeadersAllowedOfVersion1 = List("Authorization", "Content-Type", "X-Requested-With", "X-AUTH-APIKEY")
-  private val corsHeadersExposedOfVersion1 = List(
-    "Content-Type",
-    "x-pagination-rows-per-page",
-    "x-pagination-current-page",
-    "x-pagination-count-rows",
-    "x-pagination-count-pages",
-    "x-request-id"
-  )
+  private val corsHeadersExposedOfVersion1 =
+    List("Content-Type", "x-pagination-rows-per-page", "x-pagination-current-page", "x-pagination-count-rows", "x-pagination-count-pages", "x-request-id")
 
   // def: every registration needs a new random secret
   def persistentDefaults: List[DefaultSetting] = List(

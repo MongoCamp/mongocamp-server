@@ -22,8 +22,6 @@ object FilterTimeZone {
   def current: TimeZone = {
     val name = ConfigurationService.getConfigValue[String](DefaultConfigurations.ConfigKeyFilterTimeZone)
     // only possible for a value of the environment
-    parse(name).getOrElse(
-      throw MongoCampException(s"${DefaultConfigurations.ConfigKeyFilterTimeZone} is no time zone: $name", StatusCode.InternalServerError)
-    )
+    parse(name).getOrElse(throw MongoCampException(s"${DefaultConfigurations.ConfigKeyFilterTimeZone} is no time zone: $name", StatusCode.InternalServerError))
   }
 }

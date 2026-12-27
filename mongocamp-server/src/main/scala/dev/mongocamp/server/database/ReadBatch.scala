@@ -13,11 +13,14 @@ object ReadBatch {
   private val Least   = 8
   private val Unknown = 100
 
-  private val averageSize = List(Document("$collStats" -> Document("storageStats" -> Document())), Document("$project" -> Document("size" -> "$storageStats.avgObjSize")))
+  private val averageSize =
+    List(Document("$collStats" -> Document("storageStats" -> Document())), Document("$project" -> Document("size" -> "$storageStats.avgObjSize")))
 
   /** For documents of the average size of the collection. A view has none. */
   def size(dao: MongoDAO[?], bytes: Long = Bytes): Int = {
-    val sizes = Try(dao.collection.aggregate[Document](averageSize).resultList().map(_.toBsonDocument).filter(_.containsKey("size")).map(_.getNumber("size").longValue()))
+    val sizes = Try(
+      dao.collection.aggregate[Document](averageSize).resultList().map(_.toBsonDocument).filter(_.containsKey("size")).map(_.getNumber("size").longValue())
+    )
     // one document for every shard
     sizes.toOption.flatMap(_.filter(_ > 0).maxOption).map(ofSize(_, bytes)).getOrElse(Unknown)
   }

@@ -1,4 +1,5 @@
 package dev.mongocamp.server.tests
+import dev.mongocamp.driver.mongodb._
 import dev.mongocamp.server.database.MongoDatabase
 import dev.mongocamp.server.test.client.api.DocumentApi
 import dev.mongocamp.server.test.client.model.MongoFindRequest
@@ -477,10 +478,7 @@ class DocumentSuite extends MongoCampBaseServerSuite {
 
     val checkAfterInsert = executeRequestToResponse(documentsApi.getDocument("", "", adminBearerToken, "")(collectionNameTest, id))
     assertEquals(checkAfterInsert("number"), 1234)
-    assertEquals(
-      createdOf(checkAfterInsert),
-      "2023-04-12T16:32:01.452Z"
-    )
+    assertEquals(createdOf(checkAfterInsert), "2023-04-12T16:32:01.452Z")
     mapToInsert.put("number", 5678)
     val updateResponse = executeRequestToResponse(documentsApi.update("", "", adminBearerToken, "")(collectionNameTest, id, mapToInsert.toMap))
     assertEquals(updateResponse.upsertedIds.nonEmpty, true)
@@ -489,10 +487,7 @@ class DocumentSuite extends MongoCampBaseServerSuite {
 
     val checkAfterUpdate = executeRequestToResponse(documentsApi.getDocument("", "", adminBearerToken, "")(collectionNameTest, id))
     assertEquals(checkAfterUpdate("number"), 5678)
-    assertEquals(
-      createdOf(checkAfterUpdate),
-      "2023-04-12T16:32:01.452Z"
-    )
+    assertEquals(createdOf(checkAfterUpdate), "2023-04-12T16:32:01.452Z")
   }
 
   test("create or update a document with a sublist of type string") {
@@ -516,10 +511,7 @@ class DocumentSuite extends MongoCampBaseServerSuite {
 
     val checkAfterInsert = executeRequestToResponse(documentsApi.getDocument("", "", adminBearerToken, "")(collectionNameTest, id))
     assertEquals(checkAfterInsert("number"), 1234)
-    assertEquals(
-      createdOf(checkAfterInsert),
-      "2023-04-12T16:32:01.452Z"
-    )
+    assertEquals(createdOf(checkAfterInsert), "2023-04-12T16:32:01.452Z")
     assertEquals(checkAfterInsert("list"), List("hello", "men"))
     mapToInsert.put("number", 5678)
     mapToInsert.put("list", List("hello", "world"))
@@ -531,10 +523,7 @@ class DocumentSuite extends MongoCampBaseServerSuite {
 
     val checkAfterUpdate = executeRequestToResponse(documentsApi.getDocument("", "", adminBearerToken, "")(collectionNameTest, id))
     assertEquals(checkAfterUpdate("number"), 5678)
-    assertEquals(
-      createdOf(checkAfterUpdate),
-      "2023-04-12T16:32:01.452Z"
-    )
+    assertEquals(createdOf(checkAfterUpdate), "2023-04-12T16:32:01.452Z")
     assertEquals(checkAfterUpdate("list"), List("hello", "world"))
 
   }
@@ -560,10 +549,7 @@ class DocumentSuite extends MongoCampBaseServerSuite {
 
     val checkAfterInsert = executeRequestToResponse(documentsApi.getDocument("", "", adminBearerToken, "")(collectionNameTest, id))
     assertEquals(checkAfterInsert("number"), 1234)
-    assertEquals(
-      createdOf(checkAfterInsert),
-      "2023-04-12T16:32:01.452Z"
-    )
+    assertEquals(createdOf(checkAfterInsert), "2023-04-12T16:32:01.452Z")
     assertEquals(checkAfterInsert("list"), List(123, 456))
     mapToInsert.put("number", 5678)
     mapToInsert.put("list", List(789, 987))
@@ -575,10 +561,7 @@ class DocumentSuite extends MongoCampBaseServerSuite {
 
     val checkAfterUpdate = executeRequestToResponse(documentsApi.getDocument("", "", adminBearerToken, "")(collectionNameTest, id))
     assertEquals(checkAfterUpdate("number"), 5678)
-    assertEquals(
-      createdOf(checkAfterUpdate),
-      "2023-04-12T16:32:01.452Z"
-    )
+    assertEquals(createdOf(checkAfterUpdate), "2023-04-12T16:32:01.452Z")
     assertEquals(checkAfterUpdate("list"), List(789, 987))
 
   }
@@ -604,10 +587,7 @@ class DocumentSuite extends MongoCampBaseServerSuite {
 
     val checkAfterInsert = executeRequestToResponse(documentsApi.getDocument("", "", adminBearerToken, "")(collectionNameTest, id))
     assertEquals(checkAfterInsert("number"), 1234)
-    assertEquals(
-      createdOf(checkAfterInsert),
-      "2023-04-12T16:32:01.452Z"
-    )
+    assertEquals(createdOf(checkAfterInsert), "2023-04-12T16:32:01.452Z")
     assertEquals(checkAfterInsert("list"), List(Map("a" -> "A"), Map("b" -> "B")))
     mapToInsert.put("number", 5678)
     mapToInsert.put("list", List(Map("c" -> "C"), Map("d" -> "D")))
@@ -619,11 +599,26 @@ class DocumentSuite extends MongoCampBaseServerSuite {
 
     val checkAfterUpdate = executeRequestToResponse(documentsApi.getDocument("", "", adminBearerToken, "")(collectionNameTest, id))
     assertEquals(checkAfterUpdate("number"), 5678)
-    assertEquals(
-      createdOf(checkAfterUpdate),
-      "2023-04-12T16:32:01.452Z"
-    )
+    assertEquals(createdOf(checkAfterUpdate), "2023-04-12T16:32:01.452Z")
     assertEquals(checkAfterUpdate("list"), List(Map("c" -> "C"), Map("d" -> "D")))
 
   }
+
+  test("an update that changes nothing names no updated document") {
+    val id = executeRequestToResponse(documentsApi.insert("", "", adminBearerToken, "")("unchangedUpdate", Map("hello" -> "world"))).insertedIds.head
+    try {
+      // without the _id MongoDB 9 counts an identical replacement as a modification
+      val same     = Map[String, Any]("_id" -> id, "hello" -> "world")
+      val replaced = executeRequestToResponse(documentsApi.update("", "", adminBearerToken, "")("unchangedUpdate", id, same))
+      val partial  = executeRequestToResponse(documentsApi.updateDocumentPartial("", "", adminBearerToken, "")("unchangedUpdate", id, Map("hello" -> "world")))
+      List(replaced, partial).foreach {
+        response =>
+          assertEquals(response.matchedCount, 1L)
+          assertEquals(response.modifiedCount, 0L)
+          assertEquals(response.upsertedIds.toList, List())
+      }
+    }
+    finally MongoDatabase.databaseProvider.dao("unchangedUpdate").drop().result()
+  }
+
 }

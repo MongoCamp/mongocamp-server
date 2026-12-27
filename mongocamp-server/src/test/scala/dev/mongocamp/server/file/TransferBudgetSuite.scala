@@ -32,7 +32,9 @@ class TransferBudgetSuite extends munit.FunSuite {
 
   test("small transfers have a place while large ones hold and wait for theirs") {
     val b = budget()
-    (1 to 4).foreach(_ => b.reserve(100, 1.minute))
+    (1 to 4).foreach(
+      _ => b.reserve(100, 1.minute)
+    )
     val small = List.fill(5)(b.reserve(20, 1.minute))
     assert(small.forall(isRunning))
     // the large one that waits is first in the part for all
@@ -61,7 +63,9 @@ class TransferBudgetSuite extends munit.FunSuite {
 
   test("a transfer is refused after its time, at once if too many wait or without a time") {
     val b = budget(waitingMax = 2)
-    (1 to 3).foreach(_ => b.reserve(100, 1.minute))
+    (1 to 3).foreach(
+      _ => b.reserve(100, 1.minute)
+    )
     assert(isRefused(b.reserve(100, 0.seconds)))
     val short = b.reserve(100, 100.millis)
     val long  = b.reserve(100, 1.minute)
@@ -99,6 +103,33 @@ class TransferBudgetSuite extends munit.FunSuite {
     assert(FileTransfers.uploadMemory(300 * mb, 10000) < 100 * mb)
     assertEquals(FileTransfers.uploadMemory(3 * mb, 0), 8 * mb)
     assertEquals(FileTransfers.uploadMemory(-100 * mb, 128), 8 * mb)
+  }
+
+  test("a waiting transfer leaves no timer, whether it starts, gives up or the server stops") {
+    val b       = budget()
+    val running = List.fill(3)(b.reserve(100, 1.hour))
+    // timers of earlier suites can still end during this test, so there can be less
+    val before  = TransferBudget.pendingTimers
+    val starts  = b.reserve(100, 1.hour)
+    val leaves  = b.reserve(100, 1.hour)
+    val stopped = b.reserve(100, 1.hour)
+    assert(TransferBudget.pendingTimers <= before + 3)
+    running.head.release()
+    assert(isRunning(starts))
+    assert(TransferBudget.pendingTimers <= before + 2)
+    leaves.release()
+    assert(TransferBudget.pendingTimers <= before + 1)
+    b.close()
+    assert(isRefused(stopped))
+    assert(TransferBudget.pendingTimers <= before)
+  }
+
+  test("the state tells all bytes of one that is larger than its part") {
+    val tiny        = new TransferBudget(40, 100, 10)
+    val reservation = tiny.reserve(100, 1.minute)
+    assertEquals(tiny.state.reservedBytes, 100L)
+    reservation.release()
+    assertEquals(tiny.state.reservedBytes, 0L)
   }
 
 }

@@ -2,7 +2,6 @@ package dev.mongocamp.server.tests
 
 import better.files.File
 import com.mongodb.MongoGridFSException
-import dev.mongocamp.server.ActorHandler
 import dev.mongocamp.driver.mongodb._
 import dev.mongocamp.driver.mongodb.gridfs.Base
 import dev.mongocamp.server.database.FileInformationDao
@@ -10,6 +9,7 @@ import dev.mongocamp.server.database.MongoDatabase
 import dev.mongocamp.server.file.GridFsFileAdapter
 import dev.mongocamp.server.model.FileInformation
 import dev.mongocamp.server.test.MongoCampBaseServerSuite
+import dev.mongocamp.server.ActorHandler
 import java.nio.file.NoSuchFileException
 import org.apache.pekko.stream.Materializer
 import org.apache.pekko.util.ByteString
@@ -52,7 +52,11 @@ class GridFsUploadSuite extends MongoCampBaseServerSuite {
   test("the bucket has the indexes of GridFS".tag(ServerInProcess)) {
     adapter.storeFile(bucket, "index.bin", File.newTemporaryFile(), Map())
     val chunks = dao(".chunks").collection.listIndexes().resultList()
-    assert(chunks.exists(index => index.getString("name") == "files_id_1_n_1" && index.getBoolean("unique")))
+    assert(
+      chunks.exists(
+        index => index.getString("name") == "files_id_1_n_1" && index.getBoolean("unique")
+      )
+    )
     assert(dao(".files").collection.listIndexes().resultList().exists(_.getString("name") == "filename_1_uploadDate_1"))
   }
 
@@ -65,12 +69,14 @@ class GridFsUploadSuite extends MongoCampBaseServerSuite {
     assertEquals(dao(".chunks").count().result(), chunksBefore)
   }
 
-  private def fileInformation(id: String): FileInformation = FileInformation(FileInformationDao(bucket).findById(id).result())
+  private def fileInformation(id: String): FileInformation = FileInformation(FileInformationDao(bucket).findById(new org.bson.types.ObjectId(id)).result())
 
   private def download(id: String): Array[Byte] = download(fileInformation(id))
 
   private def download(file: FileInformation): Array[Byte] = {
-    Await.result(adapter.getFileContent(bucket, file).source.runFold(ByteString.empty)(_ ++ _)(using Materializer(ActorHandler.requestActorSystem)), 30.seconds).toArray
+    Await
+      .result(adapter.getFileContent(bucket, file).source.runFold(ByteString.empty)(_ ++ _)(using Materializer(ActorHandler.requestActorSystem)), 30.seconds)
+      .toArray
   }
 
   test("a download has all chunks in their order".tag(ServerInProcess)) {

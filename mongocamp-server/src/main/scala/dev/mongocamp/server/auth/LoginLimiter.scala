@@ -7,6 +7,7 @@ import dev.mongocamp.server.exception.ErrorCodes
 import dev.mongocamp.server.exception.MongoCampException
 import dev.mongocamp.server.model.auth.UserInformation
 import dev.mongocamp.server.service.ConfigurationService
+import dev.mongocamp.server.service.FailureCounter
 import java.util.concurrent.ConcurrentHashMap
 import scala.collection.mutable
 import scala.concurrent.duration.Duration
@@ -100,8 +101,8 @@ class LoginCounter(protected val clock: () => Long = () => System.currentTimeMil
   }
 }
 
-/** The attempts of a key that are checked right now. Many attempts at the same time would all see the count before the first failure, so no more of them run than
-  * may still fail. The other ones wait, they are not refused: they can have the right password.
+/** The attempts of a key that are checked right now. Many attempts at the same time would all see the count before the first failure, so no more of them run
+  * than may still fail. The other ones wait, they are not refused: they can have the right password.
   */
 private[auth] class RunningAttempts {
 
@@ -200,7 +201,11 @@ private[server] class LoginAttempts(counter: LoginCounterStore) {
           val reached = limits.filter {
             case (key, limit) => counter.add(key, limit.windowMillis) - 1 >= limit.count
           }
-          throw reached.headOption.map(r => LoginAttempts.tooMany(counter, r._2.windowMillis)).getOrElse(e)
+          throw reached.headOption
+            .map(
+              r => LoginAttempts.tooMany(counter, r._2.windowMillis)
+            )
+            .getOrElse(e)
       }
     limits.foreach(refuseAtLimit)
     result
@@ -208,10 +213,10 @@ private[server] class LoginAttempts(counter: LoginCounterStore) {
 }
 
 /** Limits the failed logins (`/auth/login`, Basic auth and the check of the current password) per user and client address with `RATE_LIMIT_LOGIN`, per address
-  * for all users with `RATE_LIMIT_ADDRESS` (one password for many users) and per user for all addresses with `RATE_LIMIT_USER` (many addresses for
-  * one user). The last two do not count for a user at an address with an earlier login, so that others cannot lock the user out. With the counts in the memory these addresses are forgotten at a restart. At the limit
-  * every attempt answers 429, a successful one before it resets the count. The counts are in the memory of the instance or, with `RATE_LIMIT_STORE=mongo`,
-  * shared by the instances in the database.
+  * for all users with `RATE_LIMIT_ADDRESS` (one password for many users) and per user for all addresses with `RATE_LIMIT_USER` (many addresses for one user).
+  * The last two do not count for a user at an address with an earlier login, so that others cannot lock the user out. With the counts in the memory these
+  * addresses are forgotten at a restart. At the limit every attempt answers 429, a successful one before it resets the count. The counts are in the memory of
+  * the instance or, with `RATE_LIMIT_STORE=mongo`, shared by the instances in the database.
   *
   * Only failed attempts are counted: a client that sends many requests with Basic auth at the same time is never refused with the right password.
   */
@@ -266,7 +271,28 @@ object LoginLimiter extends LazyLogging {
     if (sharedCounter) mongoCounter.add(s"known-$key", KnownFor.toMillis)
   }
 
-  def findUser(userId: String, password: String, address: String): UserInformation = {
+  /** Refused attempts are in the log and in the metrics, otherwise nobody would notice an attack. */
+  private def reported[A](who: String, address: String)(check: => A): A =
+    try check
+    catch {
+      case e: MongoCampException if e.statusCode == StatusCode.Unauthorized =>
+        FailureCounter.Login.increment()
+        logger.warn(s"login of $who from ${forLog(address)} refused")
+        throw e
+      case e: MongoCampException if e.statusCode == StatusCode.TooManyRequests =>
+        FailureCounter.LoginLimit.increment()
+        logger.warn(s"login of $who from ${forLog(address)} refused, too many failed logins")
+        throw e
+    }
+
+  // sent by the client: it must not write lines of its own into the log
+  private[auth] def forLog(text: String): String = text
+    .take(100)
+    .map(
+      c => if (Character.isISOControl(c) || c == '\u2028' || c == '\u2029') '?' else c
+    )
+
+  def findUser(userId: String, password: String, address: String): UserInformation = reported(s"user '${forLog(userId)}'", address) {
     // hashed: a client chooses the length of the name; the same key as in nuxt-mongocamp-server
     val userKey = SecretHash.sha256(userId.toLowerCase).take(24)
     val key     = s"login:$userKey:$address"
@@ -282,13 +308,21 @@ object LoginLimiter extends LazyLogging {
   }
 
   /** Wrong api keys are counted per address with `RATE_LIMIT_ADDRESS`. A key that was used before still works at the limit. */
-  def findUserByApiKey(apiKey: String, address: String): UserInformation = {
+  def findUserByApiKey(apiKey: String, address: String): UserInformation = reported("an api key", address) {
     val key        = s"apikey:${SecretHash.sha256(apiKey).take(24)}"
     val addressKey = s"apikey-address:$address"
     val wide       = if (isKnown(key)) None else limit(DefaultConfigurations.ConfigKeyRateLimitLoginAddress, DefaultWideLimit)
-    wide.filter(l => counter.count(addressKey, l.windowMillis) >= l.count).foreach(l => throw LoginAttempts.tooMany(counter, l.windowMillis))
+    wide
+      .filter(
+        l => counter.count(addressKey, l.windowMillis) >= l.count
+      )
+      .foreach(
+        l => throw LoginAttempts.tooMany(counter, l.windowMillis)
+      )
     val user = AuthHolder.handler.findUserByApiKeyOption(apiKey).getOrElse {
-      wide.foreach(l => counter.add(addressKey, l.windowMillis))
+      wide.foreach(
+        l => counter.add(addressKey, l.windowMillis)
+      )
       throw MongoCampException.apiKeyException
     }
     remember(key)

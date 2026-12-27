@@ -12,8 +12,16 @@ import sttp.model.StatusCode
 /** The conversions between the text of the environment, the values of the code and the stored values. */
 private[service] object ConfigurationTypeConverter {
 
+  private val OptionTypes: Map[String, String] = Map(
+    MongoCampConfiguration.confTypeStringOption   -> MongoCampConfiguration.confTypeString,
+    MongoCampConfiguration.confTypeBooleanOption  -> MongoCampConfiguration.confTypeBoolean,
+    MongoCampConfiguration.confTypeDoubleOption   -> MongoCampConfiguration.confTypeDouble,
+    MongoCampConfiguration.confTypeLongOption     -> MongoCampConfiguration.confTypeLong,
+    MongoCampConfiguration.confTypeDurationOption -> MongoCampConfiguration.confTypeDuration
+  )
+
   /** The types that `convertStringToValue` knows. */
-  val TextTypes: Set[String] = Set(
+  val TextTypes: Set[String] = OptionTypes.keySet ++ Set(
     MongoCampConfiguration.confTypeStringList,
     MongoCampConfiguration.confTypeBooleanList,
     MongoCampConfiguration.confTypeDoubleList,
@@ -43,10 +51,12 @@ private[service] object ConfigurationTypeConverter {
       case MongoCampConfiguration.confTypeLongList     => list[Long]
       case MongoCampConfiguration.confTypeDurationList => list[String].map(duration)
       case MongoCampConfiguration.confTypeString       => stringValue
-      case MongoCampConfiguration.confTypeBoolean      => text.toBooleanOption.getOrElse(false)
+      case MongoCampConfiguration.confTypeBoolean      => text.toBooleanOption.getOrElse(notConvertible)
       case MongoCampConfiguration.confTypeDouble       => text.toDoubleOption.getOrElse(notConvertible)
       case MongoCampConfiguration.confTypeLong         => text.toLongOption.getOrElse(notConvertible)
       case MongoCampConfiguration.confTypeDuration     => duration(text)
+      // the value of an optional setting is the one of the inner type, there is no Option in the text
+      case optionType if OptionTypes.contains(optionType) => convertStringToValue(stringValue, OptionTypes(optionType), key)
     }
   }
 
@@ -133,7 +143,7 @@ private[service] object ConfigurationTypeConverter {
     }
   }
 
-  private def listType(configType: String, list: List[_]): TypedValue = {
+  private def listType(configType: String, list: List[?]): TypedValue = {
     def keep(detectedType: String) = TypedValue(detectedType, Some(list))
 
     list.headOption.fold(keep(MongoCampConfiguration.confTypeStringList)) {
@@ -142,7 +152,14 @@ private[service] object ConfigurationTypeConverter {
         if (isLongType(configType)) typed = TypedValue(MongoCampConfiguration.confTypeLongList, Some(list.map(_.toString.toLong)))
         if (isDoubleType(configType)) typed = TypedValue(MongoCampConfiguration.confTypeDoubleList, Some(list.map(_.toString.toDouble)))
         if (isDurationType(configType))
-          typed = TypedValue(MongoCampConfiguration.confTypeDurationList, Some(list.map(_.toString).map(Duration(_))))
+          typed = TypedValue(
+            MongoCampConfiguration.confTypeDurationList,
+            Some(
+              list.map(
+                text => Duration(text.toString).toString
+              )
+            )
+          )
         typed
       case _: Boolean       => keep(MongoCampConfiguration.confTypeBooleanList)
       case _: Double        => keep(MongoCampConfiguration.confTypeDoubleList)
@@ -151,7 +168,7 @@ private[service] object ConfigurationTypeConverter {
     }
   }
 
-  private def optionType(configType: String, option: Option[_]): TypedValue = {
+  private def optionType(configType: String, option: Option[?]): TypedValue = {
     def keep(detectedType: String) = TypedValue(detectedType, Some(option))
 
     option.fold(keep(MongoCampConfiguration.confTypeStringOption)) {
@@ -176,7 +193,7 @@ private[service] object ConfigurationTypeConverter {
   }
 
   private def asOption(configuration: MongoCampConfiguration): MongoCampConfiguration =
-    if (configuration.value.isInstanceOf[Option[_]]) {
+    if (configuration.value.isInstanceOf[Option[?]]) {
       configuration
     }
     else {

@@ -1,10 +1,10 @@
 package dev.mongocamp.server.tests
 
-import dev.mongocamp.server.exception.MongoCampException
-import dev.mongocamp.server.service.SecretFieldService
 import dev.mongocamp.server.database.MongoDatabase
 import dev.mongocamp.server.database.TestAdditions
 import dev.mongocamp.server.exception.ErrorCodes
+import dev.mongocamp.server.exception.MongoCampException
+import dev.mongocamp.server.service.SecretFieldService
 import dev.mongocamp.server.test.MongoCampBaseServerSuite
 import dev.mongocamp.server.test.TestServer
 import java.net.URLEncoder
@@ -42,6 +42,11 @@ class SecretFieldsSuite extends MongoCampBaseServerSuite {
   }
 
   private def assertRefused(result: (Int, String, Response[Either[String, String]])): Unit = assertEquals(result._1, 400, result._2)
+
+  test("a collection without secret fields can be filtered with expressions") {
+    SecretFieldService.checkFilter("no_secrets", Map("$expr" -> Map("$eq" -> List("$a", "$b"))))
+    intercept[MongoCampException](SecretFieldService.checkFilter(users, Map("$expr" -> Map("$eq" -> List("$a", "$b")))))
+  }
 
   test("the list of the users has no secret fields") {
     assertNoSecrets(documents(users))
@@ -129,7 +134,7 @@ class SecretFieldsSuite extends MongoCampBaseServerSuite {
   }
 
   test("only a use of a secret field is refused, not every filter and update") {
-    val name = MongoDatabase.CollectionNameUsers
+    val name                         = MongoDatabase.CollectionNameUsers
     def refused(body: => Unit): Unit = assertEquals(intercept[MongoCampException](body).statusCode.code, 400)
     // the value of a field is compared as a whole, the names in it are no fields of the document
     SecretFieldService.checkFilter(name, Map("profile" -> Map("password" -> 1)))

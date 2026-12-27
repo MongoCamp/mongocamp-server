@@ -14,6 +14,10 @@ All URIs are relative to *http://localhost*
 | [**update**](DocumentApi.md#update) | **PATCH** /mongodb/collections/{collectionName}/documents/{documentId} | Update Document in Collection |
 | [**updateDocumentPartial**](DocumentApi.md#updateDocumentPartial) | **PATCH** /mongodb/collections/{collectionName}/documents/{documentId}/partial | Update Document Parts in Collection |
 | [**updateMany**](DocumentApi.md#updateMany) | **PATCH** /mongodb/collections/{collectionName}/documents/many/update | Update many in Collection |
+| [**searchDocuments**](DocumentApi.md#searchdocuments) | **POST** /mongodb/collections/{collectionName}/documents/search | Search Documents in Collection |
+| [**countDocuments**](DocumentApi.md#countdocuments) | **GET** /mongodb/collections/{collectionName}/documents/count | Count Documents in Collection |
+| [**exportDocuments**](DocumentApi.md#exportdocuments) | **GET** /mongodb/collections/{collectionName}/documents/export | Export Documents of a Collection |
+| [**importDocuments**](DocumentApi.md#importdocuments) | **POST** /mongodb/collections/{collectionName}/documents/import | Import Documents into a Collection |
 
 
 <a name="delete"></a>
@@ -303,4 +307,134 @@ Update many in Collection
 
 - **Content-Type**: application/json
 - **Accept**: application/json, text/plain
+
+<a name="searchDocuments"></a>
+# **searchDocuments**
+> List searchDocuments(collectionName, SearchRequest, filterCaseInsensitive, rowsPerPage, page, count, after, extendedJson)
+
+Search Documents in Collection
+
+    The list of documents with filter, sort and projection in the body, for filters that are too long for the URL. The filter is a Lucene query.
+
+### Parameters
+
+|Name | Type | Description  | Notes |
+|------------- | ------------- | ------------- | -------------|
+| **collectionName** | **String**| The name of your MongoDb Collection | [path] |
+| **SearchRequest** | [**SearchRequest**](../Models/SearchRequest.md)| Filter, sort and projection | [body] |
+| **filterCaseInsensitive** | **Boolean**| Wildcards and prefixes of the filter ignore the case | [query, default to false] |
+| **rowsPerPage** | **Long**| Count elements per page | [query] |
+| **page** | **Long**| Requested page | [query] |
+| **count** | **String**| `exact` (default) or `none`. With `none` the headers with the number of elements and pages are missing | [query] |
+| **after** | **String**| Cursor: empty for the first page, then the value of the header for the next page. Not together with `page` | [query] |
+| **extendedJson** | **String**| relaxed (default), canonical or plain | [query] |
+
+### Return type
+
+**List** of **Map**
+
+### Authorization
+
+[httpAuth1](../README.md#httpAuth1), [httpAuth](../README.md#httpAuth), [apiKeyAuth](../README.md#apiKeyAuth)
+
+### HTTP request headers
+
+- **Content-Type**: application/json
+- **Accept**: application/json
+
+
+<a name="countDocuments"></a>
+# **countDocuments**
+> CountResponse countDocuments(collectionName, filter, filterCaseInsensitive)
+
+Count Documents in Collection
+
+    Count the documents that match the filter without loading them
+
+### Parameters
+
+|Name | Type | Description  | Notes |
+|------------- | ------------- | ------------- | -------------|
+| **collectionName** | **String**| The name of your MongoDb Collection | [path] |
+| **filter** | **String**| Lucene filter, by default all documents | [query] |
+| **filterCaseInsensitive** | **Boolean**| Wildcards and prefixes of the filter ignore the case | [query, default to false] |
+
+### Return type
+
+[**CountResponse**](../Models/CountResponse.md)
+
+### Authorization
+
+[httpAuth1](../README.md#httpAuth1), [httpAuth](../README.md#httpAuth), [apiKeyAuth](../README.md#apiKeyAuth)
+
+### HTTP request headers
+
+- **Content-Type**: Not defined
+- **Accept**: application/json
+
+
+<a name="exportDocuments"></a>
+# **exportDocuments**
+> String exportDocuments(collectionName, format, filter, filterCaseInsensitive, sort, projection, limit, extendedJson, escapeFormulas, wait)
+
+Export Documents of a Collection
+
+    Download the documents as a stream. The status is `200` also if the stream fails later.
+
+### Parameters
+
+|Name | Type | Description  | Notes |
+|------------- | ------------- | ------------- | -------------|
+| **collectionName** | **String**| The name of your MongoDb Collection | [path] |
+| **format** | **String**| `ndjson`, `json` or `csv` | [query, default to ndjson] |
+| **filter** | **String**| Lucene filter, by default all documents | [query] |
+| **filterCaseInsensitive** | **Boolean**| Wildcards and prefixes of the filter ignore the case | [query, default to false] |
+| **sort** | **List** of **String**| Sorting, a leading `-` sorts descending | [query] |
+| **projection** | **List** of **String**| Fields to export, for csv the columns in this order | [query] |
+| **limit** | **Integer**| Greatest number of documents | [query] |
+| **extendedJson** | **String**| relaxed (default), canonical or plain | [query] |
+| **escapeFormulas** | **Boolean**| csv only: prefix texts that a spreadsheet would run as a formula with an apostrophe | [query, default to true] |
+| **wait** | **Boolean**| Wait longer if the server has no memory for a further transfer, then `503` | [query, default to false] |
+
+### Return type
+
+**String**
+
+### Authorization
+
+[httpAuth1](../README.md#httpAuth1), [httpAuth](../README.md#httpAuth), [apiKeyAuth](../README.md#apiKeyAuth)
+
+### HTTP request headers
+
+- **Content-Type**: Not defined
+- **Accept**: text/plain
+
+
+<a name="importDocuments"></a>
+# **importDocuments**
+> ImportResponse importDocuments(collectionName, body)
+
+Import Documents into a Collection
+
+    One JSON document per line (NDJSON). A failed line does not stop the others. The size of the body is limited by `IMPORT_MAX_BYTES` (`413` above).
+
+### Parameters
+
+|Name | Type | Description  | Notes |
+|------------- | ------------- | ------------- | -------------|
+| **collectionName** | **String**| The name of your MongoDb Collection | [path] |
+| **body** | **String**| NDJSON documents | [body] |
+
+### Return type
+
+[**ImportResponse**](../Models/ImportResponse.md)
+
+### Authorization
+
+[httpAuth1](../README.md#httpAuth1), [httpAuth](../README.md#httpAuth), [apiKeyAuth](../README.md#apiKeyAuth)
+
+### HTTP request headers
+
+- **Content-Type**: text/plain
+- **Accept**: application/json
 

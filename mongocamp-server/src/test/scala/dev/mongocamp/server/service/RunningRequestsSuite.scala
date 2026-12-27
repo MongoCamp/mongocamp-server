@@ -31,11 +31,11 @@ class RunningRequestsSuite extends munit.FunSuite {
   private def send(running: RunningRequests, route: Route): Future[HttpResponse] = Route.toFunction(running.count(route)).apply(HttpRequest())
 
   test("the end waits for a running request and refuses new ones") {
-    val running = new RunningRequests()
-    val answer  = Promise[String]()
-    val request = send(running, complete(answer.future))
-    val stop    = Future(running.stop(10.seconds))
-    def isRefused  = Await.result(send(running, complete("new")), 5.seconds).status == StatusCodes.ServiceUnavailable
+    val running   = new RunningRequests()
+    val answer    = Promise[String]()
+    val request   = send(running, complete(answer.future))
+    val stop      = Future(running.stop(10.seconds))
+    def isRefused = Await.result(send(running, complete("new")), 5.seconds).status == StatusCodes.ServiceUnavailable
     assert(Iterator.continually { Thread.sleep(20); isRefused }.take(250).contains(true))
     assert(!stop.isCompleted)
     answer.success("done")
@@ -100,10 +100,21 @@ class RunningRequestsSuite extends munit.FunSuite {
   }
 
   test("a slow client gets the whole answer, also of an answer that is in the memory") {
-    val data     = ByteString(new Array[Byte](20 * MegaByte))
-    val strict   = HttpEntity.Strict(ContentTypes.`application/octet-stream`, data)
-    val download = HttpEntity.Default(ContentTypes.`application/octet-stream`, data.length.toLong, Source.fromIterator(() => data.grouped(64 * 1024)))
-    val chunked  = HttpEntity.Chunked.fromData(ContentTypes.`application/octet-stream`, Source.fromIterator(() => data.grouped(64 * 1024)))
+    val data   = ByteString(new Array[Byte](20 * MegaByte))
+    val strict = HttpEntity.Strict(ContentTypes.`application/octet-stream`, data)
+    val download = HttpEntity.Default(
+      ContentTypes.`application/octet-stream`,
+      data.length.toLong,
+      Source.fromIterator(
+        () => data.grouped(64 * 1024)
+      )
+    )
+    val chunked = HttpEntity.Chunked.fromData(
+      ContentTypes.`application/octet-stream`,
+      Source.fromIterator(
+        () => data.grouped(64 * 1024)
+      )
+    )
     List(strict, download, chunked).foreach {
       entity =>
         val waited = stopWithSlowClient(entity, data.length)

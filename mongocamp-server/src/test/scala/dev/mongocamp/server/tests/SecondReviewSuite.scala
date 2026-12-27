@@ -33,7 +33,15 @@ class SecondReviewSuite extends MongoCampBaseServerSuite {
     val authorization = if (headers.keySet.exists(Set("Authorization", "X-AUTH-APIKEY"))) Map() else Map("Authorization" -> s"Bearer $token")
     val request       = basicRequest.method(method, Uri.unsafeParse(TestServer.serverBaseUrl + path)).headers(headers ++ authorization)
     val response      = TestAdditions.backend.send(if (body.isEmpty) request else request.body(body).contentType("application/json"))
-    Answer(response.code.code, response.body.fold(identity, identity), response.headers.map(h => h.name.toLowerCase -> h.value).toMap)
+    Answer(
+      response.code.code,
+      response.body.fold(identity, identity),
+      response.headers
+        .map(
+          h => h.name.toLowerCase -> h.value
+        )
+        .toMap
+    )
   }
 
   private def ok(answer: Answer): Answer = { assertEquals(answer.status, 200, answer.toString); answer }
@@ -80,7 +88,14 @@ class SecondReviewSuite extends MongoCampBaseServerSuite {
       RateLimitWindow.awaitEnoughTime(7.minutes)
       ConfigurationService.updateConfig(DefaultConfigurations.ConfigKeyRateLimitLoginAddress, "3/7m")
       try {
-        assertEquals((1 to 4).map(i => status(s"wrong-key-$i")).toList, List(401, 401, 401, 429))
+        assertEquals(
+          (1 to 4)
+            .map(
+              i => status(s"wrong-key-$i")
+            )
+            .toList,
+          List(401, 401, 401, 429)
+        )
         assertEquals(status(key), 200)
       }
       finally ConfigurationService.updateConfig(DefaultConfigurations.ConfigKeyRateLimitLoginAddress, "100/15m")
@@ -129,11 +144,21 @@ class SecondReviewSuite extends MongoCampBaseServerSuite {
     def ids(answer: Answer) = ok(answer).json.asArray.get.map(_.hcursor.get[Int]("_id").toOption.get).toList
     val fields              = List("f", "e", "d", "c", "b", "a")
     assertEquals(ids(send(Method.GET, s"$Documents?${fields.map("sort=" + _).mkString("&")}")), List(2, 1))
-    assertEquals(ids(send(Method.POST, Documents, s"""{"filter":{},"sort":{${fields.map(f => s""""$f":1""").mkString(",")}},"projection":{}}""")), List(2, 1))
     assertEquals(
-      ok(send(Method.GET, s"$Documents/export?format=csv&projection=_id&${fields.map("sort=" + _).mkString("&")}")).body,
-      "_id\r\n2\r\n1\r\n"
+      ids(
+        send(
+          Method.POST,
+          Documents,
+          s"""{"filter":{},"sort":{${fields
+              .map(
+                f => s""""$f":1"""
+              )
+              .mkString(",")}},"projection":{}}"""
+        )
+      ),
+      List(2, 1)
     )
+    assertEquals(ok(send(Method.GET, s"$Documents/export?format=csv&projection=_id&${fields.map("sort=" + _).mkString("&")}")).body, "_id\r\n2\r\n1\r\n")
   }
 
   test("an inserted document keeps the order of its fields") {

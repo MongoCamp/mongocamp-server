@@ -29,11 +29,11 @@ import dev.mongocamp.server.model.MongoFindRequest
 import dev.mongocamp.server.model.SearchRequest
 import dev.mongocamp.server.model.UpdateResponse
 import dev.mongocamp.server.plugin.RoutesPlugin
-import dev.mongocamp.server.route.JsonBody.jsonBody
 import dev.mongocamp.server.route.parameter.paging.Paging
 import dev.mongocamp.server.route.parameter.paging.PagingFunctions
 import dev.mongocamp.server.route.parameter.ExtendedJsonFunctions
 import dev.mongocamp.server.route.parameter.FieldList
+import dev.mongocamp.server.route.JsonBody.jsonBody
 import dev.mongocamp.server.service.ExistingResourceService
 import dev.mongocamp.server.service.FilterOperatorGuard
 import dev.mongocamp.server.service.SecretFieldService
@@ -52,9 +52,7 @@ object DocumentRoutes extends CollectionBaseRoute with RoutesPlugin {
 
   val findAllEndpoint = readCollectionEndpoint
     .in("documents")
-    .in(
-      LuceneQueryTools.filterInput("MongoDB Filter Query by Default all filter")
-    )
+    .in(LuceneQueryTools.filterInput("MongoDB Filter Query by Default all filter"))
     .in(query[List[String]]("sort").description("MongoDB sorting").default(List.empty).example(List.empty))
     .in(query[List[String]]("projection").description("MongoDB projection").default(List.empty).example(List.empty))
     .in(PagingFunctions.pagingWithCountParameter)
@@ -68,7 +66,8 @@ object DocumentRoutes extends CollectionBaseRoute with RoutesPlugin {
     .method(Method.GET)
     .name("listDocuments")
     .serverLogic(
-      collectionRequest => parameter => findAllInCollection(collectionRequest, (parameter._1, parameter._2, parameter._3, parameter._4), parameter._5, parameter._6)
+      collectionRequest =>
+        parameter => findAllInCollection(collectionRequest, (parameter._1, parameter._2, parameter._3, parameter._4), parameter._5, parameter._6)
     )
 
   def findAllInCollection(
@@ -123,15 +122,21 @@ object DocumentRoutes extends CollectionBaseRoute with RoutesPlugin {
     memory: RequestMemory = RequestMemory.unlimited
   ): Future[Either[(StatusCode, ErrorDescription, ErrorDescription), (List[Map[String, Any]], PaginationInfo)]] = {
     val luceneFilter = LuceneQueryTools.bodyFilter(request.filter, caseInsensitive)
-    findByLuceneFilter(authorizedCollectionRequest, luceneFilter, request.sort.getOrElse(List()), request.projection.getOrElse(List()), paging, extendedJson, memory)
+    findByLuceneFilter(
+      authorizedCollectionRequest,
+      luceneFilter,
+      request.sort.getOrElse(List()),
+      request.projection.getOrElse(List()),
+      paging,
+      extendedJson,
+      memory
+    )
   }
 
   val countEndpoint = readCollectionEndpoint
     .in("documents")
     .in("count")
-    .in(
-      LuceneQueryTools.filterInput("Filter Query like on the list of documents, by default all documents are counted")
-    )
+    .in(LuceneQueryTools.filterInput("Filter Query like on the list of documents, by default all documents are counted"))
     .out(jsonBody[CountResponse])
     .summary("Count Documents in Collection")
     .description("Count the Documents of the given Collection that match the filter without loading them")
@@ -195,12 +200,8 @@ object DocumentRoutes extends CollectionBaseRoute with RoutesPlugin {
       SecretFieldService.checkProjection(collection, searchRequest.projection)
       FilterOperatorGuard.check(searchRequest.filter, searchRequest.projection)
 
-      val mongoPaginatedFilter = MongoPaginatedFilter(
-        MongoDatabase.databaseProvider.dao(collection),
-        convertFields(searchRequest.filter),
-        searchRequest.sort,
-        searchRequest.projection
-      )
+      val mongoPaginatedFilter =
+        MongoPaginatedFilter(MongoDatabase.databaseProvider.dao(collection), convertFields(searchRequest.filter), searchRequest.sort, searchRequest.projection)
 
       val findResult = mongoPaginatedFilter.paginate(parameter._2, memory)
       val documents = findResult.databaseObjects.map(
@@ -292,13 +293,19 @@ object DocumentRoutes extends CollectionBaseRoute with RoutesPlugin {
     parameter: String
   ): Future[Either[(StatusCode, ErrorDescription, ErrorDescription), DeleteResponse]] = {
     handle {
-      val dao            = MongoDatabase.databaseProvider.dao(authorizedCollectionRequest.collection)
-      val filter         = ExistingResourceService.uniqueIdFilter(dao, parameter)
-      val oldValues      = dao.find(filter).resultList()
-      val result         = dao.deleteOne(filter).result()
+      val dao       = MongoDatabase.databaseProvider.dao(authorizedCollectionRequest.collection)
+      val filter    = ExistingResourceService.uniqueIdFilter(dao, parameter)
+      val oldValues = dao.find(filter).resultList()
+      val result    = dao.deleteOne(filter).result()
       if (result.getDeletedCount == 0) throw ExistingResourceService.documentNotFound
       val deleteResponse = DeleteResponse(result.wasAcknowledged(), result.getDeletedCount)
-      EventSystem.publish(DeleteDocumentEvent(authorizedCollectionRequest.userInformation, deleteResponse, SecretFieldService.withoutAll(authorizedCollectionRequest.collection, oldValues)))
+      EventSystem.publish(
+        DeleteDocumentEvent(
+          authorizedCollectionRequest.userInformation,
+          deleteResponse,
+          SecretFieldService.withoutAll(authorizedCollectionRequest.collection, oldValues)
+        )
+      )
       deleteResponse
     }
   }
@@ -338,7 +345,13 @@ object DocumentRoutes extends CollectionBaseRoute with RoutesPlugin {
         )
       }
       val updateResponse = UpdateResponse(result.wasAcknowledged(), maybeValue.toList, result.getModifiedCount, result.getMatchedCount)
-      EventSystem.publish(UpdateDocumentEvent(authorizedCollectionRequest.userInformation, updateResponse, SecretFieldService.withoutAll(authorizedCollectionRequest.collection, oldValues)))
+      EventSystem.publish(
+        UpdateDocumentEvent(
+          authorizedCollectionRequest.userInformation,
+          updateResponse,
+          SecretFieldService.withoutAll(authorizedCollectionRequest.collection, oldValues)
+        )
+      )
       updateResponse
     }
   }
@@ -369,8 +382,8 @@ object DocumentRoutes extends CollectionBaseRoute with RoutesPlugin {
       val filter             = ExistingResourceService.uniqueIdFilter(dao, parameter._1)
       val operations         = convertToOperationMap(convertFields(parameter._2))
       SecretFieldService.checkUpdate(authorizedCollectionRequest.collection, operations)
-      val oldValues          = dao.find(filter).resultList()
-      val result             = dao.updateOne(filter, documentFromScalaMap(operations)).result()
+      val oldValues = dao.find(filter).resultList()
+      val result    = dao.updateOne(filter, documentFromScalaMap(operations)).result()
       if (result.getMatchedCount == 0) throw ExistingResourceService.documentNotFound
       val maybeValue: Option[String] = if (result.getModifiedCount == 1 && result.getUpsertedId == null) {
         Some(idToString(originalDocumentId))
@@ -382,12 +395,18 @@ object DocumentRoutes extends CollectionBaseRoute with RoutesPlugin {
       }
 
       val updateResponse = UpdateResponse(result.wasAcknowledged(), maybeValue.toList, result.getModifiedCount, result.getMatchedCount)
-      EventSystem.publish(UpdateDocumentEvent(authorizedCollectionRequest.userInformation, updateResponse, SecretFieldService.withoutAll(authorizedCollectionRequest.collection, oldValues)))
+      EventSystem.publish(
+        UpdateDocumentEvent(
+          authorizedCollectionRequest.userInformation,
+          updateResponse,
+          SecretFieldService.withoutAll(authorizedCollectionRequest.collection, oldValues)
+        )
+      )
       updateResponse
     }
   }
 
-  override def endpoints: List[ServerEndpoint[PekkoStreams with capabilities.WebSockets, Future]] =
+  override def endpoints: List[ServerEndpoint[PekkoStreams & capabilities.WebSockets, Future]] =
     List(findAllEndpoint, countEndpoint, searchEndpoint, findPostEndpoint) ++
       DocumentExportRoutes.endpoints ++
       DocumentImportRoutes.endpoints ++

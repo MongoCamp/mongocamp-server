@@ -10,8 +10,8 @@ import sttp.tapir.server.ServerEndpoint
 // the one plugin for the administration: plugins are found by their classes and operators can ignore them by their names
 object AdminRoutes extends BaseRoute with RoutesPlugin {
 
-  lazy val endpoints: List[ServerEndpoint[PekkoStreams with WebSockets, Future]] = {
-    val routesByHolder: List[ServerEndpoint[PekkoStreams with WebSockets, Future]] = {
+  lazy val endpoints: List[ServerEndpoint[PekkoStreams & WebSockets, Future]] = {
+    val routesByHolder: List[ServerEndpoint[PekkoStreams & WebSockets, Future]] = {
       if (AuthHolder.isMongoDbAuthHolder) {
         AdminUserRoutes.changeEndpoints ++ AdminRoleRoutes.changeEndpoints
       }

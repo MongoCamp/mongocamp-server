@@ -17,16 +17,20 @@ import scala.util.Try
 /** The order of the documents for a list that is read with `after`: a page starts behind the last document of the page before instead of skipping all documents
   * before it. The `_id` is always the last field, so no two documents are equal.
   *
-  * The token is the sort and the sort values of the last document as Extended JSON, which keeps the types of the values. MongoDB compares only values of the same
-  * type with `$gt` and `$lt`, so a field of the sort must have the same type in all documents, or be null or missing.
+  * The token is the sort and the sort values of the last document as Extended JSON, which keeps the types of the values. MongoDB compares only values of the
+  * same type with `$gt` and `$lt`, so a field of the sort must have the same type in all documents, or be null or missing.
   */
 case class PagingCursor(fields: List[(String, Int)]) {
 
   import PagingCursor._
 
-  def sort: BsonDocument = document(fields.map { case (field, direction) => field -> BsonInt32(direction) })
+  def sort: BsonDocument = document(fields.map {
+    case (field, direction) => field -> BsonInt32(direction)
+  })
 
-  private def sortOfToken = BsonArray.fromIterable(fields.map { case (field, direction) => BsonArray(BsonString(field), BsonInt32(direction)) })
+  private def sortOfToken = BsonArray.fromIterable(fields.map {
+    case (field, direction) => BsonArray(BsonString(field), BsonInt32(direction))
+  })
 
   def token(sortValues: BsonArray): String = {
     val content = document(List("s" -> sortOfToken, "v" -> sortValues)).toJson(CanonicalJson)
@@ -40,9 +44,14 @@ case class PagingCursor(fields: List[(String, Int)]) {
   /** The documents behind the last one: `a > x OR (a = x AND b > y) OR ...` */
   def filterAfter(token: String): BsonDocument = {
     val values = sortValues(token)
-    val branches = fields.zip(values).zipWithIndex.flatMap { case (((field, direction), value), index) =>
-      val equal = fields.zip(values).take(index).map { case ((before, _), valueBefore) => document(List(before -> operator("$eq", valueBefore))) }
-      behind(field, direction, value).map(condition => if (equal.isEmpty) condition else operator("$and", BsonArray.fromIterable(equal :+ condition)))
+    val branches = fields.zip(values).zipWithIndex.flatMap {
+      case (((field, direction), value), index) =>
+        val equal = fields.zip(values).take(index).map {
+          case ((before, _), valueBefore) => document(List(before -> operator("$eq", valueBefore)))
+        }
+        behind(field, direction, value).map(
+          condition => if (equal.isEmpty) condition else operator("$and", BsonArray.fromIterable(equal :+ condition))
+        )
     }
     operator("$or", BsonArray.fromIterable(branches))
   }

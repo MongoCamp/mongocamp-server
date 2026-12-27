@@ -41,8 +41,10 @@ private[server] class RunningRequests extends LazyLogging {
         .map {
           case RouteResult.Complete(response) => RouteResult.Complete(response.withEntity(countDownload(response.entity)))
           case rejected                       => rejected
-        }(ExecutionContext.parasitic)
-        .andThen(_ => requests.decrementAndGet())(ExecutionContext.parasitic)
+        }(using ExecutionContext.parasitic)
+        .andThen(
+          _ => requests.decrementAndGet()
+        )(using ExecutionContext.parasitic)
     }
 
   /** Takes no more connections, waits for the running requests and closes the connections if some still run after `maxWait`. */
@@ -50,10 +52,14 @@ private[server] class RunningRequests extends LazyLogging {
     val end     = maxWait.fromNow
     val wasIdle = isIdle
     stopped = true
-    binding().foreach(server => attempt(Await.ready(server.unbind(), 2.seconds)))
+    binding().foreach(
+      server => attempt(Await.ready(server.unbind(), 2.seconds))
+    )
     if (!stop(end.timeLeft.max(0.seconds))) {
       logger.warn(s"some requests did not end within $maxWait, their connections are closed")
-      binding().foreach(server => attempt(Await.ready(server.terminate(1.second), 3.seconds)))
+      binding().foreach(
+        server => attempt(Await.ready(server.terminate(1.second), 3.seconds))
+      )
     }
     // no terminate here: it drops the last bytes that are still on the way to a slow client
     else if (!wasIdle) {
@@ -80,20 +86,30 @@ private[server] class RunningRequests extends LazyLogging {
   private def isIdle: Boolean = requests.get() == 0 && downloads.get() == 0
 
   private def countDownload(entity: ResponseEntity): ResponseEntity = entity match {
-    case default: HttpEntity.Default        => default.copy(data = counted(default.data))
-    case chunked: HttpEntity.Chunked        => chunked.copy(chunks = counted(chunked.chunks))
+    case default: HttpEntity.Default          => default.copy(data = counted(default.data))
+    case chunked: HttpEntity.Chunked          => chunked.copy(chunks = counted(chunked.chunks))
     case delimited: HttpEntity.CloseDelimited => delimited.copy(data = counted(delimited.data))
     // sent in pieces, otherwise nobody knows when a slow client has it
     case strict: HttpEntity.Strict if strict.data.length > LargeAnswer =>
-      HttpEntity.Default(strict.contentType, strict.data.length.toLong, counted(Source.fromIterator(() => strict.data.grouped(PieceSize))))
-    case strict                             => strict
+      HttpEntity.Default(
+        strict.contentType,
+        strict.data.length.toLong,
+        counted(
+          Source.fromIterator(
+            () => strict.data.grouped(PieceSize)
+          )
+        )
+      )
+    case strict => strict
   }
 
   // counted when it is sent: the answer of a HEAD request never is
   private def counted[T](source: Source[T, Any]): Source[T, Any] = source.watchTermination() {
     (value, done) =>
       downloads.incrementAndGet()
-      done.onComplete(_ => downloads.decrementAndGet())(ExecutionContext.parasitic)
+      done.onComplete(
+        _ => downloads.decrementAndGet()
+      )(using ExecutionContext.parasitic)
       value
   }
 }

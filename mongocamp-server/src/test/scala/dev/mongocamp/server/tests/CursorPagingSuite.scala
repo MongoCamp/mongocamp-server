@@ -34,7 +34,15 @@ class CursorPagingSuite extends MongoCampBaseServerSuite {
       .headers(headers + ("Authorization" -> s"Bearer $adminBearerToken"))
     val response = TestAdditions.backend.send(if (body.isEmpty) request else request.body(body).contentType("application/json"))
     val json     = parse(response.body.fold(identity, identity)).toOption.flatMap(_.asArray).map(_.toList).getOrElse(Nil)
-    Answer(response.code.code, json, response.headers.map(h => h.name.toLowerCase -> h.value).toMap)
+    Answer(
+      response.code.code,
+      json,
+      response.headers
+        .map(
+          h => h.name.toLowerCase -> h.value
+        )
+        .toMap
+    )
   }
 
   private def encode(value: String) = URLEncoder.encode(value, UTF_8)
@@ -62,13 +70,14 @@ class CursorPagingSuite extends MongoCampBaseServerSuite {
     dao.drop().result()
     // every tenth document has no group, every tenth one null
     dao
-      .insertMany((0 until Total).toList.map { n =>
-        val group = n % 10 match {
-          case 0 => Map()
-          case 1 => Map("group" -> null)
-          case _ => Map("group" -> n % 5)
-        }
-        documentFromScalaMap(Map("n" -> n, "name" -> s"doc$n", "sub" -> Map("a" -> n % 7, "b" -> n)) ++ group)
+      .insertMany((0 until Total).toList.map {
+        n =>
+          val group = n % 10 match {
+            case 0 => Map()
+            case 1 => Map("group" -> null)
+            case _ => Map("group" -> n % 5)
+          }
+          documentFromScalaMap(Map("n" -> n, "name" -> s"doc$n", "sub" -> Map("a" -> n % 7, "b" -> n)) ++ group)
       })
       .result()
   }
@@ -79,12 +88,13 @@ class CursorPagingSuite extends MongoCampBaseServerSuite {
   }
 
   test("every document comes exactly once, in the order of the list") {
-    List("", "sort=n&", "sort=-n&", "sort=group&", "sort=-group&", "sort=-group&sort=n&", "sort=sub.a&sort=-group&", "sort=-_id&", "sort=sub&").foreach { sort =>
-      val walked = walk(s"$Path?${sort}rowsPerPage=37").values("n")
-      assertEquals(walked.toSet.size, Total, sort)
-      // the list has no order for equal values, so it gets the _id as the last field like the cursor
-      val list = send(s"$Path?$sort${if (sort.contains("_id")) "" else "sort=_id&"}rowsPerPage=$Total").values("n")
-      assertEquals(walked, list, sort)
+    List("", "sort=n&", "sort=-n&", "sort=group&", "sort=-group&", "sort=-group&sort=n&", "sort=sub.a&sort=-group&", "sort=-_id&", "sort=sub&").foreach {
+      sort =>
+        val walked = walk(s"$Path?${sort}rowsPerPage=37").values("n")
+        assertEquals(walked.toSet.size, Total, sort)
+        // the list has no order for equal values, so it gets the _id as the last field like the cursor
+        val list = send(s"$Path?$sort${if (sort.contains("_id")) "" else "sort=_id&"}rowsPerPage=$Total").values("n")
+        assertEquals(walked, list, sort)
     }
   }
 
@@ -125,7 +135,9 @@ class CursorPagingSuite extends MongoCampBaseServerSuite {
   test("a wrong cursor is refused") {
     val next = encode(send(s"$Path?sort=n&rowsPerPage=10&after=").next.get)
     assertEquals(send(s"$Path?sort=n&rowsPerPage=10&after=$next").status, 200)
-    List("page=2&after=", "after=nonsense", "after=e30", s"sort=-n&after=$next", s"after=$next").foreach(query => assertEquals(send(s"$Path?$query").status, 400, query))
+    List("page=2&after=", "after=nonsense", "after=e30", s"sort=-n&after=$next", s"after=$next").foreach(
+      query => assertEquals(send(s"$Path?$query").status, 400, query)
+    )
     assertEquals(send(s"$Path?after=", """{"filter":{},"sort":{"n":"x"},"projection":{}}""").status, 400)
   }
 
@@ -137,7 +149,13 @@ class CursorPagingSuite extends MongoCampBaseServerSuite {
 
   test("a sort value that is too long for a url is told") {
     val dao = MongoDatabase.databaseProvider.dao(Collection + "Long")
-    dao.insertMany(List("a", "b").map(c => documentFromScalaMap(Map("text" -> c * 5000)))).result()
+    dao
+      .insertMany(
+        List("a", "b").map(
+          c => documentFromScalaMap(Map("text" -> c * 5000))
+        )
+      )
+      .result()
     try {
       assertEquals(send(s"${Path.replace(Collection, Collection + "Long")}?sort=text&rowsPerPage=1&after=").status, 400)
       assertEquals(send(s"${Path.replace(Collection, Collection + "Long")}?sort=text&rowsPerPage=5&after=").status, 200)
@@ -147,8 +165,8 @@ class CursorPagingSuite extends MongoCampBaseServerSuite {
 
   test("the files of a bucket") {
     val files = MongoDatabase.databaseProvider.dao(s"$Collection.files")
-    List("a", "b", "c", "d", "e").foreach(name =>
-      files.insertOne(documentFromScalaMap(Map("filename" -> name, "length" -> 0L, "chunkSize" -> 1, "uploadDate" -> new java.util.Date()))).result()
+    List("a", "b", "c", "d", "e").foreach(
+      name => files.insertOne(documentFromScalaMap(Map("filename" -> name, "length" -> 0L, "chunkSize" -> 1, "uploadDate" -> new java.util.Date()))).result()
     )
     try {
       val path = s"/mongodb/buckets/$Collection/files"

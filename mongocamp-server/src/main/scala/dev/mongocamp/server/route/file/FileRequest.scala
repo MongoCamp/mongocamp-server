@@ -8,14 +8,30 @@ import java.util.HexFormat
 import scala.util.Try
 
 /** What a client wants of a file, RFC 9110: only if it has another version, or only a part. */
-case class FileRequest(range: Option[String], ifRange: Option[String], ifNoneMatch: Option[String], isPatient: Boolean = false, connection: Option[ConnectionEnd] = None) {
+case class FileRequest(
+  range: Option[String],
+  ifRange: Option[String],
+  ifNoneMatch: Option[String],
+  isPatient: Boolean = false,
+  connection: Option[ConnectionEnd] = None
+) {
 
   def isKnown(entityTag: String): Boolean =
-    ifNoneMatch.exists(_.split(',').map(_.trim).exists(tag => tag == "*" || tag.stripPrefix("W/") == entityTag))
+    ifNoneMatch.exists(
+      _.split(',')
+        .map(_.trim)
+        .exists(
+          tag => tag == "*" || tag.stripPrefix("W/") == entityTag
+        )
+    )
 
   /** None is the whole file, also for a range that this server does not support like several parts at once. */
   def part(length: Long, entityTag: String): Option[FileRequest.Part] =
-    range.filter(_ => ifRange.forall(_.trim == entityTag)).flatMap(FileRequest.parse(_, length))
+    range
+      .filter(
+        _ => ifRange.forall(_.trim == entityTag)
+      )
+      .flatMap(FileRequest.parse(_, length))
 
 }
 

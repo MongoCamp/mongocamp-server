@@ -5,6 +5,7 @@ import dev.mongocamp.server.exception.ErrorCodes
 import dev.mongocamp.server.exception.MongoCampException
 import dev.mongocamp.server.service.ConfigurationService
 import dev.mongocamp.server.ConnectionEnd
+import dev.mongocamp.server.RequestAttributes
 import org.apache.pekko.http.scaladsl.model.AttributeKey
 import org.apache.pekko.http.scaladsl.model.HttpEntity
 import org.apache.pekko.http.scaladsl.model.HttpRequest
@@ -20,8 +21,8 @@ import sttp.tapir.extractFromRequest
 import sttp.tapir.model.ServerRequest
 import sttp.tapir.EndpointInput
 
-/** The memory for JSON that is in the heap as a whole: the bodies of requests and the pages of answers. Small ones do not count, a large one waits if there is no
-  * place.
+/** The memory for JSON that is in the heap as a whole: the bodies of requests and the pages of answers. Small ones do not count, a large one waits if there is
+  * no place.
   *
   * A body takes two places one after the other: its bytes while they are received, which can take long, then its objects. The objects of bodies and pages share
   * one budget. A request never holds a place in it while it waits for another one there, so two requests cannot wait for each other.
@@ -42,8 +43,8 @@ object RequestMemory {
   // a body without a length, the limit of the HTTP server
   private val LargestBody = 8L * 1024 * 1024
 
-  @volatile private[server] var bodies: TransferBudget  = _
-  @volatile private[server] var objects: TransferBudget = _
+  @volatile private[server] var bodies: TransferBudget  = scala.compiletime.uninitialized
+  @volatile private[server] var objects: TransferBudget = scala.compiletime.uninitialized
 
   private lazy val heap = Runtime.getRuntime.maxMemory()
 
@@ -86,7 +87,9 @@ object RequestMemory {
   def checkPage(bytes: Long): Unit = if (bytes > maxPageBytes) throw pageTooLarge
 
   private[server] def pageTooLarge: MongoCampException =
-    MongoCampException.badRequestException(s"the page has more than $maxPageBytes bytes (PAGING_MAX_BYTES), use a smaller rowsPerPage, a projection or the export")
+    MongoCampException.badRequestException(
+      s"the page has more than $maxPageBytes bytes (PAGING_MAX_BYTES), use a smaller rowsPerPage, a projection or the export"
+    )
 
   private val Key: AttributeKey[RequestMemory] = AttributeKey[RequestMemory]("requestMemory")
 
@@ -94,12 +97,15 @@ object RequestMemory {
   val input: EndpointInput[RequestMemory] = extractFromRequest(of)
 
   private def of(request: ServerRequest): RequestMemory = request.underlying match {
-    case context: RequestContext => context.request.attribute(Key).getOrElse(unlimited)
+    case context: RequestContext => RequestAttributes.get(context.request, Key).getOrElse(unlimited)
     case _                       => unlimited
   }
 
   def of(request: HttpRequest): RequestMemory =
-    new RequestMemory(ConnectionEnd.of(request), request.uri.rawQueryString.exists(_.contains("wait=")) && request.uri.query().get("wait").exists(_.equalsIgnoreCase("true")))
+    new RequestMemory(
+      ConnectionEnd.of(request),
+      request.uri.rawQueryString.exists(_.contains("wait=")) && request.uri.query().get("wait").exists(_.equalsIgnoreCase("true"))
+    )
 
   /** Without a request, for the lists of the server itself: only the limit of the size counts. */
   def unlimited: RequestMemory = new RequestMemory(None, false) {
@@ -118,7 +124,12 @@ class RequestMemory(connection: Option[ConnectionEnd], isPatient: Boolean) {
 
   private def reserve(budget: TransferBudget, bytes: Long): TransferBudget#Reservation = {
     if (isEnded) throw new IllegalStateException("the request was ended")
-    if (action.isEmpty) action = connection.map(_.add(() => end()))
+    if (action.isEmpty)
+      action = connection.map(
+        _.add(
+          () => end()
+        )
+      )
     budget.reserve(bytes, FileTransfers.maxWait(isPatient))
   }
 
@@ -166,32 +177,57 @@ class RequestMemory(connection: Option[ConnectionEnd], isPatient: Boolean) {
       case entity if entity.contentType.mediaType.isMultipart => request
       case strict: HttpEntity.Strict if strict.contentLength > Threshold =>
         request.withEntity(HttpEntity.Default(strict.contentType, strict.contentLength, strict.dataBytes.via(atStart(strict.contentLength))))
-      case strict: HttpEntity.Strict                                       => request
-      case default: HttpEntity.Default if default.contentLength > Threshold => request.withEntity(default.copy(data = default.data.via(atStart(default.contentLength))))
-      case default: HttpEntity.Default                                     => request
-      case other                                                           => request.withEntity(other.transformDataBytes(whenLarge))
+      case strict: HttpEntity.Strict => request
+      case default: HttpEntity.Default if default.contentLength > Threshold =>
+        request.withEntity(default.copy(data = default.data.via(atStart(default.contentLength))))
+      case default: HttpEntity.Default => request
+      case other                       => request.withEntity(other.transformDataBytes(whenLarge))
     }
     prepared.addAttribute(Key, this)
   }
 
   private def atStart(bytes: Long): Flow[ByteString, ByteString, Any] =
-    Flow.lazyFutureFlow(() => receiveBody(bytes).map(_ => Flow[ByteString].concatLazy(atEnd(() => bytes)))(ExecutionContext.parasitic))
+    Flow.lazyFutureFlow(
+      () =>
+        receiveBody(bytes).map(
+          _ =>
+            Flow[ByteString].concatLazy(
+              atEnd(
+                () => bytes
+              )
+            )
+        )(using ExecutionContext.parasitic)
+    )
 
   // the reader of the body starts with the conversion when the body ends
   private def atEnd(bytes: () => Long): Source[ByteString, Any] =
-    Source.lazyFutureSource(() => (if (bytes() > Threshold) reserveBody(bytes()) else Future.unit).map(_ => Source.empty[ByteString])(ExecutionContext.parasitic))
+    Source.lazyFutureSource(
+      () =>
+        (if (bytes() > Threshold) reserveBody(bytes()) else Future.unit).map(
+          _ => Source.empty[ByteString]
+        )(using ExecutionContext.parasitic)
+    )
 
   // the length is unknown: most of these bodies are small, so they do not wait before they are large
   private def whenLarge: Flow[ByteString, ByteString, Any] = Flow.lazyFlow {
     () =>
       var length = 0L
-      Flow[ByteString].mapAsync(1) {
-        part =>
-          val before = length
-          length += part.length
-          if (before <= Threshold && length > Threshold) receiveBody(LargestBody).map(_ => part)(ExecutionContext.parasitic)
-          else Future.successful(part)
-      }.concatLazy(atEnd(() => length))
+      Flow[ByteString]
+        .mapAsync(1) {
+          part =>
+            val before = length
+            length += part.length
+            if (before <= Threshold && length > Threshold)
+              receiveBody(LargestBody).map(
+                _ => part
+              )(using ExecutionContext.parasitic)
+            else Future.successful(part)
+        }
+        .concatLazy(
+          atEnd(
+            () => length
+          )
+        )
   }
 
   /** The body is not needed anymore. A large answer keeps the memory of its bytes until the client has received them. */
@@ -203,7 +239,16 @@ class RequestMemory(connection: Option[ConnectionEnd], isPatient: Boolean) {
       case (Some(reservation), strict: HttpEntity.Strict) if strict.data.nonEmpty =>
         reservation.resize(strict.contentLength)
         // in parts, a whole one would be gone from here before the client has received anything
-        val data = Source.fromIterator(() => strict.data.grouped(AnswerPart)).watchTermination()((_, done) => done.onComplete(_ => end())(ExecutionContext.parasitic))
+        val data = Source
+          .fromIterator(
+            () => strict.data.grouped(AnswerPart)
+          )
+          .watchTermination()(
+            (_, done) =>
+              done.onComplete(
+                _ => end()
+              )(using ExecutionContext.parasitic)
+          )
         response.withEntity(HttpEntity.Default(strict.contentType, strict.contentLength, data))
       case _ =>
         end()
@@ -221,6 +266,8 @@ class RequestMemory(connection: Option[ConnectionEnd], isPatient: Boolean) {
       action = None
       a
     }
-    done.foreach(a => connection.foreach(_.remove(a)))
+    done.foreach(
+      a => connection.foreach(_.remove(a))
+    )
   }
 }

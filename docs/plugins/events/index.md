@@ -12,6 +12,7 @@ Your Plugin can listen to many events from the MongoCamp Server.
 * [Document Events](document.md)
 * [File Events](file.md)
 * [Http Events](http.md)
+* [Index Events](indices.md)
 * [Job Events](job.md)
 * [Role Events](role.md)
 * [Server Events](server.md)

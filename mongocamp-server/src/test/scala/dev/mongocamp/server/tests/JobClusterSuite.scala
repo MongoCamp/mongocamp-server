@@ -1,9 +1,9 @@
 package dev.mongocamp.server.tests
 
-import dev.mongocamp.server.jobs.BrokenTriggers
 import better.files.Resource
 import dev.mongocamp.driver.mongodb._
 import dev.mongocamp.server.database.MongoDatabase
+import dev.mongocamp.server.jobs.BrokenTriggers
 import dev.mongocamp.server.jobs.CleanUpTokenJob
 import dev.mongocamp.server.jobs.FailedJobListener
 import dev.mongocamp.server.jobs.MongoDbJdbcDelegate
@@ -123,7 +123,11 @@ class JobClusterSuite extends MongoCampBaseServerSuite {
     thread
   }
 
-  private def newScheduler(instanceId: String, delegate: Class[?] = classOf[SlowJdbcDelegate], port: String = System.getProperty("CONNECTION_PORT")): Scheduler = {
+  private def newScheduler(
+    instanceId: String,
+    delegate: Class[?] = classOf[SlowJdbcDelegate],
+    port: String = System.getProperty("CONNECTION_PORT")
+  ): Scheduler = {
     val properties = new Properties()
     properties.load(Resource.getAsStream("quartz.properties"))
     properties.setProperty("org.quartz.scheduler.instanceName", schedulerName)
@@ -193,8 +197,12 @@ class JobClusterSuite extends MongoCampBaseServerSuite {
     lockHandler.releaseLock("NEVER_HELD")
     lockHandler.obtainLock(null, "HELD")
     var failure: Option[Throwable] = None
-    val stranger                   = new Thread(() => lockHandler.releaseLock("HELD"))
-    stranger.setUncaughtExceptionHandler((_, e) => failure = Some(e))
+    val stranger = new Thread(
+      () => lockHandler.releaseLock("HELD")
+    )
+    stranger.setUncaughtExceptionHandler(
+      (_, e) => failure = Some(e)
+    )
     stranger.start()
     stranger.join()
     assertEquals(failure, None)
@@ -209,21 +217,27 @@ class JobClusterSuite extends MongoCampBaseServerSuite {
   test("instances that need a new lock at the same time all get it, one after the other") {
     // a lock is a document that the first one creates, the others get a duplicate key
     val failures = new ConcurrentLinkedQueue[Throwable]()
-    (1 to 10).foreach { round =>
-      val handlers = List.fill(8)(newLockHandler())
-      val start    = new CountDownLatch(1)
-      val threads = handlers.map { lockHandler =>
-        val thread = new Thread(() => {
-          start.await()
-          lockHandler.obtainLock(null, s"NEW-$round")
-          lockHandler.releaseLock(s"NEW-$round")
-        })
-        thread.setUncaughtExceptionHandler((_, e) => failures.add(e))
-        thread.start()
-        thread
-      }
-      start.countDown()
-      threads.foreach(_.join())
+    (1 to 10).foreach {
+      round =>
+        val handlers = List.fill(8)(newLockHandler())
+        val start    = new CountDownLatch(1)
+        val threads = handlers.map {
+          lockHandler =>
+            val thread = new Thread(
+              () => {
+                start.await()
+                lockHandler.obtainLock(null, s"NEW-$round")
+                lockHandler.releaseLock(s"NEW-$round")
+              }
+            )
+            thread.setUncaughtExceptionHandler(
+              (_, e) => failures.add(e)
+            )
+            thread.start()
+            thread
+        }
+        start.countDown()
+        threads.foreach(_.join())
     }
     assertEquals(failures.size(), 0, String.valueOf(failures.peek()))
   }
@@ -258,7 +272,9 @@ class JobClusterSuite extends MongoCampBaseServerSuite {
     val schedulers = List("instance-1", "instance-2", "instance-3").map(newScheduler(_))
     val fireCount  = 40
     val start      = new Date(System.currentTimeMillis() + 3000)
-    val triggers   = (1 to 2).map(i => s"trigger-$i")
+    val triggers = (1 to 2).map(
+      i => s"trigger-$i"
+    )
     try {
       triggers.foreach(
         name =>
@@ -274,13 +290,21 @@ class JobClusterSuite extends MongoCampBaseServerSuite {
       )
       schedulers.foreach(_.start())
       val deadline = System.currentTimeMillis() + 90.seconds.toMillis
-      while (triggers.exists(name => schedulers.head.getTrigger(new TriggerKey(name, "cluster")) != null) && System.currentTimeMillis() < deadline)
+      while (
+        triggers.exists(
+          name => schedulers.head.getTrigger(new TriggerKey(name, "cluster")) != null
+        ) && System.currentTimeMillis() < deadline
+      )
         Thread.sleep(250)
     }
     finally schedulers.foreach(_.shutdown(true))
 
     val executions = this.executions.asScala.toList
-    val duplicates = executions.groupBy(e => (e._1, e._2)).filter(_._2.size > 1)
+    val duplicates = executions
+      .groupBy(
+        e => (e._1, e._2)
+      )
+      .filter(_._2.size > 1)
     assertEquals(duplicates.toList, Nil)
     assertEquals(executions.size, triggers.size * fireCount)
   }
@@ -289,7 +313,9 @@ class JobClusterSuite extends MongoCampBaseServerSuite {
     val executed  = new ConcurrentLinkedQueue[String]()
     val scheduler = newScheduler("standstill", classOf[StandstillJdbcDelegate])
     val job: Job  = context => executed.add(context.getFireInstanceId)
-    scheduler.setJobFactory((_, _) => job)
+    scheduler.setJobFactory(
+      (_, _) => job
+    )
     try {
       scheduler.scheduleJob(
         JobBuilder.newJob(classOf[CleanUpTokenJob]).withIdentity("standstill", "cluster").build(),
@@ -330,7 +356,9 @@ class JobClusterSuite extends MongoCampBaseServerSuite {
     val runs      = new AtomicInteger(0)
     val scheduler = newScheduler("failing", classOf[MongoDbJdbcDelegate])
     val job: Job  = _ => if (runs.incrementAndGet() <= 2) throw new IllegalStateException("the job fails")
-    scheduler.setJobFactory((_, _) => job)
+    scheduler.setJobFactory(
+      (_, _) => job
+    )
     scheduler.getListenerManager.addJobListener(new FailedJobListener)
     try {
       scheduleEvery(scheduler, "failing", 300)
@@ -348,7 +376,9 @@ class JobClusterSuite extends MongoCampBaseServerSuite {
     val runs      = new AtomicInteger(0)
     val scheduler = newScheduler("broken", classOf[BrokenConnectionJdbcDelegate])
     val job: Job  = _ => runs.incrementAndGet()
-    scheduler.setJobFactory((_, _) => job)
+    scheduler.setJobFactory(
+      (_, _) => job
+    )
     try {
       scheduleEvery(scheduler, "broken", 300)
       scheduler.start()
@@ -364,7 +394,9 @@ class JobClusterSuite extends MongoCampBaseServerSuite {
     val runs      = new AtomicInteger(0)
     val scheduler = newScheduler("unreadable", classOf[UnreadableJobJdbcDelegate])
     val job: Job  = _ => runs.incrementAndGet()
-    scheduler.setJobFactory((_, _) => job)
+    scheduler.setJobFactory(
+      (_, _) => job
+    )
     try {
       scheduleEvery(scheduler, "unreadable", 300)
       scheduler.start()
@@ -408,7 +440,9 @@ class JobClusterSuite extends MongoCampBaseServerSuite {
     val runs      = new AtomicInteger(0)
     val scheduler = newScheduler("interrupted", classOf[MongoDbJdbcDelegate], proxy.port.toString)
     val job: Job  = _ => runs.incrementAndGet()
-    scheduler.setJobFactory((_, _) => job)
+    scheduler.setJobFactory(
+      (_, _) => job
+    )
     try {
       scheduleEvery(scheduler, "interrupted", 300)
       scheduler.start()

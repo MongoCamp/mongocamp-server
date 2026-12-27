@@ -2,6 +2,7 @@ package dev.mongocamp.server.plugin
 
 import com.typesafe.scalalogging.LazyLogging
 import dev.mongocamp.server.config.DefaultConfigurations
+import dev.mongocamp.server.database.MongoDatabase
 import dev.mongocamp.server.event.job._
 import dev.mongocamp.server.event.EventSystem
 import dev.mongocamp.server.exception.ErrorCodes.jobAlreadyAdded
@@ -39,16 +40,24 @@ object JobPlugin extends ServerPlugin with LazyLogging {
   // a job that does not end must not keep the server from its end
   private val MaxWaitForJobs = 30.seconds
 
-  private[server] var provider: HikariCpPoolingConnectionProvider = _
+  private[server] var provider: HikariCpPoolingConnectionProvider = scala.compiletime.uninitialized
   private lazy val scheduler = {
     val configRead         = ConfigurationRead.noPublishReader
     val connectionDatabase = configRead.getConfigValue[String](DefaultConfigurations.ConfigKeyConnectionDatabase)
     val connectionHost     = configRead.getConfigValue[String](DefaultConfigurations.ConfigKeyConnectionHost)
     val connectionPort     = configRead.getConfigValue[Long](DefaultConfigurations.ConfigKeyConnectionPort).toInt
     val connectionAuthDb   = configRead.getConfigValue[String](DefaultConfigurations.ConfigKeyConnectionAuthDb)
-    val jdbcUrl            = s"jdbc:mongodb://$connectionHost:$connectionPort/$connectionDatabase?authSource=${URLEncoder.encode(connectionAuthDb, UTF_8)}"
-    val userName           = configRead.getConfigValue[Option[String]](DefaultConfigurations.ConfigKeyConnectionUsername).getOrElse("")
-    val password           = configRead.getConfigValue[Option[String]](DefaultConfigurations.ConfigKeyConnectionPassword).getOrElse("")
+    val connectionUri      = MongoDatabase.connectionUri
+    val settingsUrl        = s"jdbc:mongodb://$connectionHost:$connectionPort/$connectionDatabase?authSource=${URLEncoder.encode(connectionAuthDb, UTF_8)}"
+    val jdbcUrl = connectionUri
+      .map(
+        uri => s"jdbc:$uri"
+      )
+      .getOrElse(settingsUrl)
+    // the login is a part of the uri
+    def login(key: String) = if (connectionUri.isDefined) "" else configRead.getConfigValue[Option[String]](key).getOrElse("")
+    val userName           = login(DefaultConfigurations.ConfigKeyConnectionUsername)
+    val password           = login(DefaultConfigurations.ConfigKeyConnectionPassword)
 
     // every connection has its own MongoClient. Without a query Hikari tests a connection with isValid (a ping)
     provider = new HikariCpPoolingConnectionProvider("dev.mongocamp.driver.mongodb.jdbc.MongoJdbcDriver", jdbcUrl, userName, password, MaxConnections, null)
@@ -90,8 +99,16 @@ object JobPlugin extends ServerPlugin with LazyLogging {
     var priority: Int                = Int.MaxValue
     var triggerCron: String          = ""
     if (schedulerTriggerList.nonEmpty) {
-      nextFireTime = schedulerTriggerList.flatMap(trigger => Option(trigger.getNextFireTime)).minOption
-      lastFireTime = schedulerTriggerList.flatMap(trigger => Option(trigger.getPreviousFireTime)).maxOption
+      nextFireTime = schedulerTriggerList
+        .flatMap(
+          trigger => Option(trigger.getNextFireTime)
+        )
+        .minOption
+      lastFireTime = schedulerTriggerList
+        .flatMap(
+          trigger => Option(trigger.getPreviousFireTime)
+        )
+        .maxOption
       priority = schedulerTriggerList.map(_.getPriority).min
       // the description is the expression as it was sent, triggers written before 2.0 have none
       triggerCron = schedulerTriggerList
@@ -123,14 +140,8 @@ object JobPlugin extends ServerPlugin with LazyLogging {
   def addJob(jobConfig: JobConfig, userInformationOption: Option[UserInformation] = None, sendEvent: Boolean = true): Boolean = {
     val jobClass = getJobClass(jobConfig)
     checkCronExpression(jobConfig)
-    val internalJobName = if (jobConfig.name.trim.equalsIgnoreCase("")) {
-      jobClass.getSimpleName
-    }
-    else {
-      jobConfig.name
-    }
     try {
-      scheduleJob(jobConfig.copy(name = internalJobName))
+      scheduleJob(withName(jobConfig, jobClass))
       if (sendEvent) {
         userInformationOption.foreach(
           userInformation => EventSystem.publish(CreateJobEvent(userInformation, jobConfig))
@@ -144,6 +155,9 @@ object JobPlugin extends ServerPlugin with LazyLogging {
     }
   }
 
+  private def withName(jobConfig: JobConfig, jobClass: Class[? <: Job]): JobConfig =
+    if (jobConfig.name.isBlank) jobConfig.copy(name = jobClass.getSimpleName) else jobConfig
+
   private def alreadyAdded(jobConfig: JobConfig): MongoCampException =
     MongoCampException(s"${jobConfig.name} with group ${jobConfig.group} is already added.", StatusCode.PreconditionFailed, jobAlreadyAdded)
 
@@ -154,21 +168,13 @@ object JobPlugin extends ServerPlugin with LazyLogging {
     }
   }
 
-  def getTriggerList(groupName: String, jobName: String): List[Trigger] = {
-    try {
-      val trigger = scheduler.getTriggersOfJob(new JobKey(jobName, groupName)).asScala
-      trigger.toList
-    }
-    catch {
-      case _: Exception =>
-        List()
-    }
-  }
+  /** Empty for a job that does not exist. */
+  def getTriggerList(groupName: String, jobName: String): List[Trigger] = scheduler.getTriggersOfJob(new JobKey(jobName, groupName)).asScala.toList
 
   def getJobClass(jobConfig: JobConfig) = {
-    var jobClass: Class[_ <: Job] = null
+    var jobClass: Class[? <: Job] = null
     try
-      jobClass = ReflectionService.getClassByName(jobConfig.className).asInstanceOf[Class[_ <: Job]]
+      jobClass = ReflectionService.getClassByName(jobConfig.className).asInstanceOf[Class[? <: Job]]
     catch {
       case _: ClassNotFoundException =>
         throw MongoCampException(
@@ -207,13 +213,23 @@ object JobPlugin extends ServerPlugin with LazyLogging {
       case null =>
         throw MongoCampException(s"$jobName with group $groupName does not exists.", StatusCode.NotFound, jobCouldNotFound)
       case _ =>
-        // everything that could refuse the new job is checked before the old one is deleted
-        getJobClass(jobConfig)
-        checkCronExpression(jobConfig)
-        val newKey = new JobKey(jobConfig.name, jobConfig.group)
-        if (newKey != jobKey && scheduler.checkExists(newKey)) throw alreadyAdded(jobConfig)
-        deleteJob(userInformation, groupName, jobName, sendEvent = false)
-        addJob(jobConfig, Some(userInformation), sendEvent = false)
+        val newJob = withName(jobConfig, getJobClass(jobConfig))
+        checkCronExpression(newJob)
+        val newKey = new JobKey(newJob.name, newJob.group)
+        if (newKey != jobKey) {
+          // the old job is only deleted when the new one is there: a failure must not lose it
+          addJob(newJob, Some(userInformation), sendEvent = false)
+          deleteJob(userInformation, groupName, jobName, sendEvent = false)
+        }
+        else {
+          try scheduleJob(newJob, replace = true)
+          catch {
+            // an error of the database is no wrong request
+            case e: JobPersistenceException => throw e
+            case e: SchedulerException      => throw MongoCampException.badRequestException(s"${newJob.name} could not be scheduled: ${e.getMessage}")
+          }
+          true
+        }
     }
   }
 
@@ -227,19 +243,15 @@ object JobPlugin extends ServerPlugin with LazyLogging {
   }
 
   def executeJob(groupName: String, jobName: String): Boolean = {
-    try {
-      scheduler.triggerJob(new JobKey(jobName, groupName))
-      true
-    }
-    catch {
-      case _: Exception =>
-        throw MongoCampException(s"$jobName with group $groupName not found", StatusCode.NotFound, jobCouldNotFound)
-    }
+    val jobKey = new JobKey(jobName, groupName)
+    if (!scheduler.checkExists(jobKey)) throw MongoCampException(s"$jobName with group $groupName not found", StatusCode.NotFound, jobCouldNotFound)
+    scheduler.triggerJob(jobKey)
+    true
   }
 
-  private def scheduleJob(dbJob: JobConfig): Unit = {
+  private def scheduleJob(dbJob: JobConfig, replace: Boolean = false): Unit = {
     try {
-      val jobClass = ReflectionService.getClassByName(dbJob.className).asInstanceOf[Class[_ <: Job]]
+      val jobClass = ReflectionService.getClassByName(dbJob.className).asInstanceOf[Class[? <: Job]]
       val job      = newJob(jobClass).withIdentity(dbJob.name, dbJob.group).build
       val trigger = newTrigger()
         .withIdentity(s"${dbJob.name}Trigger", dbJob.group)
@@ -248,7 +260,7 @@ object JobPlugin extends ServerPlugin with LazyLogging {
         .withPriority(dbJob.priority)
         .forJob(job)
         .build()
-      scheduler.scheduleJob(job, trigger)
+      if (replace) scheduler.scheduleJob(job, java.util.Set.of(trigger), true) else scheduler.scheduleJob(job, trigger)
     }
     catch {
       case _: ClassNotFoundException =>

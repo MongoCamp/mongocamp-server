@@ -89,6 +89,6 @@ object SystemRoutes extends BaseRoute with RoutesPlugin {
   def systemCapabilities(): Future[Either[(StatusCode, ErrorDescription, ErrorDescription), Capabilities]] =
     handle(CapabilitiesService.capabilities())
 
-  override def endpoints: List[ServerEndpoint[PekkoStreams with capabilities.WebSockets, Future]] =
+  override def endpoints: List[ServerEndpoint[PekkoStreams & capabilities.WebSockets, Future]] =
     List(clusterListRoutes, systemInfoRoute, systemStatsRoute, systemCapabilitiesRoute)
 }

@@ -57,6 +57,7 @@ object CollectionLifecycleRoutes extends CollectionBaseRoute {
     authorizedCollectionRequest: AuthorizedCollectionRequest
   ): Future[Either[(StatusCode, ErrorDescription, ErrorDescription), JsonValue[Boolean]]] = {
     handle {
+      CollectionNameService.refuseServerCollection(authorizedCollectionRequest.collection)
       ExistingResourceService.requireCollection(authorizedCollectionRequest.collection)
       val dao = MongoDatabase.databaseProvider.dao(authorizedCollectionRequest.collection)
       dao.drop().result()
@@ -285,6 +286,7 @@ object CollectionLifecycleRoutes extends CollectionBaseRoute {
     authorizedCollectionRequest: AuthorizedCollectionRequest
   ): Future[Either[(StatusCode, ErrorDescription, ErrorDescription), JsonValue[Boolean]]] = {
     handle {
+      CollectionNameService.refuseServerCollection(authorizedCollectionRequest.collection)
       ExistingResourceService.requireCollection(authorizedCollectionRequest.collection)
       val dao    = MongoDatabase.databaseProvider.dao(authorizedCollectionRequest.collection)
       val result = dao.deleteAll().result(LongOperation.MaxWait)
@@ -293,7 +295,7 @@ object CollectionLifecycleRoutes extends CollectionBaseRoute {
     }
   }
 
-  val endpoints: List[ServerEndpoint[PekkoStreams with capabilities.WebSockets, Future]] =
+  val endpoints: List[ServerEndpoint[PekkoStreams & capabilities.WebSockets, Future]] =
     List(
       deleteCollectionStatusEndpoint,
       renameCollectionEndpoint,

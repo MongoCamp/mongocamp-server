@@ -7,8 +7,8 @@ import org.bson.BsonValue
 import org.joda.time.DateTime
 import org.mongodb.scala.bson.Document
 import org.mongodb.scala.bsonDocumentToDocument
-import scala.collection.mutable
 import scala.collection.immutable.SeqMap
+import scala.collection.mutable
 
 object MongoCampBsonConverter {
   def documentToMap(document: Document): Map[String, Any] = {
@@ -89,10 +89,10 @@ object MongoCampBsonConverter {
       }
     )
     val map: mutable.Map[String, Any] = setMap match {
-      case value: mutable.Map[String, Any] =>
-        value
-      case map: Map[String, Any] =>
-        val mutableMap = mutable.LinkedHashMap.from(map)
+      case value: mutable.Map[?, ?] =>
+        value.asInstanceOf[mutable.Map[String, Any]]
+      case map: Map[?, ?] =>
+        val mutableMap = mutable.LinkedHashMap.from(map.asInstanceOf[Map[String, Any]])
         document.put("$" + operationType, mutableMap)
         mutableMap
       case _ => throw MongoCampException.badRequestException(s"$$$operationType needs an object with the fields")

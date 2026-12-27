@@ -67,7 +67,14 @@ class SecurityOperationSuite extends MongoCampBaseServerSuite {
 
   test("values that switch off a protection are refused") {
     def update(key: String, value: Any) = ConfigurationValueService.valueForUpdate(ConfigurationService.getConfig(key).get, value)
-    List("AUTH_APIKEYLENGTH" -> 0L, "AUTH_APIKEYLENGTH" -> 15L, "AUTH_EXPIRING_DURATION" -> "Inf", "AUTH_EXPIRING_DURATION" -> "0s", "IMPORT_MAX_BYTES" -> -1L, "FILE_UPLOAD_MAX_BYTES" -> -1L)
+    List(
+      "AUTH_APIKEYLENGTH"      -> 0L,
+      "AUTH_APIKEYLENGTH"      -> 15L,
+      "AUTH_EXPIRING_DURATION" -> "Inf",
+      "AUTH_EXPIRING_DURATION" -> "0s",
+      "IMPORT_MAX_BYTES"       -> -1L,
+      "FILE_UPLOAD_MAX_BYTES"  -> -1L
+    )
       .foreach {
         case (key, value) => intercept[MongoCampException](update(key, value))
       }
@@ -89,5 +96,25 @@ class SecurityOperationSuite extends MongoCampBaseServerSuite {
       database => assertEquals(send(Method.DELETE, s"/mongodb/databases/$database")._1, 400, database)
     )
     assert(MongoDatabase.databaseProvider.collectionNames().contains("mc_users"))
+  }
+
+  test("the request events name the user of each kind of credentials") {
+    val requests = EventQueue.subscribe(classOf[HttpRequestCompletedEvent])
+    def userOf(marker: String, authorization: String): String = {
+      val uri = Uri.unsafeParse(TestServer.serverBaseUrl + "/version").addParam(marker, "1")
+      TestAdditions.backend.send(basicRequest.get(uri).header("Authorization", authorization))
+      Iterator
+        .continually(requests.poll(10, TimeUnit.SECONDS))
+        .takeWhile(_ != null)
+        .collectFirst {
+          case e: HttpRequestCompletedEvent if e.uri.contains(marker) => e.userId
+        }
+        .getOrElse(fail("no event"))
+    }
+    val basic = "Basic " + java.util.Base64.getEncoder.encodeToString("somebody:secret".getBytes("UTF-8"))
+    assert(!Set("", "INVALID_TOKEN", "INVALID_AUTH").contains(userOf("by-token", "Bearer " + adminBearerToken)))
+    assertEquals(userOf("by-wrong-token", "Bearer nonsense"), "INVALID_TOKEN")
+    assertEquals(userOf("by-basic", basic), "basic:somebody")
+    assertEquals(userOf("by-other", "Digest nonsense"), "INVALID_AUTH")
   }
 }

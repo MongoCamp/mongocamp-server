@@ -143,7 +143,13 @@ object BucketFileRoutes extends BucketBaseRoute with RoutesPlugin {
     )
     .in(query[Option[String]]("fileName").description("override filename of uploaded file"))
     // read before the body, see UploadSlot
-    .in(FileFunctions.waitInput.map(_ => ())(_ => false))
+    .in(
+      FileFunctions.waitInput.map(
+        _ => ()
+      )(
+        _ => false
+      )
+    )
     .out(jsonBody[InsertResponse])
     .summary("Insert File")
     .description("Insert one File in given Bucket")
@@ -197,7 +203,7 @@ object BucketFileRoutes extends BucketBaseRoute with RoutesPlugin {
 
   def getFileInformation(bucketName: String, fileId: String): FileInformation = {
     checkFileId(fileId)
-    val result = FileInformationDao(bucketName).findById(fileId).resultOption()
+    val result = FileInformationDao(bucketName).findById(new ObjectId(fileId)).resultOption()
     result
       .map(
         dbFile => FileInformation(dbFile)
@@ -286,14 +292,20 @@ object BucketFileRoutes extends BucketBaseRoute with RoutesPlugin {
       checkFileId(fileId)
       // only these fields: the file can have more fields than this server knows
       val changes: Map[String, Any] =
-        parameter._2.metadata.map(data => "metadata" -> convertFields(data)).toMap ++ parameter._2.filename.map(fileName => "filename" -> fileName)
+        parameter._2.metadata
+          .map(
+            data => "metadata" -> convertFields(data)
+          )
+          .toMap ++ parameter._2.filename.map(
+          fileName => "filename" -> fileName
+        )
       if (changes.isEmpty) throw MongoCampException.badRequestException("the filename or the metadata is needed")
 
       val dao    = FileInformationDao(authorizedCollectionRequest.collection)
       val result = dao.updateOne(Map("_id" -> convertIdField(fileId)), Map("$set" -> changes)).result()
       if (result.getMatchedCount == 0) throw ExistingResourceService.documentNotFound
       val maybeValue: Option[ObjectId] = if (result.getModifiedCount == 1 && result.getUpsertedId == null) {
-        Some(fileId)
+        Some(new ObjectId(fileId))
       }
       else {
         Option(result.getUpsertedId).map(
@@ -315,7 +327,7 @@ object BucketFileRoutes extends BucketBaseRoute with RoutesPlugin {
     }
   }
 
-  override def endpoints: List[ServerEndpoint[PekkoStreams with capabilities.WebSockets, Future]] =
+  override def endpoints: List[ServerEndpoint[PekkoStreams & capabilities.WebSockets, Future]] =
     List(findAllEndpoint, findPostEndpoint) ++
       List(insertEndpoint, updateFileInfosEndpoint, getFileInfosEndpoint, getFileEndpoint, deleteFileEndpoint)
 

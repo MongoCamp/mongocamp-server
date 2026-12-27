@@ -42,13 +42,13 @@ object FileTransfers extends LazyLogging {
   private[file] val LargestUpload   = 2 * MB
   private[file] val LargestDownload = 2 * MB
 
-  @volatile private[server] var uploads: TransferBudget   = _
-  @volatile private[server] var downloads: TransferBudget = _
+  @volatile private[server] var uploads: TransferBudget   = scala.compiletime.uninitialized
+  @volatile private[server] var downloads: TransferBudget = scala.compiletime.uninitialized
 
   private lazy val initialized: Unit = {
-    val heap       = Runtime.getRuntime.maxMemory()
-    val limit      = containerLimit.filter(_ > heap)
-    val waiting    = ConfigurationService.getConfigValue[Long](DefaultConfigurations.ConfigKeyFileTransferWaitingMax).toInt
+    val heap    = Runtime.getRuntime.maxMemory()
+    val limit   = containerLimit.filter(_ > heap)
+    val waiting = ConfigurationService.getConfigValue[Long](DefaultConfigurations.ConfigKeyFileTransferWaitingMax).toInt
     if (uploads == null) {
       val automatic = limit
         .map {
@@ -71,7 +71,9 @@ object FileTransfers extends LazyLogging {
   // cgroup v2 and v1. Without a limit the file contains `max` or a number above every real memory
   private def containerLimit: Option[Long] =
     List("/sys/fs/cgroup/memory.max", "/sys/fs/cgroup/memory/memory.limit_in_bytes").iterator
-      .flatMap(file => Try(Files.readString(Path.of(file)).trim.toLong).toOption)
+      .flatMap(
+        file => Try(Files.readString(Path.of(file)).trim.toLong).toOption
+      )
       .find(_ < (1L << 50))
 
   def init(): Unit = initialized
@@ -111,19 +113,20 @@ object FileTransfers extends LazyLogging {
 
   private def reserve(budget: TransferBudget, bytes: Long, isPatient: Boolean): budget.Reservation = {
     val reservation = budget.reserve(bytes, maxWait(isPatient))
-    reservation.granted.failed.foreach { _ =>
-      val now  = System.currentTimeMillis()
-      val last = lastWarning.get()
-      if (now - last > 60000 && lastWarning.compareAndSet(last, now)) {
-        logger.warn("a transfer of a file was refused, too many run at the same time. More memory for the server allows more of them")
-      }
-    }(ExecutionContext.global)
+    reservation.granted.failed.foreach {
+      _ =>
+        val now  = System.currentTimeMillis()
+        val last = lastWarning.get()
+        if (now - last > 60000 && lastWarning.compareAndSet(last, now)) {
+          logger.warn("a transfer of a file was refused, too many run at the same time. More memory for the server allows more of them")
+        }
+    }(using ExecutionContext.global)
     reservation
   }
 
   /** The part of the memory of one upload, from the start of its body until its file is stored. */
   class UploadSlot(length: Option[Long], isPatient: Boolean) {
-    private var isEnded                                      = false
+    private var isEnded                                         = false
     private var reservation: Option[TransferBudget#Reservation] = None
 
     def start(): Future[Unit] = synchronized {
@@ -173,19 +176,23 @@ object FileTransfers extends LazyLogging {
 
   /** Gives its memory back at the end of the content or of the connection. */
   private class Download(content: Source[ByteString, Any], bytes: Long, isPatient: Boolean, connection: Option[ConnectionEnd]) {
-    private var isStarted                                = false
-    private var isExpired                                = false
-    private var isEnded                                  = false
-    private var expiry: Option[ScheduledFuture[?]]       = None
-    private var reservation: TransferBudget#Reservation  = reserve(downloads, bytes, isPatient)
-    private val action                                   = connection.map(_.add(() => end()))
+    private var isStarted                               = false
+    private var isExpired                               = false
+    private var isEnded                                 = false
+    private var expiry: Option[ScheduledFuture[?]]      = None
+    private var reservation: TransferBudget#Reservation = reserve(downloads, bytes, isPatient)
+    private val action = connection.map(
+      _.add(
+        () => end()
+      )
+    )
 
     val granted: Future[Unit] = reservation.granted
 
     granted.onComplete {
       case Success(_) => expireLater()
       case _          => end()
-    }(ExecutionContext.parasitic)
+    }(using ExecutionContext.parasitic)
 
     private def expireLater(): Unit = synchronized {
       if (!isStarted && !isEnded) expiry = Some(TransferBudget.timer.schedule((() => expire()): Runnable, maxTimeToStart.toMillis, TimeUnit.MILLISECONDS))
@@ -210,7 +217,9 @@ object FileTransfers extends LazyLogging {
         stopExpiry()
         reservation.release()
       }
-      action.foreach(a => connection.foreach(_.remove(a)))
+      action.foreach(
+        a => connection.foreach(_.remove(a))
+      )
     }
 
     private def start(): Future[Unit] = synchronized {
@@ -225,7 +234,17 @@ object FileTransfers extends LazyLogging {
     }
 
     def source: Source[ByteString, Any] = Source
-      .lazyFutureSource(() => start().map(_ => content)(ExecutionContext.parasitic))
-      .watchTermination()((_, done) => done.onComplete(_ => end())(ExecutionContext.parasitic))
+      .lazyFutureSource(
+        () =>
+          start().map(
+            _ => content
+          )(using ExecutionContext.parasitic)
+      )
+      .watchTermination()(
+        (_, done) =>
+          done.onComplete(
+            _ => end()
+          )(using ExecutionContext.parasitic)
+      )
   }
 }

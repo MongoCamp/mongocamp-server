@@ -10,14 +10,27 @@ import io.micrometer.core.instrument.MeterRegistry
 
 /** The uploads and downloads of files and the large JSON bodies and pages that run, wait or were refused, as `mongocamp.transfers.<kind>.<name>`. */
 class FileTransferMetrics extends MeterBinder {
-  private val name = Map("upload" -> "Uploads of files", "download" -> "Downloads of files", "body" -> "Large JSON bodies that are received", "json" -> "Large JSON bodies and pages that are converted")
+  private val name = Map(
+    "upload"   -> "Uploads of files",
+    "download" -> "Downloads of files",
+    "body"     -> "Large JSON bodies that are received",
+    "json"     -> "Large JSON bodies and pages that are converted"
+  )
 
   override def bindTo(registry: MeterRegistry): Unit =
     List[(String, () => TransferState)](
-      "upload"   -> (() => FileTransfers.uploadState),
-      "download" -> (() => FileTransfers.downloadState),
-      "body"     -> (() => RequestMemory.bodyState),
-      "json"     -> (() => RequestMemory.objectState)
+      "upload" -> (
+        () => FileTransfers.uploadState
+      ),
+      "download" -> (
+        () => FileTransfers.downloadState
+      ),
+      "body" -> (
+        () => RequestMemory.bodyState
+      ),
+      "json" -> (
+        () => RequestMemory.objectState
+      )
     ).foreach {
       case (direction, state) =>
         def gauge(name: String, description: String, value: TransferState => Double): Unit =

@@ -1,8 +1,18 @@
 package dev.mongocamp.server.auth
 
+import dev.mongocamp.server.exception.MongoCampException
 import java.nio.charset.StandardCharsets.UTF_8
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
 import java.util.Base64
 import org.bouncycastle.crypto.generators.SCrypt
+import scala.concurrent.duration.DurationInt
+import scala.concurrent.Await
+import scala.concurrent.ExecutionContext
+import scala.concurrent.Future
+import scala.util.Failure
+import scala.util.Success
+import scala.util.Try
 
 class SecretHashSuite extends munit.FunSuite {
 
@@ -46,7 +56,9 @@ class SecretHashSuite extends munit.FunSuite {
       // 1 TB of memory
       s"scrypt$$1073741824$$8$$1$$$storedSalt$$$key",
       ""
-    ).foreach(value => assert(!SecretHash.verifyPassword(password, value), value))
+    ).foreach(
+      value => assert(!SecretHash.verifyPassword(password, value), value)
+    )
   }
 
   test("weaker hashes are replaced") {
@@ -60,5 +72,46 @@ class SecretHashSuite extends munit.FunSuite {
     assert(!upgrade(16384, 6))
     // a higher cost with a lower parallelization is as strong
     assert(!upgrade(32768, 3))
+  }
+
+  test("a stored value without a salt never fits") {
+    val key = SCrypt.generate(password.getBytes(UTF_8), Array.emptyByteArray, 1024, 8, 1, 32)
+    assert(!SecretHash.verifyPassword(password, s"scrypt$$1024$$8$$1$$$$${base64(key)}"))
+  }
+
+  test("a hash that needs exactly the maximum of memory fits") {
+    // 128 * 2^18 * 8 bytes = 256 MB
+    assert(SecretHash.verifyPassword(password, stored(262144, 8, 1)))
+  }
+
+  test("too many calculations at the same time are refused, not queued without end") {
+    val hash = stored(1024, 8, 8)
+    // more than can calculate and wait (200), but only a few more: other suites must not be refused for long
+    val threads                       = Runtime.getRuntime.availableProcessors() + 250
+    val pool                          = Executors.newFixedThreadPool(threads)
+    implicit val ec: ExecutionContext = ExecutionContext.fromExecutor(pool)
+    try {
+      val start = new CountDownLatch(1)
+      val checks = (1 to threads).toList.map(
+        i =>
+          Future {
+            start.await()
+            Try(SecretHash.verifyPassword(s"wrong-$i", hash))
+          }
+      )
+      start.countDown()
+      val results = Await.result(Future.sequence(checks), 60.seconds)
+      val refused = results.collect {
+        case Failure(e: MongoCampException) => e.statusCode.code
+      }
+      assertEquals(refused.distinct, List(503))
+      assertEquals(
+        results.collect {
+          case Success(fits) => fits
+        }.distinct,
+        List(false)
+      )
+    }
+    finally pool.shutdown()
   }
 }

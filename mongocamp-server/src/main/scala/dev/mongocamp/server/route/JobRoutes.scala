@@ -1,8 +1,8 @@
 package dev.mongocamp.server.route
-import dev.mongocamp.server.exception.ErrorCodes
-import dev.mongocamp.server.exception.ErrorDescription
 import dev.mongocamp.server.event.job.ExecuteJobEvent
 import dev.mongocamp.server.event.EventSystem
+import dev.mongocamp.server.exception.ErrorCodes
+import dev.mongocamp.server.exception.ErrorDescription
 import dev.mongocamp.server.model.auth.UserInformation
 import dev.mongocamp.server.model.JobConfig
 import dev.mongocamp.server.model.JobInformation
@@ -158,6 +158,6 @@ object JobRoutes extends BaseRoute with RoutesPlugin {
     }
   }
 
-  override def endpoints: List[ServerEndpoint[PekkoStreams with capabilities.WebSockets, Future]] =
+  override def endpoints: List[ServerEndpoint[PekkoStreams & capabilities.WebSockets, Future]] =
     List(jobsListRoutes, registerJobRoutes, updateJobRoutes, deleteJobRoutes, executeJobRoutes, jobClassesRoutes)
 }

@@ -5,7 +5,6 @@ import com.sun.net.httpserver.HttpServer
 import dev.mongocamp.server.config.DefaultConfigurations
 import dev.mongocamp.server.exception.MongoCampException
 import dev.mongocamp.server.test.MongoCampBaseServerSuite
-
 import java.net.InetSocketAddress
 import scala.collection.mutable.ListBuffer
 
@@ -24,13 +23,13 @@ class HttpClientServiceSuite extends MongoCampBaseServerSuite {
       requests.synchronized(requests += ((host, path, Option(exchange.getRequestHeaders.getFirst("X-Login")))))
       def redirect(target: String): Unit = { exchange.getResponseHeaders.add("Location", target); exchange.sendResponseHeaders(302, -1) }
       path match {
-        case "/other-host"             => redirect(s"http://127.0.0.1:$port/plugin.jar")
-        case "/refused"                =>
+        case "/other-host" => redirect(s"http://127.0.0.1:$port/plugin.jar")
+        case "/refused"    =>
           // the first address was allowed, the one of the redirect is not
           allowHttp(false)
           redirect("/plugin.jar")
         case s"/hops/$left" if left != "0" => redirect(s"/hops/${left.toInt - 1}")
-        case "/missing.jar"            => exchange.sendResponseHeaders(404, -1)
+        case "/missing.jar"                => exchange.sendResponseHeaders(404, -1)
         case _ =>
           if (path == "/named") exchange.getResponseHeaders.add("Content-Disposition", "attachment; filename=\"../named.jar\"")
           val body = "content".getBytes
@@ -77,6 +76,10 @@ class HttpClientServiceSuite extends MongoCampBaseServerSuite {
     assert(download("/named").name.matches("[A-Za-z0-9]{4}_named\\.jar"))
   }
 
+  test("an address without a usable name gets a random one") {
+    assert(download("/").name.matches("[A-Za-z0-9]{4}_[A-Za-z0-9]{10}"))
+  }
+
   test("five redirects are followed, a sixth is not") {
     download("/hops/5")
     assertEquals(requests.size, 6)
@@ -93,7 +96,7 @@ class HttpClientServiceSuite extends MongoCampBaseServerSuite {
   }
 
   test("the headers of a host are not sent to the host of a redirect") {
-    val key = DefaultConfigurations.ConfigKeyHttpClientHeaders
+    val key    = DefaultConfigurations.ConfigKeyHttpClientHeaders
     val former = ConfigurationService.getConfigValue[String](key)
     ConfigurationService.updateConfig(key, """{"localhost": {"X-Login": "secret"}}""")
     try {

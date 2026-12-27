@@ -1,4 +1,5 @@
 package dev.mongocamp.server.tests
+import dev.mongocamp.driver.mongodb._
 import dev.mongocamp.driver.mongodb.GenericObservable
 import dev.mongocamp.server.database.MongoDatabase
 import dev.mongocamp.server.test.client.api.IndexApi
@@ -46,6 +47,8 @@ class IndexSuite extends MongoCampBaseServerSuite {
   test("create expiration index as admin") {
     val createResult = executeRequestToResponse(adminApi.createExpiringIndex("", "", adminBearerToken, "")(indexCollection, "expiration", "90s", Some(false)))
     assertEquals(createResult.name, "expiration_-1")
+    val stored = MongoDatabase.databaseProvider.dao(indexCollection).collection.listIndexes().resultList().find(_.getStringValue("name") == "expiration_-1")
+    assertEquals(stored.map(_.getLongValue("expireAfterSeconds")), Some(90L))
   }
 
   test("list indices as admin") {
@@ -111,6 +114,16 @@ class IndexSuite extends MongoCampBaseServerSuite {
 
   override def afterAll(): Unit = {
     MongoDatabase.databaseProvider.dao(indexCollection).drop().result()
+  }
+
+  test("a dropped index is reported as dropped and is gone") {
+    val collection = "indexDropTest"
+    val name       = executeRequestToResponse(adminApi.createIndexForField("", "", adminBearerToken, "")(collection, "droppedField", Some(true))).name
+    try {
+      assertEquals(executeRequestToResponse(adminApi.deleteIndex("", "", adminBearerToken, "")(collection, name)).dropped, true)
+      assert(!executeRequestToResponse(adminApi.listIndices("", "", adminBearerToken, "")(collection)).exists(_.name == name))
+    }
+    finally MongoDatabase.databaseProvider.dao(collection).drop().result()
   }
 
 }

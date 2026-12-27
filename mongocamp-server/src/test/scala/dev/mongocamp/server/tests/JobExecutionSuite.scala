@@ -39,8 +39,13 @@ class JobExecutionSuite extends MongoCampBaseServerSuite {
   }
 
   private def register(config: JobConfig) = executeRequest(jobsApi.registerJob("", "", adminBearerToken, "")(config))
-  private def expressions                 =
-    executeRequestToResponse(jobsApi.jobsList("", "", adminBearerToken, "")()).filter(_.group == group).map(job => job.name -> job.cronExpression).toMap
+  private def expressions =
+    executeRequestToResponse(jobsApi.jobsList("", "", adminBearerToken, "")())
+      .filter(_.group == group)
+      .map(
+        job => job.name -> job.cronExpression
+      )
+      .toMap
 
   test("a cron expression without ? is accepted and answered as it was sent") {
     val response = register(JobConfig("Weekday", jobClass, "", "30 2 * * 1-5", group, 1))

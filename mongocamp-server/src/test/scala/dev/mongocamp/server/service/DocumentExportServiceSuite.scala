@@ -15,7 +15,7 @@ class DocumentExportServiceSuite extends munit.FunSuite {
   override def afterAll(): Unit = Await.result(system.terminate(), 10.seconds)
 
   private def run(format: ExportFormat, documents: List[Map[String, Any]], columns: List[String] = List()): String =
-    Await.result(render(format, Source(documents), columns).runWith(Sink.seq)(org.apache.pekko.stream.Materializer(system)), 10.seconds).mkString
+    Await.result(render(format, Source(documents), columns).runWith(Sink.seq)(using org.apache.pekko.stream.Materializer(system)), 10.seconds).mkString
 
   private val documents = List(Map[String, Any]("a" -> 1, "b" -> "x"), Map[String, Any]("a" -> 2, "b" -> "y"))
 
@@ -62,4 +62,9 @@ class DocumentExportServiceSuite extends munit.FunSuite {
     assertEquals(csvCell(List(1, 2)), "\"[1,2]\"")
     assertEquals(csvHeader(List("id", "full name", "a,b")), "id,full name,\"a,b\"\r\n")
   }
+
+  test("an empty text is an empty cell, it is no formula") {
+    assertEquals(run(Csv, List(Map("a" -> "", "b" -> null)), List("a", "b")), "a,b\r\n,\r\n")
+  }
+
 }

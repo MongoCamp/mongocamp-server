@@ -15,9 +15,9 @@ import dev.mongocamp.server.route.CollectionSchemaRoutes.sampleOf
 import dev.mongocamp.server.route.CollectionSchemaRoutes.sampleSize
 import dev.mongocamp.server.route.JsonBody.jsonBody
 import dev.mongocamp.server.service.CollectionNameService
-import dev.mongocamp.server.service.ParallelReads
 import dev.mongocamp.server.service.CollectionStatusService
 import dev.mongocamp.server.service.ExistingResourceService
+import dev.mongocamp.server.service.ParallelReads
 import dev.mongocamp.server.service.SchemaService
 import scala.concurrent.Future
 import sttp.capabilities
@@ -211,8 +211,7 @@ object CollectionInformationRoutes extends CollectionBaseRoute {
   ): Future[Either[(StatusCode, ErrorDescription, ErrorDescription), List[String]]] = {
     handle {
       ExistingResourceService.requireCollection(authorizedCollectionRequest.collection)
-      val dao = MongoDatabase.databaseProvider.dao(authorizedCollectionRequest.collection)
-      dao.columnNames(sampleOf(sampleSizeParameter).getOrElse(0))
+      SchemaService.columnNames(authorizedCollectionRequest.collection, sampleOf(sampleSizeParameter))
     }
   }
 
@@ -243,7 +242,7 @@ object CollectionInformationRoutes extends CollectionBaseRoute {
     }
   }
 
-  val endpoints: List[ServerEndpoint[PekkoStreams with capabilities.WebSockets, Future]] =
+  val endpoints: List[ServerEndpoint[PekkoStreams & capabilities.WebSockets, Future]] =
     List(collectionsEndpoint, collectionsInfoEndpoint, getCollectionStatusEndpoint, getCollectionFieldsEndpoint, getFieldDetailsEndpoint)
 
 }

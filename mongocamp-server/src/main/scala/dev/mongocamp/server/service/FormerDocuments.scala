@@ -39,10 +39,16 @@ object FormerDocuments extends LazyLogging {
 
   private val codec = new BsonDocumentCodec()
 
-  /** Reads the documents, runs `write` and calls `publish` for every part with the result of the write and the documents. Without a document there is one
-    * empty part.
+  /** Reads the documents, runs `write` and calls `publish` for every part with the result of the write and the documents. Without a document there is one empty
+    * part.
+    *
+    * @param isRead
+    *   false if nobody reads the events, then the documents are not read either
     */
-  def around[R](dao: MongoDAO[Document], filter: Map[String, Any])(write: => R)(publish: (R, List[Document], Part) => Unit): R = {
+  def around[R](dao: MongoDAO[Document], filter: Map[String, Any], isRead: Boolean = true)(write: => R)(publish: (R, List[Document], Part) => Unit): R =
+    if (isRead) aroundRead(dao, filter)(write)(publish) else write
+
+  private def aroundRead[R](dao: MongoDAO[Document], filter: Map[String, Any])(write: => R)(publish: (R, List[Document], Part) => Unit): R = {
     val parts = new Parts
     try {
       implicit val system: ActorSystem = ActorHandler.requestActorSystem

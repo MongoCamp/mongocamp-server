@@ -4,12 +4,15 @@ import dev.mongocamp.driver.mongodb._
 import dev.mongocamp.server.config.DefaultConfigurations
 import dev.mongocamp.server.database.MongoDatabase
 import dev.mongocamp.server.database.TestAdditions
+import dev.mongocamp.server.event.document.CreateDocumentEvent
 import dev.mongocamp.server.exception.ErrorCodes
+import dev.mongocamp.server.route.DocumentImportRoutes
 import dev.mongocamp.server.service.ConfigurationService
 import dev.mongocamp.server.test.MongoCampBaseServerSuite
 import dev.mongocamp.server.test.TestServer
 import io.circe.parser.parse
 import io.circe.Json
+import java.util.concurrent.TimeUnit
 import org.bson.BsonDocument
 import org.bson.BsonType
 import org.mongodb.scala.bson.collection.immutable.Document
@@ -65,6 +68,21 @@ class DocumentImportSuite extends MongoCampBaseServerSuite {
     assertEquals(errors.get[Int]("index"), Right(5))
     assertEquals(errors.get[Int]("code"), Right(ErrorCodes.invalidImportLine))
     assertEquals(count(), 6L)
+  }
+
+  test("an import publishes one event with the stored documents, none if nothing is stored") {
+    val name = "importEvents"
+    assertEquals(importLines("""{"_id": "event-a"}""", name = name)._1, 200)
+    val events = EventQueue.subscribe(classOf[CreateDocumentEvent])
+    assertEquals(numbers(importLines("""{"_id": "event-a"}""", name = name)._2), (1L, 0L, 1L))
+    assertEquals(numbers(importLines("""{"_id": "event-a"}""" + "\n" + """{"_id": "event-b"}""", name = name)._2), (2L, 1L, 1L))
+    val event = Option(events.poll(10, TimeUnit.SECONDS))
+      .collect {
+        case e: CreateDocumentEvent => e
+      }
+      .getOrElse(fail("no event"))
+    assertEquals((event.insertResponse.insertedIds, event.insertResponse.wasAcknowledged), (List("event-b"), true))
+    provider.dao(name).drop().result()
   }
 
   test("a line that cannot be stored does not stop the others, it is named with its line") {
@@ -206,4 +224,12 @@ class DocumentImportSuite extends MongoCampBaseServerSuite {
   test("cleanup") {
     provider.dao(target).drop().result()
   }
+
+  test("a line that is too long is a bad request") {
+    val line                = "{\"a\":\"" + "x" * DocumentImportRoutes.MaxLineBytes + "\"}"
+    val (code, _, response) = importLines(line, name = "importTooLong")
+    assertEquals(code, 400)
+    assert(response.header("x-error-message").exists(_.startsWith("a line is longer than")), response.header("x-error-message").toString)
+  }
+
 }

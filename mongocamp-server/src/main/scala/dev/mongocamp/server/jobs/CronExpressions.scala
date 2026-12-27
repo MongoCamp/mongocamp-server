@@ -7,8 +7,8 @@ import scala.util.control.NonFatal
 /** The cron expressions of the jobs. Two formats are understood:
   *
   *   - with a `?`: an expression of Quartz (`0 0/5 * ? * * *`, 1 is Sunday), which always has a `?` for one of the two days
-  *   - without a `?`: the common format, as in nuxt-mongocamp-server: 5 fields, 6 with the seconds in front, 7 with the year at the end, 0 and 7 are Sunday, or a
-  *     nickname (`@daily`)
+  *   - without a `?`: the common format, as in nuxt-mongocamp-server: 5 fields, 6 with the seconds in front, 7 with the year at the end, 0 and 7 are Sunday, or
+  *     a nickname (`@daily`)
   */
 object CronExpressions {
 

@@ -41,8 +41,8 @@ object AggregationService {
   ): (List[Map[String, Any]], PaginationInfo) = {
     AggregationPipelineGuard.check(authorizedCollectionRequest, mongoAggregateRequest.pipeline)
     // the first stage removes the secret fields, no later stage can read or copy them
-    val secretFields = SecretFieldService.fieldsOf(authorizedCollectionRequest.collection).toList
-    val unset        = if (secretFields.isEmpty) Seq() else Seq(mapToBson(Map("$unset" -> secretFields)))
+    val secretFields        = SecretFieldService.fieldsOf(authorizedCollectionRequest.collection).toList
+    val unset               = if (secretFields.isEmpty) Seq() else Seq(mapToBson(Map("$unset" -> secretFields)))
     val pipeline: Seq[Bson] = unset ++ prependMatch(matchFilter, mongoAggregateRequest.pipeline) ++ convertToBsonPipeline(mongoAggregateRequest.pipeline)
     paginatedAggregation(authorizedCollectionRequest, pipeline, mongoAggregateRequest.allowDiskUse, rowsPerPage, page, extendedJson, memory)
   }

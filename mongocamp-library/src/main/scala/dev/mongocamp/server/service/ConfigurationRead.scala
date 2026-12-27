@@ -28,7 +28,12 @@ trait ConfigurationRead extends LazyLogging {
 
   def getConfig(key: String): Option[MongoCampConfiguration] = {
     // the others are registered in the database, for that the connection and the prefix of the collections have to be readable
-    if (!isDefaultConfigsRegistered) registerNonPersistentDefaults(ConfigurationRegistry.nonPersistentDefaults.filter(setting => nonPersistentConfigs.get(setting.key).isEmpty))
+    if (!isDefaultConfigsRegistered)
+      registerNonPersistentDefaults(
+        ConfigurationRegistry.nonPersistentDefaults.filter(
+          setting => nonPersistentConfigs.get(setting.key).isEmpty
+        )
+      )
     val nonPersistent = nonPersistentConfigs.get(key)
     if (nonPersistent.isDefined) {
       nonPersistent
@@ -108,7 +113,9 @@ trait ConfigurationRead extends LazyLogging {
     else {
       val envValue = loadEnvValue(configKey)
       if (envValue.isDefined) {
-        envValue.get
+        // the other types are read from their text later
+        val isBoolean = configType == MongoCampConfiguration.confTypeBoolean || configType == MongoCampConfiguration.confTypeBooleanOption
+        if (isBoolean) convertStringToValue(envValue.get, configType, configKey) else envValue.get
       }
       else {
         try {
@@ -142,7 +149,10 @@ trait ConfigurationRead extends LazyLogging {
     checkEnv(configKey)
     // a stored configuration takes the variable at its first use, a wrong one has to stop the start
     if (ConfigurationTypeConverter.TextTypes.contains(configType)) loadEnvValue(configKey).foreach(convertStringToValue(_, configType, configKey))
-    if (getConfigFromDatabase(configKey).isEmpty) {
+    val stored = getConfigFromDatabase(configKey)
+    // a plugin whose default was not found has stored an entry without a value
+    val withoutValue = value.isDefined && stored.exists(_.value == null)
+    if (stored.isEmpty || withoutValue) {
       val dbConfiguration: MongoCampConfiguration = convertToDbConfiguration(configKey, configType, value, comment, needsRestartForActivation)
       val configToInsert: MongoCampConfiguration = {
         try {
@@ -160,11 +170,18 @@ trait ConfigurationRead extends LazyLogging {
             dbConfiguration
         }
       }
-      val document       = configurationToDocument(configToInsert)
-      val insertResponse = ConfigDao().insertOne(document).result()
+      val document = configurationToDocument(configToInsert)
+      val acknowledged =
+        if (withoutValue) {
+          // in one step: another instance can start at the same time
+          val response = ConfigDao().updateOne(Map("key" -> configKey, "value" -> null), Document("$set" -> document)).result()
+          ConfigurationRead.invalidate(configKey)
+          response.wasAcknowledged()
+        }
+        else ConfigDao().insertOne(document).result().wasAcknowledged()
       publishConfigRegisterEvent(persistent = true, configKey, configType, value, comment, needsRestartForActivation = needsRestartForActivation)
       checkAndUpdateWithEnv(configKey)
-      insertResponse.wasAcknowledged()
+      acknowledged
     }
     else {
       false

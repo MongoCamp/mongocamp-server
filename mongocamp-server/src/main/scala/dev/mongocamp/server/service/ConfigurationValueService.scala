@@ -17,6 +17,7 @@ object ConfigurationValueService {
   private val SecretKeys = Set(
     DefaultConfigurations.ConfigKeyAuthSecret,
     DefaultConfigurations.ConfigKeyConnectionPassword,
+    DefaultConfigurations.ConfigKeyConnectionUri,
     DefaultConfigurations.ConfigKeyAuthUsers,
     DefaultConfigurations.ConfigKeyAuthAdminPassword,
     DefaultConfigurations.ConfigKeyHttpClientHeaders,
@@ -25,9 +26,9 @@ object ConfigurationValueService {
   )
 
   def masked(key: String, value: Any): Any = value match {
-    case null | None | Some(null) | "" => value
+    case null | None | Some(null) | ""         => value
     case values: Iterable[_] if values.isEmpty => value
-    case _                             => if (SecretKeys.contains(key)) Mask else value
+    case _                                     => if (SecretKeys.contains(key)) Mask else value
   }
 
   def masked(configuration: MongoCampConfiguration): MongoCampConfiguration =
@@ -54,7 +55,7 @@ object ConfigurationValueService {
     configType match {
       case s"List[$elementType]" =>
         value match {
-          case list: Iterable[_] if !list.isInstanceOf[Map[_, _]] => list.toList.map(convert(elementType, _).getOrElse(invalid))
+          case list: Iterable[_] if !list.isInstanceOf[Map[?, ?]] => list.toList.map(convert(elementType, _).getOrElse(invalid))
           case _                                                  => invalid
         }
       case s"Option[$elementType]" =>
@@ -70,16 +71,13 @@ object ConfigurationValueService {
           case count: Long if configuration.key == DefaultConfigurations.ConfigKeyPagingMaxRows && (count < 1 || count > Int.MaxValue)        => invalid
           // the limits of a number are checked with the converted value, the client can send a text
           case converted if !ProtectiveSettings.isValid(configuration.key, converted) => invalid
-          case converted                                                                                                                      => converted
+          case converted                                                              => converted
         }
     }
   }
 
-  private lazy val LoginLimitKeys = Set(
-    DefaultConfigurations.ConfigKeyRateLimitLogin,
-    DefaultConfigurations.ConfigKeyRateLimitLoginAddress,
-    DefaultConfigurations.ConfigKeyRateLimitLoginUser
-  )
+  private lazy val LoginLimitKeys =
+    Set(DefaultConfigurations.ConfigKeyRateLimitLogin, DefaultConfigurations.ConfigKeyRateLimitLoginAddress, DefaultConfigurations.ConfigKeyRateLimitLoginUser)
 
   private lazy val PeriodKeys = Set(
     DefaultConfigurations.ConfigKeyAuthSessionMaxDuration,

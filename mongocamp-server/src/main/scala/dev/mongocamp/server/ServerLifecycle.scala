@@ -1,13 +1,13 @@
 package dev.mongocamp.server
 
-import dev.mongocamp.server.file.FileTransfers
-import dev.mongocamp.server.file.RequestMemory
 import dev.mongocamp.driver.mongodb.jdbc.MongoJdbcDriver
 import dev.mongocamp.server.auth.AuthHolder
 import dev.mongocamp.server.config.DefaultConfigurations
 import dev.mongocamp.server.event.server.PluginLoadedEvent
 import dev.mongocamp.server.event.server.ServerStartedEvent
 import dev.mongocamp.server.event.EventSystem
+import dev.mongocamp.server.file.FileTransfers
+import dev.mongocamp.server.file.RequestMemory
 import dev.mongocamp.server.plugin.ServerPlugin
 import dev.mongocamp.server.route.docs.ApiDocsRoutes
 import dev.mongocamp.server.service.ConfigurationService
@@ -24,6 +24,7 @@ import scala.concurrent.duration.Duration
 import scala.concurrent.duration.DurationInt
 import scala.concurrent.ExecutionContext
 import scala.concurrent.Future
+import scala.util.control.NonFatal
 
 /** Start, shutdown and the callbacks of the server. */
 private[server] trait ServerLifecycle extends RestServer {
@@ -55,7 +56,9 @@ private[server] trait ServerLifecycle extends RestServer {
     Http()
       .newServerAt(interface, port)
       // the address of the client, for the limit of the failed logins
-      .adaptSettings(settings => settings.withRemoteAddressAttribute(true).withTimeouts(settings.timeouts.withIdleTimeout(idleTimeout(settings.idleTimeout))))
+      .adaptSettings(
+        settings => settings.withRemoteAddressAttribute(true).withTimeouts(settings.timeouts.withIdleTimeout(idleTimeout(settings.idleTimeout)))
+      )
       .bindFlow(ConnectionEnd.watch(runningRequests.count(serverRoute)))
       .map(
         serverBinding => {
@@ -72,7 +75,6 @@ private[server] trait ServerLifecycle extends RestServer {
           }
           EventSystem.publish(ServerStartedEvent())
           doAfterServerStartUp()
-          serverBinding
         }
       )
   }
@@ -103,7 +105,18 @@ private[server] trait ServerLifecycle extends RestServer {
     serverPluginsToActivate
       .map(
         plugin => {
-          plugin.activate()
+          val thread      = Thread.currentThread()
+          val classLoader = thread.getContextClassLoader
+          // the libraries of a plugin of the plugins directory find their reference.conf only with its class loader
+          thread.setContextClassLoader(plugin.getClass.getClassLoader)
+          try plugin.activate()
+          catch {
+            // a missing plugin can be a missing protection, so the server does not start without it
+            case e: Throwable =>
+              logger.error(s"the plugin ${plugin.getClass.getName} could not be activated, PLUGINS_IGNORED starts the server without it", e)
+              throw e
+          }
+          finally thread.setContextClassLoader(classLoader)
           EventSystem.publish(PluginLoadedEvent(plugin.getClass.getName, "ServerPlugin"))
           plugin
         }
@@ -116,7 +129,12 @@ private[server] trait ServerLifecycle extends RestServer {
 
   private def doAfterServerStartUp(): Unit = {
     afterServerStartCallBacks.foreach(
-      f => f()
+      f =>
+        // the others have to run too
+        try f()
+        catch {
+          case NonFatal(e) => logger.error(s"a callback after the start failed: ${e.getMessage}", e)
+        }
     )
   }
 

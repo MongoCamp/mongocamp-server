@@ -23,7 +23,11 @@ object ClientAddress extends LazyLogging {
   private val Ipv6WithPort = """\[([0-9a-fA-F:.]+)](?::\d+)?""".r
 
   def of(request: ServerRequest): String = {
-    val connection     = request.connectionInfo.remote.flatMap(remote => Option(remote.getAddress)).map(_.getHostAddress)
+    val connection = request.connectionInfo.remote
+      .flatMap(
+        remote => Option(remote.getAddress)
+      )
+      .map(_.getHostAddress)
     val forwardedFor   = request.headers("X-Forwarded-For").toList
     val trustedCount   = ConfigurationService.getConfigValue[Long](DefaultConfigurations.ConfigKeyRateLimitTrustedProxyCount)
     val trustedProxies = ConfigurationService.getConfigValue[List[String]](DefaultConfigurations.ConfigKeyRateLimitTrustedProxies)
@@ -36,7 +40,11 @@ object ClientAddress extends LazyLogging {
   }
 
   def of(connection: Option[String], forwardedFor: List[String], trustedProxyCount: Long, trustedProxies: List[String]): String = {
-    val entries = forwardedFor.flatMap(_.split(",", -1)).map(entry => withoutPort(entry.trim))
+    val entries = forwardedFor
+      .flatMap(_.split(",", -1))
+      .map(
+        entry => withoutPort(entry.trim)
+      )
     val forwarded =
       // fewer entries than proxies: the request did not come through all of them, nothing in the header can be trusted
       if (trustedProxyCount > 0) Option.when(entries.size >= trustedProxyCount)(entries(entries.size - trustedProxyCount.toInt))

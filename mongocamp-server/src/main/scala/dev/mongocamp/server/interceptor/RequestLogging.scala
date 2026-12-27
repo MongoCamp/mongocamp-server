@@ -61,14 +61,14 @@ object RequestLogging {
         .filter(_.nonEmpty)
         .map("basic:" + _)
 
-  def responsesDuration[F[_]](labels: MetricLabels = MetricLabels.Default): Metric[F, _] =
+  def responsesDuration[F[_]](labels: MetricLabels = MetricLabels.Default): Metric[F, ?] =
     Metric[F, Unit](
       RequestLogging,
       onRequest = {
         (request, histogram, m) =>
           m.unit {
-            val requestId    = RequestFunctions.getRequestIdOption(request).getOrElse(request.hashCode().toString)
-            val requestStart = new DateTime()
+            val requestId     = RequestFunctions.getRequestIdOption(request).getOrElse(request.hashCode().toString)
+            val requestStart  = new DateTime()
             val remoteAddress = ClientAddress.of(request)
 
             val user: String = request
@@ -173,7 +173,6 @@ object RequestLogging {
                       )
 
                     EventSystem.publish(requestStartEvent)
-                    endpoint
                   }
               )
 

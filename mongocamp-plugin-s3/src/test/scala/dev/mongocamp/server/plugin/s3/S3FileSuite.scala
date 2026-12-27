@@ -20,9 +20,11 @@ import sttp.model.Uri
 
 class S3FileSuite extends MongoCampBaseServerSuite {
 
-  private val Bucket  = "documents"
-  private val Prefix  = "files of/test/s3-test"
-  private val Content = Array.tabulate[Byte](3000000)(i => (i * 31 + i / 1000).toByte)
+  private val Bucket = "documents"
+  private val Prefix = "files of/test/s3-test"
+  private val Content = Array.tabulate[Byte](3000000)(
+    i => (i * 31 + i / 1000).toByte
+  )
 
   private case class Answer(status: Int, body: Array[Byte], headers: Map[String, String]) {
     lazy val text: String = new String(body, "UTF-8")
@@ -35,7 +37,9 @@ class S3FileSuite extends MongoCampBaseServerSuite {
   }
 
   override def afterEach(context: AfterEach): Unit =
-    S3TestStorage.keys.foreach(key => S3TestStorage.client.deleteObject(_.bucket(S3TestStorage.Bucket).key(key)))
+    S3TestStorage.keys.foreach(
+      key => S3TestStorage.client.deleteObject(_.bucket(S3TestStorage.Bucket).key(key))
+    )
 
   private def send(method: Method, path: String, headers: Map[String, String] = Map(), login: Boolean = true): Answer =
     sendRequest(basicRequest.method(method, Uri.unsafeParse(TestServer.serverBaseUrl + path)).headers(headers), login)
@@ -43,14 +47,24 @@ class S3FileSuite extends MongoCampBaseServerSuite {
   private def sendRequest(request: Request[Either[String, String], Any], login: Boolean = true): Answer = {
     val withUser = if (login) request.header("Authorization", s"Bearer $adminBearerToken") else request
     val response = TestAdditions.backend.send(withUser.response(asByteArrayAlways))
-    Answer(response.code.code, response.body, response.headers.map(h => h.name.toLowerCase -> h.value).toMap)
+    Answer(
+      response.code.code,
+      response.body,
+      response.headers
+        .map(
+          h => h.name.toLowerCase -> h.value
+        )
+        .toMap
+    )
   }
 
   private def upload(bytes: Array[Byte], bucket: String = Bucket): String = {
     val file = File.newTemporaryFile().writeByteArray(bytes)
     try {
-      val uri    = Uri.unsafeParse(TestServer.serverBaseUrl + s"/mongodb/buckets/$bucket/files")
-      val answer = sendRequest(basicRequest.put(uri).multipartBody(multipartFile("file", file.toJava).fileName("report.bin"), multipart("metaData", """{"a":1}""")))
+      val uri = Uri.unsafeParse(TestServer.serverBaseUrl + s"/mongodb/buckets/$bucket/files")
+      val answer = sendRequest(
+        basicRequest.put(uri).multipartBody(multipartFile("file", file.toJava).fileName("report.bin"), multipart("metaData", """{"a":1}"""))
+      )
       assertEquals(answer.status, 200, answer.text)
       answer.json.hcursor.downField("insertedIds").downArray.as[String].getOrElse(fail(answer.text))
     }
@@ -74,10 +88,11 @@ class S3FileSuite extends MongoCampBaseServerSuite {
     val whole = download(id)
     assertEquals((whole.status, whole.headers.get("content-length")), (200, Some(Content.length.toString)))
     assert(java.util.Arrays.equals(whole.body, Content))
-    List((0, 0), (1000000, 2500000), (2999990, 2999999)).foreach { case (from, to) =>
-      val part = download(id, "Range" -> s"bytes=$from-$to")
-      assertEquals((part.status, part.headers.get("content-range")), (206, Some(s"bytes $from-$to/${Content.length}")))
-      assert(java.util.Arrays.equals(part.body, Content.slice(from, to + 1)), s"$from-$to")
+    List((0, 0), (1000000, 2500000), (2999990, 2999999)).foreach {
+      case (from, to) =>
+        val part = download(id, "Range" -> s"bytes=$from-$to")
+        assertEquals((part.status, part.headers.get("content-range")), (206, Some(s"bytes $from-$to/${Content.length}")))
+        assert(java.util.Arrays.equals(part.body, Content.slice(from, to + 1)), s"$from-$to")
     }
     assertEquals(download(id, "If-None-Match" -> whole.headers("etag")).status, 304)
   }
@@ -96,20 +111,29 @@ class S3FileSuite extends MongoCampBaseServerSuite {
   }
 
   test("many downloads at the same time, also interrupted ones") {
-    val id                         = upload(Content)
-    val pool                       = Executors.newFixedThreadPool(40)
+    val id                                 = upload(Content)
+    val pool                               = Executors.newFixedThreadPool(40)
     implicit val context: ExecutionContext = ExecutionContext.fromExecutor(pool)
     try {
-      val interrupted = (1 to 40).map(_ => Future {
-        val connection = new java.net.URI(TestServer.serverBaseUrl + s"/mongodb/buckets/$Bucket/files/$id/file").toURL.openConnection()
-        connection.setRequestProperty("Authorization", s"Bearer $adminBearerToken")
-        val stream = connection.getInputStream
-        stream.read()
-        connection.asInstanceOf[java.net.HttpURLConnection].disconnect()
-      })
+      val interrupted = (1 to 40).map(
+        _ =>
+          Future {
+            val connection = new java.net.URI(TestServer.serverBaseUrl + s"/mongodb/buckets/$Bucket/files/$id/file").toURL.openConnection()
+            connection.setRequestProperty("Authorization", s"Bearer $adminBearerToken")
+            val stream = connection.getInputStream
+            stream.read()
+            connection.asInstanceOf[java.net.HttpURLConnection].disconnect()
+          }
+      )
       Await.result(Future.sequence(interrupted), 60.seconds)
-      val complete = (1 to 40).map(_ => Future(download(id)))
-      Await.result(Future.sequence(complete), 60.seconds).foreach(answer => assert(java.util.Arrays.equals(answer.body, Content)))
+      val complete = (1 to 40).map(
+        _ => Future(download(id))
+      )
+      Await
+        .result(Future.sequence(complete), 60.seconds)
+        .foreach(
+          answer => assert(java.util.Arrays.equals(answer.body, Content))
+        )
     }
     finally pool.shutdownNow()
   }
@@ -176,7 +200,9 @@ class S3FileSuite extends MongoCampBaseServerSuite {
     val pool                               = Executors.newFixedThreadPool(20)
     implicit val context: ExecutionContext = ExecutionContext.fromExecutor(pool)
     try {
-      val many = (1 to 1100).map(n => Future(S3TestStorage.client.putObject(_.bucket(S3TestStorage.Bucket).key(s"$Prefix/$Bucket/$n"), RequestBody.fromString("x"))))
+      val many = (1 to 1100).map(
+        n => Future(S3TestStorage.client.putObject(_.bucket(S3TestStorage.Bucket).key(s"$Prefix/$Bucket/$n"), RequestBody.fromString("x")))
+      )
       Await.result(Future.sequence(many), 60.seconds)
     }
     finally pool.shutdownNow()
@@ -201,4 +227,21 @@ class S3FileSuite extends MongoCampBaseServerSuite {
     assertEquals(download(id).status, 200)
   }
 
+  test("without a prefix the key starts with the database, a deleted content is reported") {
+    // the setting of the test storage is a system property, it wins over the database
+    val before = System.setProperty(S3Plugin.ConfigKeyPrefix, "/")
+    try {
+      val adapter = new S3FileAdapter()
+      val file    = File.newTemporaryFile().writeByteArray(Array[Byte](1))
+      try assert(adapter.putFile(Bucket, "without-prefix", file))
+      finally file.delete()
+      assertEquals(S3TestStorage.keys, List(s"s3-test/$Bucket/without-prefix"))
+      assert(adapter.deleteFile(Bucket, "without-prefix"))
+      assertEquals(S3TestStorage.keys, Nil)
+    }
+    finally {
+      System.setProperty(S3Plugin.ConfigKeyPrefix, before)
+      ()
+    }
+  }
 }

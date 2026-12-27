@@ -6,6 +6,7 @@ import dev.mongocamp.server.database.MongoDatabase
 import dev.mongocamp.server.model.MongoCampConfiguration
 import dev.mongocamp.server.plugin.ServerPlugin
 import dev.mongocamp.server.plugins.monitoring.MetricsConfiguration
+import dev.mongocamp.server.plugins.monitoring.PluginDefaults
 import dev.mongocamp.server.service.ConfigurationService
 import dev.mongocamp.server.Server
 import io.micrometer.core.instrument.binder.mongodb.MongoMetricsCommandListener
@@ -24,14 +25,22 @@ object MongoDbMetricsPlugin extends ServerPlugin with LazyLogging {
   private val ConfKeyMetricsConnectionpool = "METRICS_MONGODB_CONNECTIONPOOL"
 
   override def activate(): Unit = {
-    ConfigurationService.registerConfig(ConfKeyMetricsDatabase, MongoCampConfiguration.confTypeBoolean)
-    ConfigurationService.registerConfig(ConfKeyMetricsConnections, MongoCampConfiguration.confTypeBoolean)
-    ConfigurationService.registerConfig(ConfKeyMetricsNetwork, MongoCampConfiguration.confTypeBoolean)
-    ConfigurationService.registerConfig(ConfKeyMetricsOperation, MongoCampConfiguration.confTypeBoolean)
-    ConfigurationService.registerConfig(ConfKeyMetricsServer, MongoCampConfiguration.confTypeBoolean)
-    ConfigurationService.registerConfig(ConfKeyMetricsCollectionList, MongoCampConfiguration.confTypeStringList)
-    ConfigurationService.registerConfig(ConfKeyMetricsCommand, MongoCampConfiguration.confTypeBoolean)
-    ConfigurationService.registerConfig(ConfKeyMetricsConnectionpool, MongoCampConfiguration.confTypeBoolean)
+    ConfigurationService.registerConfig(ConfKeyMetricsDatabase, MongoCampConfiguration.confTypeBoolean, PluginDefaults.boolean(ConfKeyMetricsDatabase))
+    ConfigurationService.registerConfig(ConfKeyMetricsConnections, MongoCampConfiguration.confTypeBoolean, PluginDefaults.boolean(ConfKeyMetricsConnections))
+    ConfigurationService.registerConfig(ConfKeyMetricsNetwork, MongoCampConfiguration.confTypeBoolean, PluginDefaults.boolean(ConfKeyMetricsNetwork))
+    ConfigurationService.registerConfig(ConfKeyMetricsOperation, MongoCampConfiguration.confTypeBoolean, PluginDefaults.boolean(ConfKeyMetricsOperation))
+    ConfigurationService.registerConfig(ConfKeyMetricsServer, MongoCampConfiguration.confTypeBoolean, PluginDefaults.boolean(ConfKeyMetricsServer))
+    ConfigurationService.registerConfig(
+      ConfKeyMetricsCollectionList,
+      MongoCampConfiguration.confTypeStringList,
+      PluginDefaults.strings(ConfKeyMetricsCollectionList)
+    )
+    ConfigurationService.registerConfig(ConfKeyMetricsCommand, MongoCampConfiguration.confTypeBoolean, PluginDefaults.boolean(ConfKeyMetricsCommand))
+    ConfigurationService.registerConfig(
+      ConfKeyMetricsConnectionpool,
+      MongoCampConfiguration.confTypeBoolean,
+      PluginDefaults.boolean(ConfKeyMetricsConnectionpool)
+    )
 
     if (ConfigurationService.getConfigValue[Boolean](ConfKeyMetricsDatabase)) {
       MetricsConfiguration.addMongoDbBinder(DatabaseMetrics(MongoDatabase.databaseProvider.database()))

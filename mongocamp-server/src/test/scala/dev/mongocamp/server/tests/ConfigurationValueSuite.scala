@@ -1,16 +1,16 @@
 package dev.mongocamp.server.tests
 
-import scala.util.Failure
-import scala.util.Success
-import scala.util.Try
-import dev.mongocamp.server.exception.MongoCampException
-import dev.mongocamp.server.service.ConfigurationValueService
-import dev.mongocamp.server.service.ConfigurationService
 import dev.mongocamp.server.database.TestAdditions
+import dev.mongocamp.server.exception.MongoCampException
+import dev.mongocamp.server.service.ConfigurationService
+import dev.mongocamp.server.service.ConfigurationValueService
 import dev.mongocamp.server.test.MongoCampBaseServerSuite
 import dev.mongocamp.server.test.TestServer
 import io.circe.parser.parse
 import io.circe.Json
+import scala.util.Failure
+import scala.util.Success
+import scala.util.Try
 import sttp.client3._
 import sttp.model.Method
 import sttp.model.Uri
@@ -106,9 +106,14 @@ class ConfigurationValueSuite extends MongoCampBaseServerSuite {
       ("QUERY_MAX_TIME", List("0s", "1ms", "24d"), List("25d", "-1s")),
       ("AGGREGATION_STAGES_DENIED", List(List("$where"), List()), List(List("$"), List("")))
     )
-    rules.foreach { case (key, accepted, refused) =>
-      accepted.foreach(value => assert(isAccepted(key, value), s"$key = $value"))
-      refused.foreach(value => assert(!isAccepted(key, value), s"$key = $value"))
+    rules.foreach {
+      case (key, accepted, refused) =>
+        accepted.foreach(
+          value => assert(isAccepted(key, value), s"$key = $value")
+        )
+        refused.foreach(
+          value => assert(!isAccepted(key, value), s"$key = $value")
+        )
     }
   }
 

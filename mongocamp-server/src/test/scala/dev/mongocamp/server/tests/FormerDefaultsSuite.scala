@@ -12,14 +12,8 @@ import scala.jdk.CollectionConverters._
 class FormerDefaultsSuite extends MongoCampBaseServerSuite {
 
   private val allowedOfOldVersion = List("Authorization", "Content-Type", "X-Requested-With", "X-AUTH-APIKEY")
-  private val exposedOfOldVersion = List(
-    "Content-Type",
-    "x-pagination-rows-per-page",
-    "x-pagination-current-page",
-    "x-pagination-count-rows",
-    "x-pagination-count-pages",
-    "x-request-id"
-  )
+  private val exposedOfOldVersion =
+    List("Content-Type", "x-pagination-rows-per-page", "x-pagination-current-page", "x-pagination-count-rows", "x-pagination-count-pages", "x-request-id")
 
   private def startWithStored(key: String, value: List[String]): List[String] = {
     val stored = Document("$set" -> Document("value" -> value), "$unset" -> Document("changedAt" -> ""))

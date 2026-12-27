@@ -14,10 +14,38 @@ class LuceneIssuesSuite extends MongoCampBaseServerSuite {
 
   private val collection = "luceneIssues"
   private val values = List(
-    "x:y", "star*", "stars", "(paren)", "paren", "x?y", "xzy", "a-b", "A&B", "a/b", "a b", "a", "b", "New York", "O'Brien", "say \"hi\"", "plus+sign", "Köln",
-    "under_score", "[1]", "{d}", "e^f", "i!j", "back\\slash", "a && b", "NOT", "TO", "~"
+    "x:y",
+    "star*",
+    "stars",
+    "(paren)",
+    "paren",
+    "x?y",
+    "xzy",
+    "a-b",
+    "A&B",
+    "a/b",
+    "a b",
+    "a",
+    "b",
+    "New York",
+    "O'Brien",
+    "say \"hi\"",
+    "plus+sign",
+    "Köln",
+    "under_score",
+    "[1]",
+    "{d}",
+    "e^f",
+    "i!j",
+    "back\\slash",
+    "a && b",
+    "NOT",
+    "TO",
+    "~"
   )
-  private val ids = values.map(_ => new ObjectId())
+  private val ids = values.map(
+    _ => new ObjectId()
+  )
 
   private def dao = MongoDatabase.databaseProvider.dao(collection)
 
@@ -56,7 +84,9 @@ class LuceneIssuesSuite extends MongoCampBaseServerSuite {
   }
 
   private def check(cases: (String, List[Int])*): Unit = {
-    val wrong = cases.toList.flatMap { case (filter, expected) => Option.when(find(filter) != Right(expected))(s"$filter: ${find(filter)}, expected $expected") }
+    val wrong = cases.toList.flatMap {
+      case (filter, expected) => Option.when(find(filter) != Right(expected))(s"$filter: ${find(filter)}, expected $expected")
+    }
     assertEquals(wrong, Nil)
   }
 
@@ -67,19 +97,19 @@ class LuceneIssuesSuite extends MongoCampBaseServerSuite {
 
   test("ranges and comparisons") {
     check(
-      "n:[5 TO *]"                                                        -> all.filter(_ >= 5),
-      "n:[* TO 5]"                                                        -> all.filter(_ <= 5),
-      "n:{5 TO *]"                                                        -> all.filter(_ > 5),
-      "n:>=5"                                                             -> all.filter(_ >= 5),
-      "n:>5"                                                              -> all.filter(_ > 5),
-      "n:<=5"                                                             -> all.filter(_ <= 5),
-      "n:<5"                                                              -> all.filter(_ < 5),
-      "n:[5 TO 9]"                                                        -> (5 to 9).toList,
-      "d:[2018-01-01T00:00:00Z TO *]"                                     -> all.filter(_ >= 18),
-      "d:>=2018-01-01"                                                    -> all.filter(_ >= 18),
-      "d:<2018-01-01"                                                     -> all.filter(_ < 18),
-      "d:[2018-01-01 TO 2018-12-31]"                                      -> List(18),
-      "d:[2018-01-01T00:00:00Z TO 2018-12-31T23:59:59.999Z]"              -> List(18)
+      "n:[5 TO *]"                                           -> all.filter(_ >= 5),
+      "n:[* TO 5]"                                           -> all.filter(_ <= 5),
+      "n:{5 TO *]"                                           -> all.filter(_ > 5),
+      "n:>=5"                                                -> all.filter(_ >= 5),
+      "n:>5"                                                 -> all.filter(_ > 5),
+      "n:<=5"                                                -> all.filter(_ <= 5),
+      "n:<5"                                                 -> all.filter(_ < 5),
+      "n:[5 TO 9]"                                           -> (5 to 9).toList,
+      "d:[2018-01-01T00:00:00Z TO *]"                        -> all.filter(_ >= 18),
+      "d:>=2018-01-01"                                       -> all.filter(_ >= 18),
+      "d:<2018-01-01"                                        -> all.filter(_ < 18),
+      "d:[2018-01-01 TO 2018-12-31]"                         -> List(18),
+      "d:[2018-01-01T00:00:00Z TO 2018-12-31T23:59:59.999Z]" -> List(18)
     )
   }
 
@@ -98,15 +128,15 @@ class LuceneIssuesSuite extends MongoCampBaseServerSuite {
   test("negation") {
     val without = all.filterNot(Set(1, 2))
     check(
-      "-(n:1 OR n:2)"                    -> without,
-      "NOT (n:1 OR n:2)"                 -> without,
-      "-( n:1 OR n:2 )"                  -> without,
-      "-n:1 AND -n:2"                    -> without,
-      "n:[0 TO 5] AND NOT (n:1 OR n:2)"  -> List(0, 3, 4, 5),
-      "n:[0 TO 5] -(n:1 OR n:2)"         -> List(0, 3, 4, 5),
-      "NOT (n:[0 TO 5] AND NOT n:3)"     -> (3 :: all.filter(_ > 5)),
-      "-(n:>5 AND some:*)"               -> all,
-      "-n:1 AND -n:2 AND -n:3"           -> all.filterNot(Set(1, 2, 3))
+      "-(n:1 OR n:2)"                   -> without,
+      "NOT (n:1 OR n:2)"                -> without,
+      "-( n:1 OR n:2 )"                 -> without,
+      "-n:1 AND -n:2"                   -> without,
+      "n:[0 TO 5] AND NOT (n:1 OR n:2)" -> List(0, 3, 4, 5),
+      "n:[0 TO 5] -(n:1 OR n:2)"        -> List(0, 3, 4, 5),
+      "NOT (n:[0 TO 5] AND NOT n:3)"    -> (3 :: all.filter(_ > 5)),
+      "-(n:>5 AND some:*)"              -> all,
+      "-n:1 AND -n:2 AND -n:3"          -> all.filterNot(Set(1, 2, 3))
     )
   }
 }

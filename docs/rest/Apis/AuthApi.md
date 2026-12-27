@@ -12,18 +12,22 @@ All URIs are relative to *http://localhost*
 | [**refreshToken**](AuthApi.md#refreshToken) | **GET** /auth/token/refresh | Refresh User |
 | [**updatePassword**](AuthApi.md#updatePassword) | **PATCH** /auth/profile/password | Update Password |
 | [**userProfile**](AuthApi.md#userProfile) | **GET** /auth/profile | User Profile |
+| [**userPermissions**](AuthApi.md#userpermissions) | **GET** /auth/permissions | Collection permissions |
 
 
 <a name="generateNewApiKey"></a>
 # **generateNewApiKey**
-> JsonValue_String generateNewApiKey()
+> JsonValue_String generateNewApiKey(CurrentPasswordRequest)
 
 Update ApiKey
 
-    Generate new ApiKey of logged in User
+    Generate new ApiKey of logged in User, which needs the current password. The key is only returned here.
 
 ### Parameters
-This endpoint does not need any parameter.
+
+|Name | Type | Description  | Notes |
+|------------- | ------------- | ------------- | -------------|
+| **CurrentPasswordRequest** | [**CurrentPasswordRequest**](../Models/CurrentPasswordRequest.md)| The current password | [body] |
 
 ### Return type
 
@@ -35,7 +39,7 @@ This endpoint does not need any parameter.
 
 ### HTTP request headers
 
-- **Content-Type**: Not defined
+- **Content-Type**: application/json
 - **Accept**: application/json
 
 <a name="isAuthenticated"></a>
@@ -163,17 +167,17 @@ This endpoint does not need any parameter.
 
 <a name="updatePassword"></a>
 # **updatePassword**
-> JsonValue_Boolean updatePassword(PasswordUpdateRequest)
+> JsonValue_Boolean updatePassword(OwnPasswordUpdateRequest)
 
 Update Password
 
-    Change Password of logged in User
+    Change Password of logged in User, which needs the current password. The other tokens of the user are revoked.
 
 ### Parameters
 
 |Name | Type | Description  | Notes |
 |------------- | ------------- | ------------- | -------------|
-| **PasswordUpdateRequest** | [**PasswordUpdateRequest**](../Models/PasswordUpdateRequest.md)|  | |
+| **OwnPasswordUpdateRequest** | [**OwnPasswordUpdateRequest**](../Models/OwnPasswordUpdateRequest.md)| New and current password | [body] |
 
 ### Return type
 
@@ -202,6 +206,33 @@ This endpoint does not need any parameter.
 ### Return type
 
 [**UserProfile**](../Models/UserProfile.md)
+
+### Authorization
+
+[httpAuth1](../README.md#httpAuth1), [httpAuth](../README.md#httpAuth), [apiKeyAuth](../README.md#apiKeyAuth)
+
+### HTTP request headers
+
+- **Content-Type**: Not defined
+- **Accept**: application/json
+
+<a name="userPermissions"></a>
+# **userPermissions**
+> List userPermissions(collection)
+
+Collection permissions
+
+    Resolved rights (read, write, administrate) of the logged in user for the collections of the default database
+
+### Parameters
+
+|Name | Type | Description  | Notes |
+|------------- | ------------- | ------------- | -------------|
+| **collection** | **String**| Only the rights for this collection (also if the user has none) | [query] |
+
+### Return type
+
+**List** of [**CollectionPermission**](../Models/CollectionPermission.md)
 
 ### Authorization
 

@@ -31,10 +31,7 @@ class SecurityBypassSuite extends MongoCampBaseServerSuite {
     (response.code.code, response.body.fold(identity, identity))
   }
 
-  private val all = UserPermissions(
-    isAdmin = false,
-    List(Grant("*", read = true, write = true, administrate = true, ModelConstants.grantTypeCollection))
-  )
+  private val all = UserPermissions(isAdmin = false, List(Grant("*", read = true, write = true, administrate = true, ModelConstants.grantTypeCollection)))
 
   test("a grant for all collections does not contain the databases and collections of MongoDB") {
     List("local:oplog.rs", "admin:system.users", "ADMIN:system.users", "config:sessions", "system.profile", "geodata:system.views").foreach(
@@ -45,7 +42,8 @@ class SecurityBypassSuite extends MongoCampBaseServerSuite {
   }
 
   test("a user with a grant for all collections cannot reach the collections of the server") {
-    val role = """{"name":"bypassRole","isAdmin":false,"collectionGrants":[{"name":"*","read":true,"write":true,"administrate":true,"grantType":"COLLECTION"}]}"""
+    val role =
+      """{"name":"bypassRole","isAdmin":false,"collectionGrants":[{"name":"*","read":true,"write":true,"administrate":true,"grantType":"COLLECTION"}]}"""
     assertEquals(send(Method.PUT, "/admin/roles", Some(role))._1, 200)
     assertEquals(send(Method.PUT, "/admin/users", Some("""{"userId":"bypassUser","password":"bypass-password","roles":["bypassRole"]}"""))._1, 200)
     try {
@@ -80,12 +78,7 @@ class SecurityBypassSuite extends MongoCampBaseServerSuite {
 
   test("an update cannot copy or compare a secret field") {
     val path = "/mongodb/collections/mc_configuration/documents"
-    List(
-      """{"$rename":{"value":"copy"}}""",
-      """{"$rename":{"comment":"value"}}""",
-      """{"$max":{"value":"a"}}""",
-      """{"$push":{"value.x":"a"}}"""
-    ).foreach {
+    List("""{"$rename":{"value":"copy"}}""", """{"$rename":{"comment":"value"}}""", """{"$max":{"value":"a"}}""", """{"$push":{"value.x":"a"}}""").foreach {
       update =>
         assertEquals(send(Method.PATCH, s"$path/many/update", Some(s"""{"document":$update,"filter":{"key":"AUTH_SECRET"}}"""))._1, 400, update)
         assertEquals(send(Method.PATCH, s"$path/${configurationId("AUTH_SECRET")}/partial", Some(update))._1, 400, update)
@@ -94,7 +87,7 @@ class SecurityBypassSuite extends MongoCampBaseServerSuite {
 
   test("the events of an update do not contain secret fields") {
     val updates = EventQueue.subscribe(classOf[UpdateDocumentEvent])
-    val path = "/mongodb/collections/mc_configuration/documents"
+    val path    = "/mongodb/collections/mc_configuration/documents"
     def former(): Map[String, Any] = {
       updates.poll(10, TimeUnit.SECONDS) match {
         case event: UpdateDocumentEvent => event.oldValues.head
@@ -121,10 +114,20 @@ class SecurityBypassSuite extends MongoCampBaseServerSuite {
   }
 
   test("* as an allowed origin means every origin, without credentials") {
-    val headers = Cors.headers(List("*", "https://a.example"), Some("https://b.example")).map(h => h.name -> h.value).toMap
+    val headers = Cors
+      .headers(List("*", "https://a.example"), Some("https://b.example"))
+      .map(
+        h => h.name -> h.value
+      )
+      .toMap
     assertEquals(headers.get("Access-Control-Allow-Origin"), Some("*"))
     assertEquals(headers.get("Access-Control-Allow-Credentials"), None)
-    val listed = Cors.headers(List("*", "https://a.example"), Some("https://a.example")).map(h => h.name -> h.value).toMap
+    val listed = Cors
+      .headers(List("*", "https://a.example"), Some("https://a.example"))
+      .map(
+        h => h.name -> h.value
+      )
+      .toMap
     assertEquals(listed.get("Access-Control-Allow-Credentials"), Some("true"))
   }
 

@@ -34,10 +34,11 @@ Both need no login. The image has a health check for Docker, which asks `/health
 
 ### Several instances
 
-Several instances can use the same database. They send their events to each other over TCP, encrypted with `AUTH_SECRET`. By default an instance only listens on its own host.
+Several instances can use the same database. Users, rights and jobs work without any further setting. For the events of the plugins and for `/system/cluster` the instances have to know each other: they send them over TCP, encrypted with `AUTH_SECRET`. By default an instance only listens on its own host and stays alone.
 
 - All instances need the same version and the same `AUTH_SECRET`. Without the variable they share the one that the first instance stored in the database.
 - To reach other hosts set the address with `-Djgroups.bind.address=...` and a fixed port with `-Djgroups.bind.port=...` in `SERVER_OPTS`. The port plus 50000 is used to notice a failed instance, so choose a port below 15000.
+- Name all instances with `-Djgroups.tcpping.initial_hosts=host1[7800],host2[7800]`, it needs the fixed port. The list is the same for all of them and can contain the instance itself. For two hosts: `SERVER_OPTS="-Djgroups.bind.address=10.0.0.1 -Djgroups.bind.port=7800 -Djgroups.tcpping.initial_hosts=10.0.0.1[7800],10.0.0.2[7800]"`. `GET /system/cluster` shows whether they found each other.
 - Only the instances may reach these ports: use a private network and do not publish them. The messages with which the instances find each other are not encrypted.
 - Set `RATE_LIMIT_STORE=mongo`, otherwise every instance counts failed logins on its own.
 
@@ -50,6 +51,9 @@ Several instances can use the same database. They send their events to each othe
 | CONNECTION_USERNAME |           | Option[String] |
 | CONNECTION_PASSWORD |           | Option[String] |
 | CONNECTION_AUTHDB   |   admin   |     String     |
+| CONNECTION_URI      |           | Option[String] |
+
+`CONNECTION_URI` is a [connection string of MongoDB](https://www.mongodb.com/docs/manual/reference/connection-string/), needed for TLS or a replica set: `mongodb://user:password@host1:27017,host2:27017/mongocamp?replicaSet=rs0&tls=true&authSource=admin`. It wins over all other settings of the connection and has to contain the name of the database. Special characters in the password have to be encoded (`@` is `%40`). A certificate that Java does not know needs a trust store: `-Djavax.net.ssl.trustStore=...` in `SERVER_OPTS`.
 
 ## Auth
 | Configuration                          | Description                                  |  Default   |     Type     |

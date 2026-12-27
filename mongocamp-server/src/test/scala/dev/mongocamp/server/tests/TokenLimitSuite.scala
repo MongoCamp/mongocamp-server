@@ -14,8 +14,10 @@ class TokenLimitSuite extends MongoCampBaseServerSuite {
   private lazy val adminApi: AdminApi = AdminApi()
 
   private def send(method: Method, path: String, token: Option[String], body: Option[String] = None): Response[Either[String, String]] = {
-    val request  = basicRequest.method(method, uri"${TestServer.serverBaseUrl + path}")
-    val withAuth = token.fold(request)(t => request.header("Authorization", s"Bearer $t"))
+    val request = basicRequest.method(method, uri"${TestServer.serverBaseUrl + path}")
+    val withAuth = token.fold(request)(
+      t => request.header("Authorization", s"Bearer $t")
+    )
     TestAdditions.backend.send(body.fold(withAuth: Request[Either[String, String], Any])(withAuth.body(_).contentType("application/json")))
   }
 
@@ -42,9 +44,14 @@ class TokenLimitSuite extends MongoCampBaseServerSuite {
   }
 
   private def withUsers(userIds: String*)(body: => Unit): Unit = {
-    userIds.foreach(id => executeRequestToResponse(adminApi.addUser("", "", adminBearerToken, "")(UserInformation(id, "password-1", None, List("test")))))
+    userIds.foreach(
+      id => executeRequestToResponse(adminApi.addUser("", "", adminBearerToken, "")(UserInformation(id, "password-1", None, List("test"))))
+    )
     try body
-    finally userIds.foreach(id => executeRequestToResponse(adminApi.deleteUser("", "", adminBearerToken, "")(id)))
+    finally
+      userIds.foreach(
+        id => executeRequestToResponse(adminApi.deleteUser("", "", adminBearerToken, "")(id))
+      )
   }
 
   private def withLimit(limit: Int)(body: => Unit): Unit = withConfiguration("AUTH_TOKENS_MAX_PER_USER", limit.toString, "100")(body)
@@ -58,8 +65,10 @@ class TokenLimitSuite extends MongoCampBaseServerSuite {
   test("a login over the limit ends the oldest token of this user only") {
     withUsers("tokenLimitUser", "tokenLimitOther") {
       withLimit(3) {
-        val other  = login("tokenLimitOther")
-        val tokens = (1 to 5).map(_ => login("tokenLimitUser"))
+        val other = login("tokenLimitOther")
+        val tokens = (1 to 5).map(
+          _ => login("tokenLimitUser")
+        )
         assertEquals(tokens.map(isValid), Vector(false, false, true, true, true))
         assertEquals(isValid(other), true)
       }
@@ -78,10 +87,53 @@ class TokenLimitSuite extends MongoCampBaseServerSuite {
     }
   }
 
+  List("true", "false").foreach {
+    cacheDb =>
+      test(s"a refresh at the limit does not end the token that it replaces, AUTH_CACHE_DB=$cacheDb") {
+        withUsers("tokenLimitUser") {
+          withConfiguration("AUTH_CACHE_DB", cacheDb, "true") {
+            List(1, 2).foreach {
+              limit =>
+                withLimit(limit) {
+                  val oldest = login("tokenLimitUser")
+                  (2 to limit).foreach(
+                    _ => login("tokenLimitUser")
+                  )
+                  // two clients with the same token, the second one comes in the grace period
+                  val refreshed = (1 to 2).map(
+                    _ => tokenOf(send(Method.GET, "/auth/token/refresh", Some(oldest)))
+                  )
+                  assertEquals(isValid(oldest), true, s"replaced token, limit $limit")
+                  assertEquals(isValid(refreshed.last), true, s"new token, limit $limit")
+                }
+            }
+          }
+        }
+      }
+  }
+
+  List("true", "false").foreach {
+    cacheDb =>
+      test(s"a refresh of the oldest token at the limit does not end the token of another client, AUTH_CACHE_DB=$cacheDb") {
+        withUsers("tokenLimitUser") {
+          withConfiguration("AUTH_CACHE_DB", cacheDb, "true") {
+            withLimit(2) {
+              val oldest = login("tokenLimitUser")
+              val other  = login("tokenLimitUser")
+              val fresh  = tokenOf(send(Method.GET, "/auth/token/refresh", Some(oldest)))
+              assertEquals((isValid(fresh), isValid(other)), (true, true))
+            }
+          }
+        }
+      }
+  }
+
   test("the new token stays valid when it expires before the older ones") {
     withUsers("tokenLimitUser") {
       withLimit(2) {
-        val tokens = (1 to 2).map(_ => login("tokenLimitUser"))
+        val tokens = (1 to 2).map(
+          _ => login("tokenLimitUser")
+        )
         withConfiguration("AUTH_EXPIRING_DURATION", "\"1h\"", "\"6h\"") {
           assertEquals(isValid(login("tokenLimitUser")), true)
         }
@@ -94,7 +146,9 @@ class TokenLimitSuite extends MongoCampBaseServerSuite {
     withUsers("tokenLimitUser") {
       withLimit(2) {
         withConfiguration("AUTH_CACHE_DB", "false", "true") {
-          val tokens = (1 to 4).map(_ => login("tokenLimitUser"))
+          val tokens = (1 to 4).map(
+            _ => login("tokenLimitUser")
+          )
           assertEquals(tokens.map(isValid), Vector(false, false, true, true))
         }
       }
@@ -104,7 +158,15 @@ class TokenLimitSuite extends MongoCampBaseServerSuite {
   test("0 is no limit, a negative number is refused") {
     withUsers("tokenLimitUser") {
       withLimit(0) {
-        assertEquals((1 to 5).map(_ => login("tokenLimitUser")).map(isValid).toSet, Set(true))
+        assertEquals(
+          (1 to 5)
+            .map(
+              _ => login("tokenLimitUser")
+            )
+            .map(isValid)
+            .toSet,
+          Set(true)
+        )
       }
     }
     assertEquals(configure("AUTH_TOKENS_MAX_PER_USER", "-1"), 400)

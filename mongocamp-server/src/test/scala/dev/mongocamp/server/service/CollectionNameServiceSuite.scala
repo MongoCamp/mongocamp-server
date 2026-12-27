@@ -1,5 +1,6 @@
 package dev.mongocamp.server.service
 
+import dev.mongocamp.server.database.MongoDatabase
 import dev.mongocamp.server.exception.ErrorCodes
 import dev.mongocamp.server.exception.MongoCampException
 import dev.mongocamp.server.service.CollectionNameService.CollectionName
@@ -63,4 +64,10 @@ class CollectionNameServiceSuite extends munit.FunSuite {
     refused(target("accounts", name + "x"))
   }
 
+  test("the collections of the jobs belong to the server with every AUTH_PREFIX") {
+    List("mc_", "other_", "").foreach(
+      prefix => assert(MongoDatabase.isServerCollection("mc_jobs_TRIGGERS", prefix), prefix)
+    )
+    assert(!MongoDatabase.isServerCollection("mc_documents", "other_"))
+  }
 }

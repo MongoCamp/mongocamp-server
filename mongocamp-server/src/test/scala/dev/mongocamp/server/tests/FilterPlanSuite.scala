@@ -17,7 +17,15 @@ class FilterPlanSuite extends MongoCampBaseServerSuite {
   override def beforeAll(): Unit = {
     super.beforeAll()
     dao.drop().result()
-    dao.insertMany((1 to 200).map(i => documentFromScalaMap(Map("name" -> s"Person $i", "code" -> s"c$i", "age" -> i, "other" -> i))).toList).result()
+    dao
+      .insertMany(
+        (1 to 200)
+          .map(
+            i => documentFromScalaMap(Map("name" -> s"Person $i", "code" -> s"c$i", "age" -> i, "other" -> i))
+          )
+          .toList
+      )
+      .result()
     dao.createIndexForField("name").result()
     dao.createIndexForField("code").result()
     dao.createIndexForField("age").result()

@@ -2,18 +2,18 @@ package dev.mongocamp.server.route
 
 import dev.mongocamp.server.auth.AuthHolder
 import dev.mongocamp.server.database.paging.PaginationInfo
-import dev.mongocamp.server.event.EventSystem
 import dev.mongocamp.server.event.user._
+import dev.mongocamp.server.event.EventSystem
 import dev.mongocamp.server.exception.ErrorDescription
 import dev.mongocamp.server.exception.MongoCampException
 import dev.mongocamp.server.model.auth._
 import dev.mongocamp.server.model.JsonValue
-import dev.mongocamp.server.route.JsonBody.jsonBody
 import dev.mongocamp.server.route.parameter.paging.Paging
 import dev.mongocamp.server.route.parameter.paging.PagingFunctions
+import dev.mongocamp.server.route.JsonBody.jsonBody
 import dev.mongocamp.server.service.ExistingResourceService
-import io.circe.Decoder
 import io.circe.generic.auto._
+import io.circe.Decoder
 import scala.concurrent.Future
 import sttp.capabilities.pekko.PekkoStreams
 import sttp.capabilities.WebSockets
@@ -196,10 +196,10 @@ object AdminUserRoutes extends BaseRoute {
     }
   }
 
-  lazy val changeEndpoints: List[ServerEndpoint[PekkoStreams with WebSockets, Future]] =
+  lazy val changeEndpoints: List[ServerEndpoint[PekkoStreams & WebSockets, Future]] =
     List(addUsersEndpoint, updateApiKeyEndpoint, updatePasswordEndpoint, updateUserRolesEndpoint, deleteUserEndpoint)
 
-  lazy val readEndpoints: List[ServerEndpoint[PekkoStreams with WebSockets, Future]] =
+  lazy val readEndpoints: List[ServerEndpoint[PekkoStreams & WebSockets, Future]] =
     List(listUsersEndpoint, userEndpoint)
 
 }

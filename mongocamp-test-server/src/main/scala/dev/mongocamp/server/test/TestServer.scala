@@ -56,7 +56,7 @@ object TestServer extends LazyLogging {
             server.registerServerShutdownCallBacks(
               () => _serverRunning = false
             )
-            server.startServer()(ExecutionContext.global)
+            server.startServer()(using ExecutionContext.global)
           }
           mongoServerStarted = true
         }

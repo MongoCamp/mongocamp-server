@@ -33,13 +33,17 @@ object CapabilitiesService extends LazyLogging {
   )
 
   def capabilities(): Capabilities =
-    Capabilities(BuildInfo.version, mongoDbMajor(), Features, limits(), AggregationPipelineGuard.deniedOperators.toList.sorted, FilterOperatorGuard.deniedOperators.toList.sorted)
+    Capabilities(
+      BuildInfo.version,
+      mongoDbMajor(),
+      Features,
+      limits(),
+      AggregationPipelineGuard.deniedOperators.toList.sorted,
+      FilterOperatorGuard.deniedOperators.toList.sorted
+    )
 
   def limits(): CapabilityLimits =
-    CapabilityLimits(
-      ConfigurationService.getConfigValue[Long](DefaultConfigurations.ConfigKeyImportMaxBytes),
-      GrantDenied.status.code
-    )
+    CapabilityLimits(ConfigurationService.getConfigValue[Long](DefaultConfigurations.ConfigKeyImportMaxBytes), GrantDenied.status.code)
 
   /** Only the major version, the whole version is for administrators (`GET /system/info`). A database that does not answer is no reason to fail. */
   private def mongoDbMajor(): Option[Int] =

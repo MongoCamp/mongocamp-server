@@ -16,13 +16,27 @@ object TestDatabaseGuard {
 
   def check(databasesToIgnore: List[String]): Unit = synchronized {
     if (!checked) {
-      val provider    = MongoDatabase.databaseProvider
-      val marker      = provider.dao("admin:mongocamp_tests")
-      val prefix      = ConfigurationRead.noPublishReader.getConfigValue[String](DefaultConfigurations.ConfigKeyAuthPrefix)
+      val provider = MongoDatabase.databaseProvider
+      val marker   = provider.dao("admin:mongocamp_tests")
+      val prefix   = ConfigurationRead.noPublishReader.getConfigValue[String](DefaultConfigurations.ConfigKeyAuthPrefix)
       val collections = provider.databaseNames
         .filterNot(databasesToIgnore.contains)
-        .flatMap(db => provider.collectionNames(db).filterNot(_.startsWith(prefix)).map(name => s"$db.$name"))
-      requireTestDatabase(marker.count().result() > 0, collections, sys.env.get(AllowVariable).contains("true"))
+        .flatMap(
+          db =>
+            provider
+              .collectionNames(db)
+              .filterNot(_.startsWith(prefix))
+              .map(
+                name => s"$db.$name"
+              )
+        )
+      // a plugin can write to a new container before this check
+      val ownContainer = MongoTestServer.isOwnContainer(
+        MongoDatabase.connectionUri,
+        ConfigurationRead.noPublishReader.getConfigValue[String](DefaultConfigurations.ConfigKeyConnectionHost),
+        ConfigurationRead.noPublishReader.getConfigValue[Long](DefaultConfigurations.ConfigKeyConnectionPort)
+      )
+      requireTestDatabase(ownContainer || marker.count().result() > 0, collections, sys.env.get(AllowVariable).contains("true"))
       if (marker.count().result() == 0) marker.insertOne(Map("usedByTests" -> true)).result()
       checked = true
     }

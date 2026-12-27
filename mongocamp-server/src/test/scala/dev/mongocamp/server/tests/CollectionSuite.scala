@@ -237,4 +237,21 @@ class CollectionSuite extends MongoCampBaseServerSuite {
     assertEquals(definitions("Value").properties.keySet, Set("city"))
   }
 
+  test("the collections of the server cannot be deleted or cleared, also not by an admin") {
+    val users = MongoDatabase.databaseProvider.dao("mc_users").count().result()
+    List("mc_users", "test:mc_users", "mc_jobs_TRIGGERS").foreach {
+      name =>
+        assertEquals(executeRequest(collectionApi.deleteCollection("", "", adminBearerToken, "")(name)).code.code, 400, name)
+        assertEquals(executeRequest(collectionApi.clearCollection("", "", adminBearerToken, "")(name)).code.code, 400, name)
+    }
+    assertEquals(MongoDatabase.databaseProvider.dao("mc_users").count().result(), users)
+  }
+
+  test("the details of a collection are only in the answer if they are asked for") {
+    def details(includeDetails: Boolean) =
+      executeRequestToResponse(collectionApi.getCollectionInformation("", "", adminBearerToken, "")("accounts", Some(includeDetails))).map
+    assertEquals(details(false), Map.empty[String, Any])
+    assert(details(true).nonEmpty)
+  }
+
 }

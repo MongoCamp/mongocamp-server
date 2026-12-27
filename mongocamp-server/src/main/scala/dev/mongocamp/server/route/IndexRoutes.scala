@@ -254,8 +254,10 @@ object IndexRoutes extends CollectionBaseRoute with RoutesPlugin {
     parameter: (String, String, Boolean, Option[String])
   ): Future[Either[(StatusCode, ErrorDescription, ErrorDescription), IndexCreateResponse]] = {
     handle {
-      val dao      = MongoDatabase.databaseProvider.dao(authorizedCollectionRequest.collection)
-      val response = dao.createExpiringIndexForField(parameter._1, IndexCreateService.parseExpireAfter(parameter._2), parameter._3, parameter._4).result(LongOperation.MaxWait)
+      val dao = MongoDatabase.databaseProvider.dao(authorizedCollectionRequest.collection)
+      val response = dao
+        .createExpiringIndexForField(parameter._1, IndexCreateService.parseExpireAfter(parameter._2), parameter._3, parameter._4)
+        .result(LongOperation.MaxWait)
       EventSystem.publish(CreateIndexEvent(authorizedCollectionRequest.userInformation, authorizedCollectionRequest.collection, response))
       IndexCreateResponse(response)
     }
@@ -318,7 +320,7 @@ object IndexRoutes extends CollectionBaseRoute with RoutesPlugin {
 
   def requestToDBIndexOptions(indexOptionsRequestOption: Option[IndexOptionsRequest]): IndexOptions = IndexCreateService.indexOptions(indexOptionsRequestOption)
 
-  lazy val endpoints: List[ServerEndpoint[PekkoStreams with WebSockets, Future]] = List(
+  lazy val endpoints: List[ServerEndpoint[PekkoStreams & WebSockets, Future]] = List(
     listIndexEndpoint,
     indexStatsEndpoint,
     indexDetailsEndpoint,

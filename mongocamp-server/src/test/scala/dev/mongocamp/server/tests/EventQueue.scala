@@ -10,10 +10,12 @@ import org.apache.pekko.actor.Props
 object EventQueue {
 
   private class Listener(events: LinkedBlockingQueue[Event]) extends Actor {
-    override def receive: Receive = { case event: Event => events.add(event) }
+    override def receive: Receive = {
+      case event: Event => events.add(event)
+    }
   }
 
-  def subscribe(classes: Class[_ <: Event]*): LinkedBlockingQueue[Event] = {
+  def subscribe(classes: Class[? <: Event]*): LinkedBlockingQueue[Event] = {
     val events   = new LinkedBlockingQueue[Event]()
     val listener = EventSystem.startActor(Props(new Listener(events)), s"eventQueue-${System.nanoTime()}")
     classes.foreach(EventSystem.subscribe(listener, _))

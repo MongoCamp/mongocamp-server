@@ -32,7 +32,11 @@ class ParallelReadsSuite extends FunSuite {
   }
 
   test("an error reaches the caller") {
-    interceptMessage[IllegalStateException]("broken")(ParallelReads.map(List(1, 2, 3))(n => if (n == 2) throw new IllegalStateException("broken") else n))
+    interceptMessage[IllegalStateException]("broken")(
+      ParallelReads.map(List(1, 2, 3))(
+        n => if (n == 2) throw new IllegalStateException("broken") else n
+      )
+    )
   }
 
 }

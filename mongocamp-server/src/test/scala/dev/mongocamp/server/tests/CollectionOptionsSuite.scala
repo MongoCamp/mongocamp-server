@@ -2,6 +2,9 @@ package dev.mongocamp.server.tests
 
 import dev.mongocamp.driver.mongodb._
 import dev.mongocamp.server.database.MongoDatabase
+import dev.mongocamp.server.exception.MongoCampException
+import dev.mongocamp.server.model.CollectionOptions
+import dev.mongocamp.server.service.CollectionOptionsService
 import dev.mongocamp.server.test.client.api.CollectionApi
 import dev.mongocamp.server.test.client.api.CollectionOptionsApi
 import dev.mongocamp.server.test.client.api.DocumentApi
@@ -151,4 +154,21 @@ class CollectionOptionsSuite extends MongoCampBaseServerSuite {
       name => executeRequest(collectionApi.deleteCollection("", "", adminBearerToken, "")(name))
     )
   }
+
+  test("the validation of a collection that does not exist is not changed") {
+    val error = intercept[MongoCampException](CollectionOptionsService.modify("optionsMissing", CollectionOptions(validationLevel = Some("off"))))
+    assertEquals(error.statusCode.code, 404)
+  }
+
+  test("the options of the collections of a bucket cannot be changed") {
+    val files = "optionsBucket.files"
+    MongoDatabase.databaseProvider.dao(files).insertOne(Map("filename" -> "a.txt")).result()
+    try {
+      val response = executeRequest(optionsApi.modifyCollectionOptions("", "", adminBearerToken, "")(files, json("""{"validationLevel": "off"}""")))
+      assertEquals(response.code.code, 400)
+      assertEquals(response.header("x-error-message"), Some("the collection belongs to the server or to a bucket and cannot be changed here"))
+    }
+    finally MongoDatabase.databaseProvider.dao(files).drop().result()
+  }
+
 }

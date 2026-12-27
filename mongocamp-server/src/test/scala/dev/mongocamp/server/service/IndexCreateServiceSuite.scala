@@ -116,10 +116,26 @@ class IndexCreateServiceSuite extends munit.FunSuite {
     val plain = IndexCreateService.optionsFromIndexDocument(fromDatabase("""{"v": 2, "key": {"a": 1}, "name": "a_1", "unique": false}"""))
     assertEquals((plain.isUnique, plain.isSparse, plain.isHidden), (false, false, false))
     val text = IndexCreateService.optionsFromIndexDocument(
-      fromDatabase("""{"v": 2, "key": {"_fts": "text", "_ftsx": 1}, "name": "t", "weights": {"a": 3}, "default_language": "german", "language_override": "lang", "textIndexVersion": 3}""")
+      fromDatabase(
+        """{"v": 2, "key": {"_fts": "text", "_ftsx": 1}, "name": "t", "weights": {"a": 3}, "default_language": "german", "language_override": "lang", "textIndexVersion": 3}"""
+      )
     )
     assertEquals(text.getWeights.toBsonDocument().getInt32("a").getValue, 3)
     assertEquals((text.getDefaultLanguage, text.getLanguageOverride, text.getTextVersion.intValue()), ("german", "lang", 3))
+  }
+
+  test("a duration of zero expires the documents at the time of the field") {
+    assertEquals(IndexCreateService.parseExpireAfter("0s").length, 0L)
+  }
+
+  test("a key without a name is refused in the older request too") {
+    refused(IndexCreateService.keysDocument(Some(Map(" " -> 1)), None))
+  }
+
+  test("the text version and the expiry are given to the driver") {
+    val result = options(_.copy(textVersion = Some(3), expireAfter = Some("2m")))
+    assertEquals(result.getTextVersion.intValue(), 3)
+    assertEquals(result.getExpireAfter(java.util.concurrent.TimeUnit.SECONDS).longValue(), 120L)
   }
 
 }

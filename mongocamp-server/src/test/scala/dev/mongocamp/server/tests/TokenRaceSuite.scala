@@ -44,14 +44,24 @@ class TokenRaceSuite extends MongoCampBaseServerSuite {
   /** Runs the change while other threads check the token. They end at a random time of the change: a check after it would correct the copy in the memory. */
   private def whileChecked(token: String)(change: => Unit): Unit = {
     revalidateAfter("0s")
-    val stop     = new AtomicBoolean(false)
-    val checkers = List.fill(8)(Thread.ofVirtual().start(() => while (!stop.get()) TokenCache.validateToken(token)))
+    val stop = new AtomicBoolean(false)
+    val checkers = List.fill(8)(
+      Thread
+        .ofVirtual()
+        .start(
+          () => while (!stop.get()) TokenCache.validateToken(token)
+        )
+    )
     try {
       Thread.sleep(2)
-      val end = Thread.ofVirtual().start(() => {
-        LockSupport.parkNanos(ThreadLocalRandom.current().nextLong(3000000))
-        stop.set(true)
-      })
+      val end = Thread
+        .ofVirtual()
+        .start(
+          () => {
+            LockSupport.parkNanos(ThreadLocalRandom.current().nextLong(3000000))
+            stop.set(true)
+          }
+        )
       change
       end.join()
     }
@@ -109,8 +119,19 @@ class TokenRaceSuite extends MongoCampBaseServerSuite {
         race {
           round =>
             revalidateAfter("1h")
-            val tokens  = (1 to 20).map(_ => savedToken(user, round)).toList
-            val changes = Thread.ofVirtual().start(() => (1 to 200).foreach(_ => TokenCache.refreshUserTokens(user)))
+            val tokens = (1 to 20)
+              .map(
+                _ => savedToken(user, round)
+              )
+              .toList
+            val changes = Thread
+              .ofVirtual()
+              .start(
+                () =>
+                  (1 to 200).foreach(
+                    _ => TokenCache.refreshUserTokens(user)
+                  )
+              )
             tokens.foreach(TokenCache.invalidateToken)
             changes.join()
             assertEquals(tokens.filter(TokenCache.validateToken(_).isDefined), Nil, s"round $round")
@@ -143,7 +164,8 @@ class TokenRaceSuite extends MongoCampBaseServerSuite {
   }
 
   test("a token that another instance ended is valid for AUTH_REVALIDATE_DURATION at most".tag(ServerInProcess)) {
-    try withUser {
+    try
+      withUser {
         user =>
           revalidateAfter("2s")
           val token = savedToken(user, 0)
@@ -157,7 +179,8 @@ class TokenRaceSuite extends MongoCampBaseServerSuite {
   }
 
   test("the database decides whether a token of another instance is valid".tag(ServerInProcess)) {
-    try withUser {
+    try
+      withUser {
         user =>
           revalidateAfter("1h")
           val token = savedToken(user, 0)

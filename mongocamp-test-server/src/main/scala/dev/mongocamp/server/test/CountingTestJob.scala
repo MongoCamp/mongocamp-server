@@ -7,7 +7,6 @@ class CountingTestJob extends Job {
 
   override def execute(context: JobExecutionContext): Unit = {
     counter += 1
-    context
   }
 
 }

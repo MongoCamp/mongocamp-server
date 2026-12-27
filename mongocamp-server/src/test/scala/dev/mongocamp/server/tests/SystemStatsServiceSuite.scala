@@ -56,4 +56,16 @@ class SystemStatsServiceSuite extends munit.FunSuite {
     val replSet = Document("set" -> "rs0", "members" -> Seq(Document("health" -> 1.0, "stateStr" -> "SECONDARY")))
     assertEquals(SystemStatsService.parseReplSetStatus(replSet), Some(ReplicaSetState("rs0", "UNKNOWN", 1, 1)))
   }
+
+  test("only the member that is marked with true is the own one, only a member with health 1 is healthy") {
+    val answer = Document(
+      "set" -> "rs0",
+      "members" -> List(
+        Document("self" -> "yes", "stateStr" -> "ARBITER"),
+        Document("self" -> false, "stateStr" -> "SECONDARY", "health" -> 0),
+        Document("self" -> true, "stateStr"  -> "PRIMARY", "health"   -> 1)
+      )
+    )
+    assertEquals(SystemStatsService.parseReplSetStatus(answer), Some(ReplicaSetState("rs0", "PRIMARY", 3, 1)))
+  }
 }

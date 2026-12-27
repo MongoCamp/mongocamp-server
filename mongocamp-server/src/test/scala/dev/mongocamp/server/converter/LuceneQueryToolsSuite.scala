@@ -13,13 +13,19 @@ class LuceneQueryToolsSuite extends MongoCampBaseServerSuite {
   }
 
   test("a filter string becomes a map for the database") {
-    assertEquals(LuceneQueryTools.toFilterMap(LuceneQueryTools.bodyFilter(Some("name:John"), caseInsensitive = false), "test"), Map[String, Any]("name" -> Map("$eq" -> "John")))
+    assertEquals(
+      LuceneQueryTools.toFilterMap(LuceneQueryTools.bodyFilter(Some("name:John"), caseInsensitive = false), "test"),
+      Map[String, Any]("name" -> Map("$eq" -> "John"))
+    )
     val range = LuceneQueryTools.toFilterMap(LuceneQueryTools.bodyFilter(Some("age:[18 TO 65]"), caseInsensitive = false), "test")
     assertEquals(range.keySet, Set("age"))
   }
 
   test("a quoted value with special characters stays one value") {
-    assertEquals(LuceneQueryTools.toFilterMap(LuceneQueryTools.bodyFilter(Some("city:\"x:y\""), caseInsensitive = false), "test"), Map[String, Any]("city" -> Map("$eq" -> "x:y")))
+    assertEquals(
+      LuceneQueryTools.toFilterMap(LuceneQueryTools.bodyFilter(Some("city:\"x:y\""), caseInsensitive = false), "test"),
+      Map[String, Any]("city" -> Map("$eq" -> "x:y"))
+    )
   }
 
   test("a filter that cannot be parsed or converted is an invalid filter") {
@@ -37,7 +43,10 @@ class LuceneQueryToolsSuite extends MongoCampBaseServerSuite {
   }
 
   test("only a full date is a date") {
-    assertEquals(LuceneQueryTools.toFilterMap(LuceneQueryTools.bodyFilter(Some("year:2024"), caseInsensitive = false), "accounts").toString.contains("Date"), false)
+    assertEquals(
+      LuceneQueryTools.toFilterMap(LuceneQueryTools.bodyFilter(Some("year:2024"), caseInsensitive = false), "accounts").toString.contains("Date"),
+      false
+    )
     val filter = LuceneQueryTools.toFilterMap(LuceneQueryTools.bodyFilter(Some("month:2024-06"), caseInsensitive = false), "accounts")
     assert(filter.toString.contains("2024-06"), filter.toString)
   }

@@ -1,10 +1,5 @@
 package dev.mongocamp.server.service
 
-import scala.concurrent.duration.Duration
-import scala.concurrent.Await
-import scala.concurrent.Promise
-import scala.concurrent.TimeoutException
-import scala.util.Try
 import better.files.File
 import com.typesafe.scalalogging.LazyLogging
 import coursier._
@@ -15,6 +10,11 @@ import coursier.parse.DependencyParser
 import coursier.util.StringInterpolators.*
 import dev.mongocamp.server.config.DefaultConfigurations
 import dev.mongocamp.server.library.BuildInfo
+import scala.concurrent.duration.Duration
+import scala.concurrent.Await
+import scala.concurrent.Promise
+import scala.concurrent.TimeoutException
+import scala.util.Try
 
 object CoursierModuleService extends LazyLogging {
 
@@ -104,9 +104,14 @@ object CoursierModuleService extends LazyLogging {
     case _ => false
   }
 
-  private def fetchMavenDependencies(dependencies: List[Dependency], resolutionParams: Option[ResolutionParams], useCustomMavenRepos: Boolean, attempt: Int = 1): List[File] = {
+  private def fetchMavenDependencies(
+    dependencies: List[Dependency],
+    resolutionParams: Option[ResolutionParams],
+    useCustomMavenRepos: Boolean,
+    attempt: Int = 1
+  ): List[File] = {
     try {
-      var fetchCommand = Fetch().withDependencies(dependencies).withRepositories(repositories(getConfiguredMavenRepositories(useCustomMavenRepos)))
+      var fetchCommand = Fetch().withDependencies(dependencies).withRepositories(repositoriesFor(useCustomMavenRepos))
 
       resolutionParams.foreach(
         params => fetchCommand = fetchCommand.withResolutionParams(params)
@@ -127,6 +132,13 @@ object CoursierModuleService extends LazyLogging {
         val nextDependencies = if (isLastForPlugins) checkMavenDependencies(dependencies, useCustomMavenRepos) else dependencies
         fetchMavenDependencies(nextDependencies, resolutionParams, useCustomMavenRepos, nextAttempt)
     }
+  }
+
+  /** With `PLUGINS_PUBLIC_REPOSITORIES=false` a public package can never take the place of an own plugin that its repository does not find. */
+  private def repositoriesFor(useCustomMavenRepos: Boolean): List[Repository] = {
+    val configured = getConfiguredMavenRepositories(useCustomMavenRepos)
+    val usePublic  = ConfigurationRead.noPublishReader.getConfigValue[Boolean](DefaultConfigurations.ConfigKeyPluginsPublicRepositories)
+    if (useCustomMavenRepos && !usePublic) configured else repositories(configured)
   }
 
   private def getConfiguredMavenRepositories(useCustomMavenRepos: Boolean): List[MavenRepository] = {
@@ -152,13 +164,13 @@ object CoursierModuleService extends LazyLogging {
   }
 
   private def checkMavenDependencies(dependencies: List[Dependency], useCustomMavenRepos: Boolean): List[Dependency] = {
-    val mvnRepository: List[MavenRepository] = getConfiguredMavenRepositories(useCustomMavenRepos)
+    val pluginRepositories = repositoriesFor(useCustomMavenRepos)
     dependencies.filter(
       dependency => {
         try {
           val resolution = Fetch()
             .addDependencies(dependency)
-            .withRepositories(repositories(mvnRepository))
+            .withRepositories(pluginRepositories)
             .withResolutionParams(resolutionParams)
             .run()
           resolution.nonEmpty

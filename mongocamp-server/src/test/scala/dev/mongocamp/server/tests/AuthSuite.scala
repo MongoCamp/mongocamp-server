@@ -56,11 +56,12 @@ class AuthSuite extends MongoCampBaseServerSuite {
   test("refresh token") {
     clearAdminToken
     Thread.sleep(1.seconds.toMillis)
-    val cacheCountBefore = tokenCacheDao.count().result()
-    val refresh          = executeRequestToResponse(adminApi.refreshToken("", "", adminBearerToken, "")())
+    // no comparison of the count: the database deletes expired tokens at any time
+    def tokens()     = tokenCacheDao.find().resultList().map(_.token).toSet
+    val tokensBefore = tokens()
+    val refresh      = executeRequestToResponse(adminApi.refreshToken("", "", adminBearerToken, "")())
     Thread.sleep(1.seconds.toMillis)
-    val cacheCountAfter = tokenCacheDao.count().result()
-    assertEquals(cacheCountBefore < cacheCountAfter, true, "cacheCountBefore is not lower cacheCountAfter")
+    assert((tokens() -- tokensBefore).nonEmpty, "the new token is not stored")
     assertEquals(refresh.expirationDate.isAfterNow, true)
     assertEquals(refresh.userProfile.user, "admin")
     assertEquals(
@@ -136,8 +137,9 @@ class AuthSuite extends MongoCampBaseServerSuite {
   }
 
   test("update password") {
-    val newPassword    = "test1234"
-    val updateResponse = executeRequestToResponse(adminApi.updatePassword("", "", testUserBearerToken, "")(PasswordUpdateRequest(newPassword, Some(TestAdditions.testPassword))))
+    val newPassword = "test1234"
+    val updateResponse =
+      executeRequestToResponse(adminApi.updatePassword("", "", testUserBearerToken, "")(PasswordUpdateRequest(newPassword, Some(TestAdditions.testPassword))))
     assertEquals(updateResponse.value, true)
     val userProfile = executeRequestToResponse(adminApi.login(Login(TestAdditions.testUser, newPassword)))
     assertEquals(userProfile.userProfile.user, TestAdditions.testUser)
@@ -170,7 +172,13 @@ class AuthSuite extends MongoCampBaseServerSuite {
       List((true, true, false))
     )
     val otherCase = executeRequestToResponse(adminApi.userPermissions("", "", testUserBearerToken, "")(Some("ACCOUNTS")))
-    assertEquals(otherCase.exists(p => p.read || p.write || p.administrate), false, "for MongoDB it is another collection")
+    assertEquals(
+      otherCase.exists(
+        p => p.read || p.write || p.administrate
+      ),
+      false,
+      "for MongoDB it is another collection"
+    )
     val other = executeRequestToResponse(adminApi.userPermissions("", "", testUserBearerToken, "")(Some("other")))
     assertEquals(
       other.map(

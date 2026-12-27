@@ -18,7 +18,7 @@ class DocumentManyFilterSuite extends MongoCampBaseServerSuite {
   private def count(filter: Option[String] = None): Long =
     executeRequestToResponse(countApi.countDocuments("", "", adminBearerToken, "")(collection, filter)).count
 
-  private def errorCode(response: sttp.client3.Response[_]): Option[String] = response.header("x-error-code")
+  private def errorCode(response: sttp.client3.Response[?]): Option[String] = response.header("x-error-code")
 
   test("prepare the documents") {
     val documents: Seq[Map[String, Any]] = (1 to 10).map(

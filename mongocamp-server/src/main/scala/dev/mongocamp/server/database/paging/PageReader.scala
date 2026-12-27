@@ -24,7 +24,7 @@ private[paging] class PageReader(rows: Long, batch: Int, memory: RequestMemory) 
   private val result                     = Promise[List[RawBsonDocument]]()
   private val documents                  = ListBuffer[RawBsonDocument]()
   private val maxBytes                   = RequestMemory.maxPageBytes
-  private var subscription: Subscription = _
+  private var subscription: Subscription = scala.compiletime.uninitialized
   private var count                      = 0L
   private var bytes                      = 0L
   private var reserved                   = 0L
@@ -55,14 +55,16 @@ private[paging] class PageReader(rows: Long, batch: Int, memory: RequestMemory) 
   private def whenReserved(expected: Long)(next: => Unit): Unit = {
     if (expected > RequestMemory.Threshold && expected > reserved) {
       reserved = expected
-      waiting = waiting.flatMap(_ => memory.reserveAnswer(expected))(ExecutionContext.parasitic)
+      waiting = waiting.flatMap(
+        _ => memory.reserveAnswer(expected)
+      )(using ExecutionContext.parasitic)
     }
     waiting.onComplete {
       case Success(_) => next
       case Failure(e) =>
         subscription.unsubscribe()
         result.tryFailure(e)
-    }(ExecutionContext.parasitic)
+    }(using ExecutionContext.parasitic)
   }
 }
 

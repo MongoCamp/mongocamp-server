@@ -1,8 +1,15 @@
 package dev.mongocamp.server.tests
 
+import dev.mongocamp.server.auth.AuthHolder
+import dev.mongocamp.server.auth.MongoAuthHolder
 import dev.mongocamp.server.config.DefaultConfigurations
 import dev.mongocamp.server.exception.ErrorCodes
+import dev.mongocamp.server.exception.MongoCampException
 import dev.mongocamp.server.model
+import dev.mongocamp.server.model.auth.AuthorizedCollectionRequest
+import dev.mongocamp.server.model.auth.Grant
+import dev.mongocamp.server.model.auth.Role
+import dev.mongocamp.server.model.auth.UserInformation
 import dev.mongocamp.server.service.AggregationPipelineGuard
 import dev.mongocamp.server.service.ConfigurationService
 import dev.mongocamp.server.test.client.api.CollectionApi
@@ -129,5 +136,30 @@ class AggregationGuardSuite extends MongoCampBaseServerSuite {
 
   test("an admin may read every collection without secret fields in a stage") {
     assertEquals(aggregateAs(adminBearerToken, "accounts", lookup("mc_roles"), PipelineStage("limit", 1)).code.code, 200)
+  }
+
+  test("a written collection is in the database of the request, also if names contain a colon".tag(ServerInProcess)) {
+    val key    = DefaultConfigurations.ConfigKeyAggregationStagesDenied
+    val holder = AuthHolder.handler.asInstanceOf[MongoAuthHolder]
+    val role   = "aggregationWriteRole"
+    holder.addRole(Role(role, isAdmin = false, List(Grant("geodata:target", read = true, write = true, administrate = false, "COLLECTION"))))
+    try {
+      assertEquals(ConfigurationService.updateConfig(key, List("$function")), true)
+      val user = UserInformation("aggregationWriter", "", None, List(role))
+      def check(mainCollection: String, target: Any): Unit =
+        AggregationPipelineGuard.check(AuthorizedCollectionRequest(user, mainCollection), List(model.PipelineStage("out", target)))
+      // the database ends at the first colon
+      check("geodata:locations:old", "target")
+      // a target with its database gets no second one
+      check("geodata:locations", Map("db" -> "geodata", "coll" -> "target"))
+      intercept[MongoCampException](check("geodata:locations", "other"))
+    }
+    finally {
+      ConfigurationService.updateConfig(
+        key,
+        List("$function", "$accumulator", "$where", "$out", "$merge", "$currentOp", "$listSessions", "$collStats", "$indexStats")
+      )
+      holder.deleteRole(role)
+    }
   }
 }

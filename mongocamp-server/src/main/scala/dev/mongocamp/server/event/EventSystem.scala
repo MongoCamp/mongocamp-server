@@ -1,6 +1,5 @@
 package dev.mongocamp.server.event
 
-import better.files.Resource
 import com.typesafe.scalalogging.LazyLogging
 import dev.mongocamp.server.config.DefaultConfigurations
 import dev.mongocamp.server.service.ConfigurationRead
@@ -15,8 +14,8 @@ import org.jgroups.Address
 import org.jgroups.BytesMessage
 import org.jgroups.JChannel
 import org.jgroups.Message
-import scala.concurrent.Await
 import scala.concurrent.duration.DurationInt
+import scala.concurrent.Await
 import scala.jdk.CollectionConverters._
 import scala.util.Failure
 import scala.util.Success
@@ -25,10 +24,10 @@ import scala.util.Try
 object EventSystem extends LazyLogging {
 
   // read by the threads of the channel while plugins subscribe
-  private lazy val listeners = new CopyOnWriteArrayList[(ActorRef, Class[_ <: Event])]()
+  private lazy val listeners = new CopyOnWriteArrayList[(ActorRef, Class[? <: Event])]()
 
   private val channel: JChannel = {
-    val channel = ClusterChannel.create(Resource.getAsStream("jgroups.xml"))
+    val channel = ClusterChannel.create(ClusterChannel.serverConfig())
     channel.setReceiver(new org.jgroups.Receiver {
 
       override def receive(msg: Message): Unit =
@@ -88,7 +87,11 @@ object EventSystem extends LazyLogging {
     )
   }
 
-  def subscribe(actorRef: ActorRef, clazz: Class[_ <: Event]): Unit = {
+  /** Whether an event of this class has a reader: a plugin of this instance or another instance, whose plugins are not known here. */
+  def isRead(clazz: Class[? <: Event]): Boolean =
+    listeners.asScala.exists(_._2.isAssignableFrom(clazz)) || Option(channel.getView).exists(_.size() > 1)
+
+  def subscribe(actorRef: ActorRef, clazz: Class[? <: Event]): Unit = {
     listeners.add((actorRef, clazz))
   }
 

@@ -140,7 +140,7 @@ object AuthRoutes extends BaseRoute {
   ): Future[Either[(StatusCode, ErrorDescription, ErrorDescription), LoginResult]] = {
     handle {
       val loginResult: LoginResult =
-        AuthHolder.handler.generateLoginResult(AuthHolder.handler.findUser(loginInformation.userId), token.flatMap(TokenCache.sessionStart))
+        AuthHolder.handler.generateLoginResult(AuthHolder.handler.findUser(loginInformation.userId), token.flatMap(TokenCache.sessionStart), token)
       // the token or the password of this call can have been revoked before the new token was there, that must end the new one too
       val stillLoggedIn = token match {
         case Some(oldToken) if ConfigurationService.getConfigValue[Boolean](DefaultConfigurations.ConfigKeyAuthBearer) => TokenCache.isActive(oldToken)
@@ -266,7 +266,7 @@ object AuthRoutes extends BaseRoute {
     }
   }
 
-  lazy val onlyMongoEndpoints: List[ServerEndpoint[PekkoStreams with WebSockets, Future]] = {
+  lazy val onlyMongoEndpoints: List[ServerEndpoint[PekkoStreams & WebSockets, Future]] = {
     if (AuthHolder.isMongoDbAuthHolder) {
       List(updatePasswordEndpoint, updateApiKeyEndpoint)
     }
@@ -275,7 +275,7 @@ object AuthRoutes extends BaseRoute {
     }
   }
 
-  lazy val onlyBearerEndpoints: List[ServerEndpoint[PekkoStreams with WebSockets, Future]] = {
+  lazy val onlyBearerEndpoints: List[ServerEndpoint[PekkoStreams & WebSockets, Future]] = {
     if (ConfigurationService.getConfigValue[Boolean](DefaultConfigurations.ConfigKeyAuthBearer)) {
       List(loginEndpoint, logoutEndpoint, logoutDeleteEndpoint, refreshTokenEndpoint)
     }
@@ -284,7 +284,7 @@ object AuthRoutes extends BaseRoute {
     }
   }
 
-  lazy val endpoints: List[ServerEndpoint[PekkoStreams with WebSockets, Future]] = {
+  lazy val endpoints: List[ServerEndpoint[PekkoStreams & WebSockets, Future]] = {
     onlyBearerEndpoints ++ onlyMongoEndpoints ++ List(profileEndpoint, permissionsEndpoint, checkAuthEndpoint)
   }
 

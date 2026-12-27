@@ -13,7 +13,7 @@ object ConfigurationService extends ConfigurationRead {
   def removeConfig(configKey: String): Boolean = {
     val nonPersistentRemove = nonPersistentConfigs.remove(configKey)
     if (nonPersistentRemove.isEmpty) {
-      val deleteResult = ConfigDao().deleteOne(Map("key" -> configKey)).result()
+      val deleteResult = ConfigDao().deleteMany(Map("key" -> configKey)).result()
       ConfigurationRead.invalidate(configKey)
       deleteResult.wasAcknowledged()
     }
@@ -38,8 +38,8 @@ object ConfigurationService extends ConfigurationRead {
         val newValue               = ConfigurationValueService.valueForUpdate(dbOption.get, value)
         val mongoCampConfiguration = dbOption.get.copy(value = newValue, comment = commentOption.getOrElse(dbOption.get.comment))
         // an update is kept when a default changes, see replaceFormerDefault
-        val changedDocument        = Converter.toDocument(mongoCampConfiguration) + (ConfigurationRead.ChangedAtField -> new java.util.Date())
-        val replaceResult          = ConfigDao().replaceOne(Map("key" -> key), changedDocument).result()
+        val changedDocument = Converter.toDocument(mongoCampConfiguration) + (ConfigurationRead.ChangedAtField -> new java.util.Date())
+        val replaceResult   = ConfigDao().replaceOne(Map("key" -> key), changedDocument).result()
         ConfigurationRead.invalidate(key)
         EventSystem.publish(updateEvent(key, newValue, dbOption.get.value, "updateConfig"))
         replaceResult.wasAcknowledged()

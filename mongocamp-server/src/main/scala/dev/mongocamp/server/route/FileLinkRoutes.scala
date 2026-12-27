@@ -85,7 +85,9 @@ object FileLinkRoutes extends BucketBaseRoute with RoutesPlugin {
     // the content comes from users and is sent without a login: it must not run scripts with the origin of the server
     .out(header("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; sandbox"))
     .summary("File of a signed link")
-    .description("Download the file of a signed link, or a part of it with the header `Range`, without a login. `403` for a changed or revoked link, `410` for an expired one")
+    .description(
+      "Download the file of a signed link, or a part of it with the header `Range`, without a login. `403` for a changed or revoked link, `410` for an expired one"
+    )
     .tag(apiName)
     .method(Method.GET)
     .name("getSignedFile")
@@ -102,7 +104,7 @@ object FileLinkRoutes extends BucketBaseRoute with RoutesPlugin {
     }
   }
 
-  override def endpoints: List[ServerEndpoint[PekkoStreams with capabilities.WebSockets, Future]] =
+  override def endpoints: List[ServerEndpoint[PekkoStreams & capabilities.WebSockets, Future]] =
     List(createLinkEndpoint, revokeLinksEndpoint, signedFileEndpoint)
 
 }

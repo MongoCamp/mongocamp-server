@@ -4,6 +4,7 @@ import dev.mongocamp.driver.mongodb._
 import dev.mongocamp.server.auth.LoginLimiter
 import dev.mongocamp.server.database.MongoDatabase
 import dev.mongocamp.server.database.TestAdditions
+import dev.mongocamp.server.service.FailureCounter
 import dev.mongocamp.server.test.client.api.AdminApi
 import dev.mongocamp.server.test.client.model.UserInformation
 import dev.mongocamp.server.test.MongoCampBaseServerSuite
@@ -93,7 +94,11 @@ class LoginLimitSuite extends MongoCampBaseServerSuite {
 
   private def parallel(times: Int)(call: => Int): Map[Int, Int] = {
     implicit val ec: ExecutionContext = ExecutionContext.fromExecutor(Executors.newVirtualThreadPerTaskExecutor())
-    Await.result(Future.sequence(List.fill(times)(Future(call))), 60.seconds).groupMapReduce(identity)(_ => 1)(_ + _)
+    Await
+      .result(Future.sequence(List.fill(times)(Future(call))), 60.seconds)
+      .groupMapReduce(identity)(
+        _ => 1
+      )(_ + _)
   }
 
   test("failed logins at the same time do not get past the limit") {
@@ -239,7 +244,14 @@ class LoginLimitSuite extends MongoCampBaseServerSuite {
         // like another instance, or this one after a restart
         LoginLimiter.clearMemory()
         set("RATE_LIMIT_ADDRESS", "2/15m")
-        assertEquals((1 to 3).map(i => login(s"limitUnknown$i", "wrong").code.code).toList, List(401, 401, 429))
+        assertEquals(
+          (1 to 3)
+            .map(
+              i => login(s"limitUnknown$i", "wrong").code.code
+            )
+            .toList,
+          List(401, 401, 429)
+        )
         assertEquals(login("limitKnownUser", "password-1").code.code, 200)
       }
     finally {
@@ -263,5 +275,24 @@ class LoginLimitSuite extends MongoCampBaseServerSuite {
       limit("")
       LoginLimiter.clearMemory()
     }
+  }
+
+  test("a refused login is counted, its name cannot write lines into the log".tag(ServerInProcess)) {
+    val before = FailureCounter.Login.count
+    assertEquals(login("nobodyWithThisName", "wrong").code.code, 401)
+    assertEquals(FailureCounter.Login.count, before + 1)
+  }
+
+  test("only an attempt at the limit is counted as refused by the limit".tag(ServerInProcess)) {
+    val user = s"limitCounted${System.nanoTime()}"
+    setLimit("1/15m")
+    try {
+      val before = FailureCounter.LoginLimit.count
+      fail(user, 1)
+      assertEquals(FailureCounter.LoginLimit.count, before)
+      assertEquals(login(user, "wrong").code.code, 429)
+      assertEquals(FailureCounter.LoginLimit.count, before + 1)
+    }
+    finally setLimit("10/15m")
   }
 }

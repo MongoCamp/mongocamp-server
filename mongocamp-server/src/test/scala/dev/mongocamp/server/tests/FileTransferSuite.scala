@@ -1,27 +1,34 @@
 package dev.mongocamp.server.tests
 
-import dev.mongocamp.server.ActorHandler
-import org.apache.pekko.actor.ActorSystem
-import org.apache.pekko.stream.scaladsl.Sink
-import org.apache.pekko.stream.scaladsl.Source
-import org.apache.pekko.util.ByteString
 import dev.mongocamp.server.config.DefaultConfigurations
 import dev.mongocamp.server.file.FileTransfers
 import dev.mongocamp.server.file.TransferBudget
+import dev.mongocamp.server.plugin.FileContent
 import dev.mongocamp.server.service.ConfigurationService
 import dev.mongocamp.server.test.client.api.FileApi
 import dev.mongocamp.server.test.MongoCampBaseServerSuite
 import dev.mongocamp.server.test.TestServer
+import dev.mongocamp.server.ActorHandler
+import dev.mongocamp.server.ConnectionEnd
 import java.net.http.HttpClient
 import java.net.http.HttpRequest
 import java.net.http.HttpResponse
 import java.net.http.HttpResponse.BodyHandlers
 import java.net.Socket
 import java.net.URI
+import org.apache.pekko.actor.ActorSystem
+import org.apache.pekko.http.scaladsl.model.{ HttpRequest => PekkoRequest }
+import org.apache.pekko.http.scaladsl.model.{ HttpResponse => PekkoResponse }
+import org.apache.pekko.stream.scaladsl.Flow
+import org.apache.pekko.stream.scaladsl.Keep
+import org.apache.pekko.stream.scaladsl.Sink
+import org.apache.pekko.stream.scaladsl.Source
+import org.apache.pekko.util.ByteString
 import scala.concurrent.duration.DurationInt
-import scala.jdk.FutureConverters.CompletionStageOps
 import scala.concurrent.Await
 import scala.concurrent.Future
+import scala.concurrent.Promise
+import scala.jdk.FutureConverters.CompletionStageOps
 
 // a budget with place for one large and one small transfer, held by the tests
 class FileTransferSuite extends MongoCampBaseServerSuite {
@@ -35,6 +42,15 @@ class FileTransferSuite extends MongoCampBaseServerSuite {
 
   private def newBudget() = new TransferBudget(largest, largest, 10)
 
+  private lazy val formerBudgets = (FileTransfers.uploads, FileTransfers.downloads)
+  private lazy val formerWait    = ConfigurationService.getConfigValue[Any](DefaultConfigurations.ConfigKeyFileTransferWaitDefault).toString
+
+  override def beforeAll(): Unit = {
+    super.beforeAll()
+    formerBudgets
+    formerWait
+  }
+
   override def beforeEach(context: BeforeEach): Unit = {
     FileTransfers.uploads = newBudget()
     FileTransfers.downloads = newBudget()
@@ -42,9 +58,9 @@ class FileTransferSuite extends MongoCampBaseServerSuite {
   }
 
   override def afterAll(): Unit = {
-    FileTransfers.uploads = new TransferBudget(100 * largest, largest, 100)
-    FileTransfers.downloads = new TransferBudget(100 * largest, largest, 100)
-    waitDefault("30s")
+    FileTransfers.uploads = formerBudgets._1
+    FileTransfers.downloads = formerBudgets._2
+    waitDefault(formerWait)
     super.afterAll()
   }
 
@@ -72,7 +88,9 @@ class FileTransferSuite extends MongoCampBaseServerSuite {
   private def upload(query: String = "", bytes: Int = 100, authorization: Option[String] = None): Future[HttpResponse[String]] =
     send(
       authorization
-        .foldLeft(request(s"/mongodb/buckets/transfer-test/files$query"))((r, value) => r.setHeader("Authorization", value))
+        .foldLeft(request(s"/mongodb/buckets/transfer-test/files$query"))(
+          (r, value) => r.setHeader("Authorization", value)
+        )
         .header("Content-Type", "multipart/form-data; boundary=b")
         .PUT(HttpRequest.BodyPublishers.ofString(form(bytes)))
         .build()
@@ -110,7 +128,15 @@ class FileTransferSuite extends MongoCampBaseServerSuite {
     val held = fill(FileTransfers.uploads)
     assertRefused(result(upload()))
     // a browser of another origin can read the answer only with these headers
-    val fromBrowser = result(send(request("/mongodb/buckets/transfer-test/files").header("Origin", "http://localhost:8080").header("Content-Type", "multipart/form-data; boundary=b").PUT(HttpRequest.BodyPublishers.ofString(form(100))).build()))
+    val fromBrowser = result(
+      send(
+        request("/mongodb/buckets/transfer-test/files")
+          .header("Origin", "http://localhost:8080")
+          .header("Content-Type", "multipart/form-data; boundary=b")
+          .PUT(HttpRequest.BodyPublishers.ofString(form(100)))
+          .build()
+      )
+    )
     assertRefused(fromBrowser)
     assert(fromBrowser.headers().firstValue("Access-Control-Allow-Origin").isPresent, fromBrowser.headers().toString)
     val patient = upload("?wait=true")
@@ -130,7 +156,7 @@ class FileTransferSuite extends MongoCampBaseServerSuite {
     fill(FileTransfers.downloads)
     assertEquals(result(upload(authorization = Some("Bearer wrong"))).statusCode(), 401)
     val refusedBefore = FileTransfers.downloads.state.refused
-    val known = result(send(request(s"/mongodb/buckets/$bucket/files/$fileId/file").header("If-None-Match", "*").build()))
+    val known         = result(send(request(s"/mongodb/buckets/$bucket/files/$fileId/file").header("If-None-Match", "*").build()))
     assertEquals(known.statusCode(), 304)
     assertEquals((FileTransfers.uploads.state.refused, FileTransfers.downloads.state.refused), (0L, refusedBefore))
   }
@@ -167,7 +193,8 @@ class FileTransferSuite extends MongoCampBaseServerSuite {
     val socket = new Socket(uri.getHost, uri.getPort)
     socket.setSoTimeout(15000)
     socket.getOutputStream.write(
-      s"GET /mongodb/buckets/$bucket/files/$fileId/file?wait=true HTTP/1.1\r\nHost: localhost\r\nAuthorization: Bearer $adminBearerToken\r\n$headers\r\n".getBytes("UTF-8")
+      s"GET /mongodb/buckets/$bucket/files/$fileId/file?wait=true HTTP/1.1\r\nHost: localhost\r\nAuthorization: Bearer $adminBearerToken\r\n$headers\r\n"
+        .getBytes("UTF-8")
     )
     socket.getOutputStream.flush()
     socket
@@ -220,7 +247,7 @@ class FileTransferSuite extends MongoCampBaseServerSuite {
     FileTransfers.maxTimeToStart = 100.millis
     try {
       implicit val system: ActorSystem = ActorHandler.requestActorSystem
-      val source = FileTransfers.download(Source.single(ByteString("text")), isPatient = true, None)
+      val source                       = FileTransfers.download(Source.single(ByteString("text")), isPatient = true, None)
       assertEquals(FileTransfers.downloads.state.running, 1)
       assertFree(FileTransfers.downloads)
       val held    = fill(FileTransfers.downloads)
@@ -238,11 +265,13 @@ class FileTransferSuite extends MongoCampBaseServerSuite {
   }
 
   test("a finished download is not kept in memory by its timer") {
-    implicit val system: ActorSystem = ActorHandler.requestActorSystem
-    def download()                                      = FileTransfers.download(Source.single(ByteString("text")), isPatient = true, None)
-    def read(source: Source[ByteString, Any]): String   = result(source.runFold(ByteString.empty)(_ ++ _)).utf8String
-    val before                                          = TransferBudget.pendingTimers
-    (1 to 50).foreach(_ => assertEquals(read(download()), "text"))
+    implicit val system: ActorSystem                  = ActorHandler.requestActorSystem
+    def download()                                    = FileTransfers.download(Source.single(ByteString("text")), isPatient = true, None)
+    def read(source: Source[ByteString, Any]): String = result(source.runFold(ByteString.empty)(_ ++ _)).utf8String
+    val before                                        = TransferBudget.pendingTimers
+    (1 to 50).foreach(
+      _ => assertEquals(read(download()), "text")
+    )
     assert(TransferBudget.pendingTimers <= before, s"${TransferBudget.pendingTimers} timers, $before before")
     val unread = download()
     assert(TransferBudget.pendingTimers > 0)
@@ -264,6 +293,40 @@ class FileTransferSuite extends MongoCampBaseServerSuite {
     body.readNBytes(1000)
     assertEquals(FileTransfers.downloads.state.running, 1)
     body.close()
+    assertFree(FileTransfers.downloads)
+  }
+
+  test("a download of a part of a file takes the memory for the part and one piece of the storage") {
+    implicit val system: ActorSystem = ActorHandler.requestActorSystem
+    val piece                        = 256L * 1024
+    val content                      = FileContent(10, "text/plain", Source.single(ByteString("0123456789")))
+    List(1000000L -> (10 + piece), 100L -> 100L).foreach {
+      case (fileLength, expected) =>
+        val download = FileTransfers.download(content, fileLength, false)
+        assertEquals(FileTransfers.downloads.state.reservedBytes, expected)
+        Await.result(download.source.runWith(Sink.ignore), 10.seconds)
+        assertFree(FileTransfers.downloads)
+    }
+  }
+
+  test("a download whose connection ended before it started sends nothing") {
+    implicit val system: ActorSystem = ActorHandler.requestActorSystem
+    val received                     = Promise[PekkoRequest]()
+    val handler = Flow[PekkoRequest].map {
+      request =>
+        received.success(request)
+        PekkoResponse()
+    }
+    val (client, done) = Source.queue[PekkoRequest](1).via(ConnectionEnd.watch(handler)).toMat(Sink.ignore)(Keep.both).run()
+    client.offer(PekkoRequest())
+    val connection = ConnectionEnd.of(Await.result(received.future, 10.seconds))
+    val content    = FileContent(10, "text/plain", Source.single(ByteString("0123456789")))
+    val download   = FileTransfers.download(content, 10, false, connection)
+    client.complete()
+    Await.result(done, 10.seconds)
+    assertFree(FileTransfers.downloads)
+    val sent = Await.ready(download.source.runWith(Sink.ignore), 10.seconds).value.get
+    assert(sent.isFailure, sent.toString)
     assertFree(FileTransfers.downloads)
   }
 }

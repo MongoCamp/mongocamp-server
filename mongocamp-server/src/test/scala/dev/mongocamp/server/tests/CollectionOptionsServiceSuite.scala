@@ -106,8 +106,12 @@ class CollectionOptionsServiceSuite extends munit.FunSuite {
   }
 
   test("the ends of the strength of a collation") {
-    List(1, 5).foreach(strength => CollectionOptionsService.checkForCreate(CollectionOptions(collation = Some(CollectionCollation("en", Some(strength))))))
-    List(0, 6).foreach(strength => assert(refused(CollectionOptions(collation = Some(CollectionCollation("en", Some(strength))))).contains("strength")))
+    List(1, 5).foreach(
+      strength => CollectionOptionsService.checkForCreate(CollectionOptions(collation = Some(CollectionCollation("en", Some(strength)))))
+    )
+    List(0, 6).foreach(
+      strength => assert(refused(CollectionOptions(collation = Some(CollectionCollation("en", Some(strength))))).contains("strength"))
+    )
     assert(refused(CollectionOptions(capped = Some(true), sizeInBytes = Some(4096), maxDocuments = Some(-1))).contains("maxDocuments"))
   }
 
@@ -119,9 +123,22 @@ class CollectionOptionsServiceSuite extends munit.FunSuite {
       )
     )
     assertEquals((options.sizeInBytes, options.maxDocuments), (None, None))
-    assertEquals(options.collation.map(c => (c.caseLevel, c.numericOrdering)), Some((Some(true), Some(true))))
-    val expected = Map[String, Any]("text" -> "a", "yes" -> true, "int" -> 5, "long" -> 6L, "double" -> 1.5, "nothing" -> null, "list" -> List(1, "b", Map("c" -> false)))
+    assertEquals(
+      options.collation.map(
+        c => (c.caseLevel, c.numericOrdering)
+      ),
+      Some((Some(true), Some(true)))
+    )
+    val expected =
+      Map[String, Any]("text" -> "a", "yes" -> true, "int" -> 5, "long" -> 6L, "double" -> 1.5, "nothing" -> null, "list" -> List(1, "b", Map("c" -> false)))
     assertEquals(options.validator, Some(expected))
+  }
+
+  test("each setting of the validation is given to the driver on its own") {
+    def validationOf(options: CollectionOptions) = CollectionOptionsService.toCreateCollectionOptions(options).getValidationOptions
+    assertEquals(validationOf(CollectionOptions(validationLevel = Some("moderate"))).getValidationLevel.getValue, "moderate")
+    assertEquals(validationOf(CollectionOptions(validationAction = Some("warn"))).getValidationAction.getValue, "warn")
+    assert(validationOf(CollectionOptions(validator = Some(Map("name" -> "a")))).getValidator != null)
   }
 
 }

@@ -1,6 +1,7 @@
 package dev.mongocamp.server.interceptor
 
 import dev.mongocamp.server.file.FileTransfers
+import dev.mongocamp.server.RequestAttributes
 import java.io.File
 import java.nio.channels.FileChannel
 import java.nio.file.NoSuchFileException
@@ -73,8 +74,8 @@ class UploadBudget(total: Long, largestStep: Long, smallestStep: Long) {
 
 object UploadBudget {
 
-  /** With the heap the container is larger too: in total 10 MB for a container of 512 MB, 31 MB for 1 GB and 72 MB for 2 GB. 100 uploads filled a container of 1 GB
-    * when only the step of every single one was limited.
+  /** With the heap the container is larger too: in total 10 MB for a container of 512 MB, 31 MB for 1 GB and 72 MB for 2 GB. 100 uploads filled a container of
+    * 1 GB when only the step of every single one was limited.
     */
   private[interceptor] lazy val shared: UploadBudget = {
     val heap = Runtime.getRuntime.maxMemory()
@@ -90,17 +91,27 @@ object UploadWriteBack {
   /** Only forms have files, all other requests stay as they are. */
   def prepare(request: HttpRequest): HttpRequest = {
     if (request.entity.contentType.mediaType.isMultipart) {
-      val upload                = new UploadWriteBack()
-      val slot                  = request.attribute(FileTransfers.UploadSlotKey)
+      val upload = new UploadWriteBack()
+      val slot   = RequestAttributes.get(request, FileTransfers.UploadSlotKey)
       // the body is only read after the login: who has no rights takes no place
       def flow: Flow[ByteString, ByteString, Any] =
-        slot.fold[Flow[ByteString, ByteString, Any]](upload.flow)(s => Flow.lazyFutureFlow(() => s.start().map(_ => upload.flow)(ExecutionContext.parasitic)))
+        slot.fold[Flow[ByteString, ByteString, Any]](upload.flow)(
+          s =>
+            Flow.lazyFutureFlow(
+              () =>
+                s.start()
+                  .map(
+                    _ => upload.flow
+                  )(using ExecutionContext.parasitic)
+            )
+        )
       val entity: RequestEntity = request.entity match {
         // keeps the length, the limit for the size of a request needs it
         case default: HttpEntity.Default => default.copy(data = default.data.via(flow))
-        case strict: HttpEntity.Strict if slot.isDefined && strict.data.nonEmpty => HttpEntity.Default(strict.contentType, strict.data.length.toLong, strict.dataBytes.via(flow))
-        case strict: HttpEntity.Strict   => strict
-        case other                       => other.transformDataBytes(flow)
+        case strict: HttpEntity.Strict if slot.isDefined && strict.data.nonEmpty =>
+          HttpEntity.Default(strict.contentType, strict.data.length.toLong, strict.dataBytes.via(flow))
+        case strict: HttpEntity.Strict => strict
+        case other                     => other.transformDataBytes(flow)
       }
       request.withEntity(entity).addAttribute(Key, upload)
     }
@@ -109,7 +120,7 @@ object UploadWriteBack {
     }
   }
 
-  def register(request: HttpRequest, file: File): Unit = request.attribute(Key).foreach(_.add(file))
+  def register(request: HttpRequest, file: File): Unit = RequestAttributes.get(request, Key).foreach(_.add(file))
 
   private def force(file: File): Unit = {
     try {

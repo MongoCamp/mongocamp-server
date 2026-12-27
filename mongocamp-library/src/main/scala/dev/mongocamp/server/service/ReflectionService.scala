@@ -17,7 +17,7 @@ object ReflectionService {
     reflectionService.instancesForType(className)
   }
 
-  def getSubClassesList[T <: Any](clazz: Class[T]): List[Class[_ <: T]] = {
+  def getSubClassesList[T <: Any](clazz: Class[T]): List[Class[? <: T]] = {
     reflectionService.getSubClassesList(clazz)
   }
 
@@ -29,11 +29,11 @@ object ReflectionService {
     reflectionService.registerClassLoaders(classLoader)
   }
 
-  def getClassListByInterfaceName(className: String): List[Class[_]] = {
+  def getClassListByInterfaceName(className: String): List[Class[?]] = {
     reflectionService.getClassListByInterfaceName(className)
   }
 
-  def getClassByName(className: String): Class[_] = {
+  def getClassByName(className: String): Class[?] = {
     reflectionService.getClassByName(className)
   }
 

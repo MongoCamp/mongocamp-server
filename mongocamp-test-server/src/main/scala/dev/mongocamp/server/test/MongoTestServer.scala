@@ -14,7 +14,7 @@ import scala.util.Random
 object MongoTestServer extends LazyLogging {
   private var running: Boolean = false
 
-  private lazy val containerConfiguration: GenericContainer[_] = {
+  private lazy val containerConfiguration: GenericContainer[?] = {
     val mongoDbContainer = new GenericContainer(s"mongocamp/mongodb:latest")
     mongoDbContainer.withExposedPorts(27017)
     mongoDbContainer.waitingFor(Wait.forLogMessage("(.*?)child process started successfully, parent exiting(.*?)", 2).withStartupTimeout(60.seconds.toJava))
@@ -22,6 +22,13 @@ object MongoTestServer extends LazyLogging {
   }
 
   def isRunning: Boolean = running
+
+  private var ownContainer: Option[(String, Long)] = None
+
+  /** These settings lead to a container that was started here, so all of its data is from the tests. Variables can lead to another database although a
+    * container runs.
+    */
+  def isOwnContainer(uri: Option[String], host: String, port: Long): Boolean = uri.isEmpty && ownContainer.contains((host, port))
 
   def checkForLocalRunningMongoDb(): Unit = {
     if (!running) {
@@ -51,8 +58,10 @@ object MongoTestServer extends LazyLogging {
   def startMongoDatabase(): Unit = {
     checkForLocalRunningMongoDb()
     if (!running) {
-      try
+      try {
         containerConfiguration.start()
+        ownContainer = Some((containerConfiguration.getHost, containerConfiguration.getMappedPort(27017).toLong))
+      }
       catch {
         case _: Throwable =>
       }

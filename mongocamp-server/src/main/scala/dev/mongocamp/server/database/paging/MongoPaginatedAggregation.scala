@@ -40,8 +40,8 @@ case class MongoPaginatedAggregation[A <: Any](dao: MongoDAO[A], allowDiskUse: B
   // the code of the database for a document that is too large, and for a $facet with more than 100 MB
   private val TooLarge = Set(10334, 4031700)
 
-  /** The page and the count come from one query as one document, that is limited to 16 MB. Of a large page the database only sends the size and the count, it is
-    * read when there is memory for it.
+  /** The page and the count come from one query as one document, that is limited to 16 MB. Of a large page the database only sends the size and the count, it
+    * is read when there is memory for it.
     */
   def paginate(rows: Long, page: Long, memory: RequestMemory = RequestMemory.unlimited): PaginationResult[org.bson.BsonDocument] = {
     PagingCheck.check(rows, page)
@@ -87,7 +87,9 @@ case class MongoPaginatedAggregation[A <: Any](dao: MongoDAO[A], allowDiskUse: B
         Map("$set" -> Map(AggregationKeyBytes -> Map("$bsonSize" -> "$$ROOT"))),
         Map(
           "$set" -> Map(
-            AggregationKeyData -> Map("$cond" -> List(Map("$gt" -> List("$" + AggregationKeyBytes, RequestMemory.Threshold)), "$$REMOVE", "$" + AggregationKeyData))
+            AggregationKeyData -> Map(
+              "$cond" -> List(Map("$gt" -> List("$" + AggregationKeyBytes, RequestMemory.Threshold)), "$$REMOVE", "$" + AggregationKeyData)
+            )
           )
         )
       )

@@ -11,7 +11,8 @@ import sttp.model.Uri
 class InvalidPathValueSuite extends MongoCampBaseServerSuite {
 
   private def status(method: Method, path: String, body: Option[String] = None): Int = {
-    val request = basicRequest.method(method, Uri.unsafeParse(TestServer.serverBaseUrl + "/mongodb" + path)).header("Authorization", "Bearer " + adminBearerToken)
+    val request =
+      basicRequest.method(method, Uri.unsafeParse(TestServer.serverBaseUrl + "/mongodb" + path)).header("Authorization", "Bearer " + adminBearerToken)
     TestAdditions.backend.send(body.map(request.body(_).contentType("application/json")).getOrElse(request)).code.code
   }
 

@@ -14,7 +14,7 @@ class DatabaseErrorStatusSuite extends MongoCampBaseServerSuite {
   private lazy val colApi    = CollectionApi()
 
   // `databaseCode` is None where the code differs between the versions of the database (the checks of a pipeline were renumbered), the code is still given
-  private def assertStatus(response: sttp.client3.Response[_], status: Int, databaseCode: Option[Int], hint: String): Unit = {
+  private def assertStatus(response: sttp.client3.Response[?], status: Int, databaseCode: Option[Int], hint: String): Unit = {
     assertEquals(response.code.code, status, s"$hint: ${response.body.toString.take(300)}")
     databaseCode match {
       case Some(code) => assertEquals(response.header("x-error-code"), Some(code.toString), hint)
@@ -27,7 +27,7 @@ class DatabaseErrorStatusSuite extends MongoCampBaseServerSuite {
   private def aggregate(stage: String, value: Any) =
     executeRequest(colApi.aggregate("", "", adminBearerToken, "")(collection, MongoAggregateRequest(Seq(PipelineStage(stage, value)), allowDiskUse = false)))
 
-  private def assertNoInternalNames(response: sttp.client3.Response[_], hint: String): Unit = {
+  private def assertNoInternalNames(response: sttp.client3.Response[?], hint: String): Unit = {
     val text = response.header("x-error-message").getOrElse("") + response.body.toString
     assertEquals(text.contains(collection), false, s"$hint: the collection is named: $text")
     assertEquals(text.contains("same-id-secret"), false, s"$hint: the value is shown: $text")

@@ -43,7 +43,7 @@ object BucketRoutes extends BucketBaseRoute with RoutesPlugin {
 
   def bucketsList(userInformation: UserInformation): Future[Either[(StatusCode, ErrorDescription, ErrorDescription), List[String]]] = {
     handle {
-      val result = MongoDatabase.databaseProvider.collectionNames().filter(_.endsWith(BucketCollectionSuffix)).map(_.stripSuffix(BucketCollectionSuffix))
+      val result      = MongoDatabase.databaseProvider.collectionNames().filter(_.endsWith(BucketCollectionSuffix)).map(_.stripSuffix(BucketCollectionSuffix))
       val permissions = userInformation.resolvePermissions
       val readBuckets = permissions.bucketGrants.filter(_.read).map(_.name)
       result.filter(
@@ -128,7 +128,7 @@ object BucketRoutes extends BucketBaseRoute with RoutesPlugin {
     }
   }
 
-  override def endpoints: List[ServerEndpoint[PekkoStreams with capabilities.WebSockets, Future]] =
+  override def endpoints: List[ServerEndpoint[PekkoStreams & capabilities.WebSockets, Future]] =
     List(bucketListEndpoint, bucketEndpoint, deleteBucketEndpoint, clearBucketEndpoint)
 
 }

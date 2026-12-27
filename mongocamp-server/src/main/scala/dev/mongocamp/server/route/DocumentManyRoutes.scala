@@ -78,29 +78,48 @@ object DocumentManyRoutes extends CollectionBaseRoute {
       val listOfDocuments = parameter.map(
         map => documentFromScalaMap(convertFields(map))
       )
-      val insertedResult: InsertResponse = if (ordered) insertOrdered(dao, listOfDocuments) else insertUnordered(dao, listOfDocuments)
-      EventSystem.publish(CreateDocumentEvent(authorizedCollectionRequest.userInformation, insertedResult))
+      def publish(stored: InsertResponse): Unit = EventSystem.publish(CreateDocumentEvent(authorizedCollectionRequest.userInformation, stored))
+      val insertedResult: InsertResponse        = if (ordered) insertOrdered(dao, listOfDocuments, publish) else insertUnordered(dao, listOfDocuments)
+      publish(insertedResult)
       insertedResult
     }
   }
 
-  private def insertOrdered(dao: MongoDAO[Document], documents: List[Document]): InsertResponse = {
-    val result    = dao.insertMany(documents).result(LongOperation.MaxWait)
-    val listOfIds = result.getInsertedIds.values().asScala.map(idToString).toList
-    InsertResponse(result.wasAcknowledged(), listOfIds, Some(listOfIds.size.toLong), Some(List()))
+  // the ids are set here, the database does not report the ids of the documents that were stored when others failed
+  private def withIds(documents: List[Document]): List[Document] = documents.map(
+    document => if (document.contains("_id")) document else document + ("_id" -> new ObjectId())
+  )
+
+  private def storedResponse(documents: List[Document], errors: List[InsertError] = List()): InsertResponse = {
+    val ids = documents.map(
+      document => idToString(document.get("_id").get)
+    )
+    InsertResponse(wasAcknowledged = true, ids, Some(ids.size.toLong), Some(errors))
   }
 
-  // the ids are set here, the database does not report the ids of the documents that were stored when others failed
-  private def insertUnordered(dao: MongoDAO[Document], documents: List[Document]): InsertResponse = {
-    val withIds = documents.map(
-      document => if (document.contains("_id")) document else document + ("_id" -> new ObjectId())
-    )
+  /** The documents before the first one that fails stay stored: the request is an error, `storedBefore` still gets them. */
+  private def insertOrdered(dao: MongoDAO[Document], documents: List[Document], storedBefore: InsertResponse => Unit): InsertResponse = {
+    val toInsert = withIds(documents)
     try {
-      dao.insertMany(withIds, new InsertManyOptions().ordered(false)).result(LongOperation.MaxWait)
-      val ids = withIds.map(
-        document => idToString(document.get("_id").get)
-      )
-      InsertResponse(wasAcknowledged = true, ids, Some(ids.size.toLong), Some(List()))
+      dao.insertMany(toInsert).result(LongOperation.MaxWait)
+      storedResponse(toInsert)
+    }
+    catch {
+      case ex: Exception =>
+        DatabaseErrorDescription.findDatabaseException(ex) match {
+          case Some(bulk: MongoBulkWriteException) if bulk.getWriteResult.getInsertedCount > 0 =>
+            storedBefore(storedResponse(toInsert.take(bulk.getWriteResult.getInsertedCount)))
+          case _ =>
+        }
+        throw ex
+    }
+  }
+
+  private def insertUnordered(dao: MongoDAO[Document], documents: List[Document]): InsertResponse = {
+    val toInsert = withIds(documents)
+    try {
+      dao.insertMany(toInsert, new InsertManyOptions().ordered(false)).result(LongOperation.MaxWait)
+      storedResponse(toInsert)
     }
     catch {
       case ex: Exception =>
@@ -110,14 +129,10 @@ object DocumentManyRoutes extends CollectionBaseRoute {
               error => InsertError(error.getIndex, error.getCode, DatabaseErrorDescription.removeInternalNames(error.getMessage))
             )
             val failed = errors.map(_.index).toSet
-            val ids = withIds.zipWithIndex
-              .filter(
-                entry => !failed.contains(entry._2)
-              )
-              .map(
-                entry => idToString(entry._1.get("_id").get)
-              )
-            InsertResponse(wasAcknowledged = true, ids, Some(ids.size.toLong), Some(errors))
+            val stored = toInsert.zipWithIndex.collect {
+              case (document, index) if !failed.contains(index) => document
+            }
+            storedResponse(stored, errors)
           case _ => throw ex
         }
     }
@@ -177,7 +192,7 @@ object DocumentManyRoutes extends CollectionBaseRoute {
       val operationMap = convertToOperationMap(convertFields(documentMap))
       SecretFieldService.checkUpdate(authorizedCollectionRequest.collection, operationMap)
       val operations = documentFromScalaMap(operationMap)
-      FormerDocuments.around(dao, filter) {
+      FormerDocuments.around(dao, filter, EventSystem.isRead(classOf[UpdateDocumentEvent])) {
         val result = dao.updateMany(filter, operations).result(LongOperation.MaxWait)
         UpdateResponse(
           result.wasAcknowledged(),
@@ -191,7 +206,16 @@ object DocumentManyRoutes extends CollectionBaseRoute {
         )
       }(
         (response, oldValues, part) =>
-          EventSystem.publish(UpdateDocumentEvent(authorizedCollectionRequest.userInformation, response, SecretFieldService.withoutAll(authorizedCollectionRequest.collection, oldValues), part.number, part.count, Some(part.requestId)))
+          EventSystem.publish(
+            UpdateDocumentEvent(
+              authorizedCollectionRequest.userInformation,
+              response,
+              SecretFieldService.withoutAll(authorizedCollectionRequest.collection, oldValues),
+              part.number,
+              part.count,
+              Some(part.requestId)
+            )
+          )
       )
     }
   }
@@ -223,15 +247,24 @@ object DocumentManyRoutes extends CollectionBaseRoute {
       val dao          = MongoDatabase.databaseProvider.dao(authorizedCollectionRequest.collection)
       val deleteFilter = convertFields(effectiveFilter(authorizedCollectionRequest.collection, parameter, luceneFilter))
       rejectEmptyFilter(deleteFilter, matchAll)
-      FormerDocuments.around(dao, deleteFilter) {
+      FormerDocuments.around(dao, deleteFilter, EventSystem.isRead(classOf[DeleteDocumentEvent])) {
         val result = dao.deleteMany(deleteFilter).result(LongOperation.MaxWait)
         DeleteResponse(result.wasAcknowledged(), result.getDeletedCount)
       }(
         (response, oldValues, part) =>
-          EventSystem.publish(DeleteDocumentEvent(authorizedCollectionRequest.userInformation, response, SecretFieldService.withoutAll(authorizedCollectionRequest.collection, oldValues), part.number, part.count, Some(part.requestId)))
+          EventSystem.publish(
+            DeleteDocumentEvent(
+              authorizedCollectionRequest.userInformation,
+              response,
+              SecretFieldService.withoutAll(authorizedCollectionRequest.collection, oldValues),
+              part.number,
+              part.count,
+              Some(part.requestId)
+            )
+          )
       )
     }
   }
 
-  def listOfManyEndpoints(): List[ServerEndpoint[PekkoStreams with WebSockets, Future]] = List(insertManyEndpoint, updateManyEndpoint, deleteManyEndpoint)
+  def listOfManyEndpoints(): List[ServerEndpoint[PekkoStreams & WebSockets, Future]] = List(insertManyEndpoint, updateManyEndpoint, deleteManyEndpoint)
 }

@@ -58,4 +58,17 @@ class DocumentImportServiceSuite extends munit.FunSuite {
     val small = State().withErrors(errors.take(3))
     assertEquals((small.errors.size, small.errorsTruncated), (3, false))
   }
+
+  test("errors that fill the list exactly do not truncate it") {
+    val errors = List.fill(DocumentImportService.MaxReportedErrors)(InsertError(1, 1, "broken"))
+    val state  = DocumentImportService.State().withErrors(errors)
+    assertEquals((state.errors.size, state.errorsTruncated), (DocumentImportService.MaxReportedErrors, false))
+    assertEquals(state.withErrors(errors.take(1)).errorsTruncated, true)
+  }
+
+  test("the message about a long line that is not JSON names the problem") {
+    val prefix  = "the line is not valid JSON: "
+    val message = error(1, "{" + "x" * 500).message
+    assert(message.startsWith(prefix) && message.length > prefix.length && message.length <= prefix.length + 160, message)
+  }
 }

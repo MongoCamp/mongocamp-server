@@ -1,5 +1,6 @@
 package dev.mongocamp.server.interceptor
 
+import dev.mongocamp.server.file.FileTransfers
 import java.io.File
 import java.nio.file.Files
 import munit.FunSuite
@@ -17,7 +18,7 @@ import scala.concurrent.Await
 
 class UploadWriteBackSuite extends FunSuite {
 
-  private implicit val system: ActorSystem = ActorSystem("uploadWriteBack")
+  implicit private val system: ActorSystem = ActorSystem("uploadWriteBack")
 
   override def afterAll(): Unit = Await.result(system.terminate(), 10.seconds)
 
@@ -103,6 +104,12 @@ class UploadWriteBackSuite extends FunSuite {
     val entity = UploadWriteBack.prepare(HttpRequest(entity = form)).entity
     assertEquals(entity.contentLengthOption, Some(5L))
     assertEquals(Await.result(entity.dataBytes.runWith(Sink.fold(ByteString.empty)(_ ++ _)), 10.seconds).utf8String, "12345")
+  }
+
+  test("a form without content stays as it is, also with a place for an upload") {
+    val empty   = HttpEntity.Strict(MediaTypes.`multipart/form-data`.withBoundary("b").toContentType, ByteString.empty)
+    val request = HttpRequest(entity = empty).addAttribute(FileTransfers.UploadSlotKey, new FileTransfers.UploadSlot(Some(0), false))
+    assertEquals(UploadWriteBack.prepare(request).entity, empty)
   }
 
 }

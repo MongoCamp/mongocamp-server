@@ -77,7 +77,8 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
-          token: ${{ secrets.GH_ADMIN_TOKEN }}
+          # the token for the push is only in the step of the release, not in reach of the actions of others
+          persist-credentials: false
       - name: Set up JDK
         uses: coursier/setup-action@6eefb29fad2c9de9f52a5f2cef1154195c9d4609 # v3.1.1
         with:
@@ -112,8 +113,10 @@ jobs:
           SONATYPE_USER: ${{ secrets.SONATYPE_USER }}
           SONATYPE_PASSWORD: ${{ secrets.SONATYPE_PASSWORD }}
           PGP_PASSPHRASE: ${{ secrets.PGP_PASSWORD }}
-          PGP_SECRET: ${{ secrets.PGP_SECRET_KEY }}
+          # for the push of the tag and of the next version, git asks gh for it
+          GH_TOKEN: ${{ secrets.GH_ADMIN_TOKEN }}
         run: |
+          git config --global credential.https://github.com.helper '!gh auth git-credential'
           echo "$DOCKERHUB_PASSWORD" | docker login -u "$DOCKERHUB_USER" --password-stdin
           git config --global user.email "ci@mongocamp.dev"
           git config --global user.name "MongoCamp CI"
@@ -171,7 +174,9 @@ jobs:
           readme: README.md
           description: true
   vulnerability_scanner:
-    needs: release
+    # latest is only there after the image for arm64
+    needs: [ release, image-arm64 ]
+    if: ${{ !cancelled() && needs.release.result == 'success' && needs.image-arm64.result != 'failure' }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
