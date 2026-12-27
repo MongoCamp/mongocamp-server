@@ -87,6 +87,31 @@ class TokenLimitSuite extends MongoCampBaseServerSuite {
     }
   }
 
+  List("true", "false").foreach {
+    cacheDb =>
+      test(s"a refresh at the limit does not end the token that it replaces, AUTH_CACHE_DB=$cacheDb") {
+        withUsers("tokenLimitUser") {
+          withConfiguration("AUTH_CACHE_DB", cacheDb, "true") {
+            List(1, 2).foreach {
+              limit =>
+                withLimit(limit) {
+                  val oldest = login("tokenLimitUser")
+                  (2 to limit).foreach(
+                    _ => login("tokenLimitUser")
+                  )
+                  // two clients with the same token, the second one comes in the grace period
+                  val refreshed = (1 to 2).map(
+                    _ => tokenOf(send(Method.GET, "/auth/token/refresh", Some(oldest)))
+                  )
+                  assertEquals(isValid(oldest), true, s"replaced token, limit $limit")
+                  assertEquals(isValid(refreshed.last), true, s"new token, limit $limit")
+                }
+            }
+          }
+        }
+      }
+  }
+
   test("the new token stays valid when it expires before the older ones") {
     withUsers("tokenLimitUser") {
       withLimit(2) {
