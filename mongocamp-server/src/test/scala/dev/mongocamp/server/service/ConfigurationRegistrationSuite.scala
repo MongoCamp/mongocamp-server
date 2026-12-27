@@ -6,6 +6,7 @@ import dev.mongocamp.server.database.ConfigDao
 import dev.mongocamp.server.event.config.ConfigRegisterEvent
 import dev.mongocamp.server.event.Event
 import dev.mongocamp.server.exception.MongoCampException
+import dev.mongocamp.server.model.MongoCampConfigurationExtensions._
 import dev.mongocamp.server.test.MongoCampBaseServerSuite
 import dev.mongocamp.server.tests.EventQueue
 import java.util.concurrent.LinkedBlockingQueue
@@ -217,5 +218,33 @@ class ConfigurationRegistrationSuite extends MongoCampBaseServerSuite {
         assertEquals(ConfigurationService.getConfigValue[Option[Boolean]](key): Any, Some(true): Any)
       }
     finally ConfigurationRegistry.nonPersistentConfigs.remove(key)
+  }
+
+  private def registered(configType: String, value: Any): (String, Any) = {
+    val key = uniqueKey
+    try {
+      ConfigurationService.registerConfig(key, configType, Some(value))
+      val config = ConfigurationService.getConfig(key).get
+      (config.configType, config.typedValue[Any]())
+    }
+    finally remove(key)
+  }
+
+  test("texts are converted to the type of the setting") {
+    assertEquals(registered("Option[Long]", Some("5")), ("Option[Long]", Some(5L): Any))
+    assertEquals(registered("Option[Double]", Some("1.5")), ("Option[Double]", Some(1.5): Any))
+    assertEquals(registered("Double", "1.5"), ("Double", 1.5: Any))
+  }
+
+  test("a removed setting is not there anymore") {
+    val key = uniqueKey
+    try {
+      ConfigurationService.registerConfig(key, "String", Some("a"))
+      assertEquals(ConfigurationService.getConfigValue[String](key), "a")
+      assert(ConfigurationService.removeConfig(key))
+      assertEquals(ConfigurationService.getConfig(key), None)
+      assertEquals(ConfigurationService.getConfigFromDatabase(key), None)
+    }
+    finally remove(key)
   }
 }

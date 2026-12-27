@@ -66,4 +66,9 @@ class DocumentImportServiceSuite extends munit.FunSuite {
     assertEquals(state.withErrors(errors.take(1)).errorsTruncated, true)
   }
 
+  test("the message about a long line that is not JSON names the problem") {
+    val prefix  = "the line is not valid JSON: "
+    val message = error(1, "{" + "x" * 500).message
+    assert(message.startsWith(prefix) && message.length > prefix.length && message.length <= prefix.length + 160, message)
+  }
 }

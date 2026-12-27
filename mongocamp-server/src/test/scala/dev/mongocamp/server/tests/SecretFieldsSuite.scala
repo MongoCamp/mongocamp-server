@@ -43,6 +43,11 @@ class SecretFieldsSuite extends MongoCampBaseServerSuite {
 
   private def assertRefused(result: (Int, String, Response[Either[String, String]])): Unit = assertEquals(result._1, 400, result._2)
 
+  test("a collection without secret fields can be filtered with expressions") {
+    SecretFieldService.checkFilter("no_secrets", Map("$expr" -> Map("$eq" -> List("$a", "$b"))))
+    intercept[MongoCampException](SecretFieldService.checkFilter(users, Map("$expr" -> Map("$eq" -> List("$a", "$b")))))
+  }
+
   test("the list of the users has no secret fields") {
     assertNoSecrets(documents(users))
     assertNoSecrets(documents(users, "?extendedJson=canonical"))

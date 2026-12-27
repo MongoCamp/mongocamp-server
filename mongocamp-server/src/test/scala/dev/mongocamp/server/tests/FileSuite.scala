@@ -7,6 +7,7 @@ import dev.mongocamp.server.database.MongoDatabase
 import dev.mongocamp.server.database.TestAdditions
 import dev.mongocamp.server.database.TestAdditions.copyResourceFileToTempDir
 import dev.mongocamp.server.model.BucketInformation.BucketCollectionSuffix
+import dev.mongocamp.server.model.FileUploadForm
 import dev.mongocamp.server.service.ConfigurationService
 import dev.mongocamp.server.test.client.api.FileApi
 import dev.mongocamp.server.test.client.model.MongoFindRequest
@@ -122,6 +123,9 @@ class FileSuite extends MongoCampBaseServerSuite {
       val id = stored.body.toOption.get.insertedIds.head
       assertEquals(executeRequestToResponse(api.getFileInformation("", "", adminBearerToken, "")("upload-limit", id)).length, 9000000L)
       assertEquals(upload("\"" + "x" * (17 * 1024 * 1024) + "\"").code.code, 400)
+      val atTheLimit = "{}" + " " * (FileUploadForm.MaxMetaDataBytes - 2)
+      assertEquals(upload(atTheLimit).code.code, 200)
+      assertEquals(upload(atTheLimit + " ").code.code, 400)
       ConfigurationService.updateConfig(key, 8000000L)
       assertEquals(upload().code.code, 413)
     }
