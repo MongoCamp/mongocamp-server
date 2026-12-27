@@ -10,7 +10,7 @@ object PaginationResult {
   def listToPaginationResult[A <: Any](list: List[A], pagingInfo: Paging): (List[A], PaginationInfo) = {
     val rowsPerPage = pagingInfo.rowsPerPage.getOrElse(PagingFunctions.DefaultRowsPerPage)
     val page        = pagingInfo.page.getOrElse(1L)
-    PagingCheck.check(rowsPerPage, page)
+    PagingCheck.checkRange(rowsPerPage, page)
     val count    = list.size
     val fromList = list.slice(((page - 1) * rowsPerPage).toInt, (page * rowsPerPage).toInt)
     (fromList, PaginationInfo(count, rowsPerPage, page))
