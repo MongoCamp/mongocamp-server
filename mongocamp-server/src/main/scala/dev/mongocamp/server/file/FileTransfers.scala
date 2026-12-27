@@ -9,6 +9,7 @@ import dev.mongocamp.server.ConnectionEnd
 import java.nio.file.Files
 import java.nio.file.Path
 import java.util.concurrent.atomic.AtomicLong
+import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.TimeUnit
 import org.apache.pekko.http.scaladsl.model.AttributeKey
 import org.apache.pekko.stream.scaladsl.Source
@@ -175,15 +176,26 @@ object FileTransfers extends LazyLogging {
     private var isStarted                                = false
     private var isExpired                                = false
     private var isEnded                                  = false
+    private var expiry: Option[ScheduledFuture[?]]       = None
     private var reservation: TransferBudget#Reservation  = reserve(downloads, bytes, isPatient)
     private val action                                   = connection.map(_.add(() => end()))
 
     val granted: Future[Unit] = reservation.granted
 
     granted.onComplete {
-      case Success(_) => TransferBudget.timer.schedule((() => expire()): Runnable, maxTimeToStart.toMillis, TimeUnit.MILLISECONDS)
+      case Success(_) => expireLater()
       case _          => end()
     }(ExecutionContext.parasitic)
+
+    private def expireLater(): Unit = synchronized {
+      if (!isStarted && !isEnded) expiry = Some(TransferBudget.timer.schedule((() => expire()): Runnable, maxTimeToStart.toMillis, TimeUnit.MILLISECONDS))
+    }
+
+    // the timer holds the content: with thousands of small downloads in its time they would fill the heap
+    private def stopExpiry(): Unit = {
+      expiry.foreach(_.cancel(false))
+      expiry = None
+    }
 
     private def expire(): Unit = synchronized {
       if (!isStarted) {
@@ -195,6 +207,7 @@ object FileTransfers extends LazyLogging {
     private def end(): Unit = {
       synchronized {
         isEnded = true
+        stopExpiry()
         reservation.release()
       }
       action.foreach(a => connection.foreach(_.remove(a)))
@@ -202,6 +215,7 @@ object FileTransfers extends LazyLogging {
 
     private def start(): Future[Unit] = synchronized {
       isStarted = true
+      stopExpiry()
       if (isEnded) Future.failed(new IllegalStateException("the connection was ended"))
       else {
         // the answer had to wait for another one of the same connection

@@ -237,6 +237,19 @@ class FileTransferSuite extends MongoCampBaseServerSuite {
     finally FileTransfers.maxTimeToStart = former
   }
 
+  test("a finished download is not kept in memory by its timer") {
+    implicit val system: ActorSystem = ActorHandler.requestActorSystem
+    def download()                                      = FileTransfers.download(Source.single(ByteString("text")), isPatient = true, None)
+    def read(source: Source[ByteString, Any]): String   = result(source.runFold(ByteString.empty)(_ ++ _)).utf8String
+    val before                                          = TransferBudget.pendingTimers
+    (1 to 50).foreach(_ => assertEquals(read(download()), "text"))
+    assert(TransferBudget.pendingTimers <= before, s"${TransferBudget.pendingTimers} timers, $before before")
+    val unread = download()
+    assert(TransferBudget.pendingTimers > 0)
+    read(unread)
+    assertFree(FileTransfers.downloads)
+  }
+
   test("an upload that was ended does not start") {
     val slot = new FileTransfers.UploadSlot(Some(100), isPatient = true)
     slot.end()

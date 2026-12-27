@@ -131,6 +131,9 @@ case class TransferState(running: Int, waiting: Int, refused: Long, reservedByte
 
 object TransferBudget {
 
+  /** Tasks that wait for their time. A finished transfer leaves none, it would hold the content in memory. */
+  private[server] def pendingTimers: Int = timer.getQueue.size()
+
   private val RetryAfterSeconds = 10L
 
   private def busy: MongoCampException =
