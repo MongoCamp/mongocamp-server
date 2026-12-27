@@ -3,12 +3,15 @@ package dev.mongocamp.server.tests
 import dev.mongocamp.driver.mongodb._
 import dev.mongocamp.server.config.DefaultConfigurations
 import dev.mongocamp.server.database.MongoDatabase
+import dev.mongocamp.server.exception.MongoCampException
 import dev.mongocamp.server.file.RequestMemory
 import dev.mongocamp.server.file.TransferBudget
 import dev.mongocamp.server.file.TransferState
 import dev.mongocamp.server.service.ConfigurationService
 import dev.mongocamp.server.test.MongoCampBaseServerSuite
 import dev.mongocamp.server.test.TestServer
+import dev.mongocamp.server.ActorHandler
+import dev.mongocamp.server.ConnectionEnd
 import io.circe.parser.parse
 import java.io.ByteArrayInputStream
 import java.net.http.HttpClient
@@ -19,10 +22,23 @@ import java.net.http.HttpResponse
 import java.net.http.HttpResponse.BodyHandlers
 import java.net.Socket
 import java.net.URI
+import org.apache.pekko.actor.ActorSystem
+import org.apache.pekko.http.scaladsl.model.{ HttpRequest => PekkoRequest }
+import org.apache.pekko.http.scaladsl.model.{ HttpResponse => PekkoResponse }
+import org.apache.pekko.http.scaladsl.model.ContentTypes
+import org.apache.pekko.http.scaladsl.model.HttpEntity
+import org.apache.pekko.http.scaladsl.model.RequestEntity
+import org.apache.pekko.http.scaladsl.model.Uri
+import org.apache.pekko.stream.scaladsl.Flow
+import org.apache.pekko.stream.scaladsl.Keep
+import org.apache.pekko.stream.scaladsl.Sink
+import org.apache.pekko.stream.scaladsl.Source
+import org.apache.pekko.util.ByteString
 import org.mongodb.scala.bson.collection.immutable.Document
 import scala.concurrent.duration.DurationInt
 import scala.concurrent.Await
 import scala.concurrent.Future
+import scala.concurrent.Promise
 import scala.jdk.FutureConverters.CompletionStageOps
 
 class RequestMemorySuite extends MongoCampBaseServerSuite {
@@ -255,5 +271,90 @@ class RequestMemorySuite extends MongoCampBaseServerSuite {
     assertFree(RequestMemory.objects)
     set(DefaultConfigurations.ConfigKeyPagingMaxBytes, "0")
     large.drop().result()
+  }
+
+  private val threshold = RequestMemory.Threshold.toInt
+
+  test("a request whose connection ends gives its memory back and takes no more") {
+    implicit val system: ActorSystem = ActorHandler.requestActorSystem
+    val received                     = Promise[PekkoRequest]()
+    val handler = Flow[PekkoRequest].map {
+      request =>
+        received.success(request)
+        PekkoResponse()
+    }
+    val (client, _) = Source.queue[PekkoRequest](1).via(ConnectionEnd.watch(handler)).toMat(Sink.ignore)(Keep.both).run()
+    client.offer(PekkoRequest())
+    val memory = RequestMemory.of(result(received.future))
+    result(memory.reserveAnswer(1024 * 1024))
+    assertEquals(RequestMemory.objects.state.running, 1)
+    client.complete()
+    assertFree(RequestMemory.objects)
+    // a page that grows after the end
+    intercept[IllegalStateException](new RequestMemory(None, false) { end() }.reserveAnswer(1024 * 1024))
+    assertFree(RequestMemory.objects)
+  }
+
+  test("a body of a known length takes memory only above the threshold") {
+    val memory                                      = RequestMemory.of(PekkoRequest())
+    def isUnchanged(entity: RequestEntity): Boolean = memory.prepare(PekkoRequest(entity = entity)).entity eq entity
+    def strict(length: Int)                         = HttpEntity.Strict(ContentTypes.`application/json`, ByteString(new Array[Byte](length)))
+    def streamed(length: Int) = HttpEntity.Default(ContentTypes.`application/json`, length, Source.single(ByteString(new Array[Byte](length))))
+    assert(isUnchanged(strict(threshold)))
+    assert(!isUnchanged(strict(threshold + 1)))
+    assert(isUnchanged(streamed(threshold)))
+    assert(!isUnchanged(streamed(threshold + 1)))
+  }
+
+  test("a body without a length takes memory when it gets larger than the threshold") {
+    implicit val system: ActorSystem = ActorHandler.requestActorSystem
+    def receive(parts: Int*): (RequestMemory, (Int, Int)) = {
+      val data = Source(
+        parts.toList.map(
+          length => ByteString(new Array[Byte](length))
+        )
+      )
+      val entity = HttpEntity.Chunked.fromData(ContentTypes.`application/json`, data)
+      val memory = RequestMemory.of(PekkoRequest())
+      result(memory.prepare(PekkoRequest(entity = entity)).entity.dataBytes.runWith(Sink.ignore))
+      (memory, (RequestMemory.bodies.state.running, RequestMemory.objects.state.running))
+    }
+    val (small, atThreshold) = receive(threshold)
+    assertEquals(atThreshold, (0, 0))
+    small.end()
+    // the threshold is passed by the second part
+    val (large, above) = receive(threshold, 1)
+    assertEquals(above, (1, 1))
+    large.end()
+    assertFree(RequestMemory.bodies)
+    assertFree(RequestMemory.objects)
+  }
+
+  test("only wait=true lets a request wait longer") {
+    def waitOf(query: String) = RequestMemory.of(PekkoRequest(uri = Uri(s"/path$query"))).longestWait
+    assertEquals(waitOf(""), 200.millis)
+    assertEquals(waitOf("?wait=false"), 200.millis)
+    assertEquals(waitOf("?other=true"), 200.millis)
+    assert(waitOf("?wait=true") > 200.millis)
+  }
+
+  test("a page can have PAGING_MAX_BYTES, not more") {
+    set(DefaultConfigurations.ConfigKeyPagingMaxBytes, "1000")
+    try {
+      RequestMemory.checkPage(1000)
+      assertEquals(intercept[MongoCampException](RequestMemory.checkPage(1001)).statusCode.code, 400)
+    }
+    finally set(DefaultConfigurations.ConfigKeyPagingMaxBytes, "0")
+  }
+
+  test("closing refuses who waits for memory") {
+    val budgets = List(RequestMemory.bodies, RequestMemory.objects)
+    val held    = budgets.map(_.reserve(total, 1.minute))
+    val waiting = budgets.map(_.reserve(total, 1.minute))
+    RequestMemory.close()
+    waiting.foreach(
+      reservation => assert(reservation.granted.value.exists(_.isFailure), reservation.granted.value.toString)
+    )
+    held.foreach(_.release())
   }
 }

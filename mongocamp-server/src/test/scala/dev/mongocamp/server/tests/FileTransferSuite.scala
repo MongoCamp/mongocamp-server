@@ -3,11 +3,13 @@ package dev.mongocamp.server.tests
 import dev.mongocamp.server.config.DefaultConfigurations
 import dev.mongocamp.server.file.FileTransfers
 import dev.mongocamp.server.file.TransferBudget
+import dev.mongocamp.server.plugin.FileContent
 import dev.mongocamp.server.service.ConfigurationService
 import dev.mongocamp.server.test.client.api.FileApi
 import dev.mongocamp.server.test.MongoCampBaseServerSuite
 import dev.mongocamp.server.test.TestServer
 import dev.mongocamp.server.ActorHandler
+import dev.mongocamp.server.ConnectionEnd
 import java.net.http.HttpClient
 import java.net.http.HttpRequest
 import java.net.http.HttpResponse
@@ -15,12 +17,17 @@ import java.net.http.HttpResponse.BodyHandlers
 import java.net.Socket
 import java.net.URI
 import org.apache.pekko.actor.ActorSystem
+import org.apache.pekko.http.scaladsl.model.{ HttpRequest => PekkoRequest }
+import org.apache.pekko.http.scaladsl.model.{ HttpResponse => PekkoResponse }
+import org.apache.pekko.stream.scaladsl.Flow
+import org.apache.pekko.stream.scaladsl.Keep
 import org.apache.pekko.stream.scaladsl.Sink
 import org.apache.pekko.stream.scaladsl.Source
 import org.apache.pekko.util.ByteString
 import scala.concurrent.duration.DurationInt
 import scala.concurrent.Await
 import scala.concurrent.Future
+import scala.concurrent.Promise
 import scala.jdk.FutureConverters.CompletionStageOps
 
 // a budget with place for one large and one small transfer, held by the tests
@@ -286,6 +293,40 @@ class FileTransferSuite extends MongoCampBaseServerSuite {
     body.readNBytes(1000)
     assertEquals(FileTransfers.downloads.state.running, 1)
     body.close()
+    assertFree(FileTransfers.downloads)
+  }
+
+  test("a download of a part of a file takes the memory for the part and one piece of the storage") {
+    implicit val system: ActorSystem = ActorHandler.requestActorSystem
+    val piece                        = 256L * 1024
+    val content                      = FileContent(10, "text/plain", Source.single(ByteString("0123456789")))
+    List(1000000L -> (10 + piece), 100L -> 100L).foreach {
+      case (fileLength, expected) =>
+        val download = FileTransfers.download(content, fileLength, false)
+        assertEquals(FileTransfers.downloads.state.reservedBytes, expected)
+        Await.result(download.source.runWith(Sink.ignore), 10.seconds)
+        assertFree(FileTransfers.downloads)
+    }
+  }
+
+  test("a download whose connection ended before it started sends nothing") {
+    implicit val system: ActorSystem = ActorHandler.requestActorSystem
+    val received                     = Promise[PekkoRequest]()
+    val handler = Flow[PekkoRequest].map {
+      request =>
+        received.success(request)
+        PekkoResponse()
+    }
+    val (client, done) = Source.queue[PekkoRequest](1).via(ConnectionEnd.watch(handler)).toMat(Sink.ignore)(Keep.both).run()
+    client.offer(PekkoRequest())
+    val connection = ConnectionEnd.of(Await.result(received.future, 10.seconds))
+    val content    = FileContent(10, "text/plain", Source.single(ByteString("0123456789")))
+    val download   = FileTransfers.download(content, 10, false, connection)
+    client.complete()
+    Await.result(done, 10.seconds)
+    assertFree(FileTransfers.downloads)
+    val sent = Await.ready(download.source.runWith(Sink.ignore), 10.seconds).value.get
+    assert(sent.isFailure, sent.toString)
     assertFree(FileTransfers.downloads)
   }
 }
