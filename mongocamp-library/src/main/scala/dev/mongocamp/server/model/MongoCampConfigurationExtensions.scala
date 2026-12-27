@@ -70,6 +70,7 @@ object MongoCampConfigurationExtensions {
           mongoCampConfiguration.value match {
             case text: String if mongoCampConfiguration.configType.equalsIgnoreCase(confTypeDurationOption) => Some(Duration(text))
             case number: Int if mongoCampConfiguration.configType.equalsIgnoreCase(confTypeLongOption)      => Some(number.toLong)
+            case number: Number if mongoCampConfiguration.configType.equalsIgnoreCase(confTypeDoubleOption) => Some(number.doubleValue())
             case other if valueClass.isInstance(other)                                                      => Some(other)
             case _                                                                                          => None
           }

@@ -246,6 +246,7 @@ class ConfigSuite extends munit.FunSuite with LazyLogging {
   test("a stored optional value is read as an option") {
     assertEquals(stored("Option[String]", "a").typedValue[Any](), Some("a"): Any)
     assertEquals(stored("Option[Long]", 5).typedValue[Any](), Some(5L): Any)
+    assertEquals(stored("Option[Double]", 5).typedValue[Any](), Some(5.0): Any)
     assertEquals(stored("Option[Duration]", "2s").typedValue[Any](), Some(Duration("2s")): Any)
     assertEquals(stored("Option[Boolean]", true).typedValue[Any](), Some(true): Any)
     assertEquals(stored("Option[String]", null).typedValue[Any](), None: Any)
