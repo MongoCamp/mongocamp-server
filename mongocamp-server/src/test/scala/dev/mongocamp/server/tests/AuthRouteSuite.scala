@@ -22,7 +22,9 @@ import scala.concurrent.Future
 import scala.util.Try
 
 class PasswordEventListener(received: CopyOnWriteArrayList[String]) extends Actor {
-  def receive: Receive = { case event: UpdatePasswordEvent => received.add(event.changedUserId) }
+  def receive: Receive = {
+    case event: UpdatePasswordEvent => received.add(event.changedUserId)
+  }
 }
 
 class AuthRouteSuite extends MongoCampBaseServerSuite {
@@ -51,7 +53,10 @@ class AuthRouteSuite extends MongoCampBaseServerSuite {
         val listener = EventSystem.startActor(Props(new PasswordEventListener(received)), s"passwordListener-${System.nanoTime()}")
         EventSystem.subscribe(listener, classOf[UpdatePasswordEvent])
         val user = AuthHolder.handler.findUser(userId)
-        Await.result(AuthRoutes.updatePassword(user, dev.mongocamp.server.model.auth.OwnPasswordUpdateRequest("password-after", "password-before"), None, "1.2.3.4"), 20.seconds)
+        Await.result(
+          AuthRoutes.updatePassword(user, dev.mongocamp.server.model.auth.OwnPasswordUpdateRequest("password-after", "password-before"), None, "1.2.3.4"),
+          20.seconds
+        )
         val end = System.currentTimeMillis() + 10000
         while (!received.contains(userId) && System.currentTimeMillis() < end) Thread.sleep(50)
         assert(received.contains(userId), "no event")

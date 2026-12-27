@@ -17,11 +17,7 @@ class JobStoreSuite extends munit.FunSuite {
 
   private def proxy[A](clazz: Class[A])(answer: String => Any): A =
     clazz.cast(
-      Proxy.newProxyInstance(
-        clazz.getClassLoader,
-        Array[Class[?]](clazz),
-        ((_, method, _) => answer(method.getName).asInstanceOf[AnyRef]): InvocationHandler
-      )
+      Proxy.newProxyInstance(clazz.getClassLoader, Array[Class[?]](clazz), ((_, method, _) => answer(method.getName).asInstanceOf[AnyRef]): InvocationHandler)
     )
 
   // every statement changes one row and finds no row

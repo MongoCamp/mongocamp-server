@@ -1,6 +1,5 @@
 package dev.mongocamp.server.route
 
-import dev.mongocamp.server.HttpServer
 import dev.mongocamp.server.auth.AuthHolder
 import dev.mongocamp.server.config.DefaultConfigurations
 import dev.mongocamp.server.database.TestAdditions
@@ -9,16 +8,17 @@ import dev.mongocamp.server.service.ConfigurationService
 import dev.mongocamp.server.test.client.api.AuthApi
 import dev.mongocamp.server.test.client.model.Login
 import dev.mongocamp.server.test.MongoCampBaseServerSuite
+import dev.mongocamp.server.HttpServer
 import org.apache.pekko.actor.ActorSystem
 import org.apache.pekko.http.scaladsl.Http
 import scala.concurrent.duration.DurationInt
 import scala.concurrent.Await
 import scala.concurrent.Future
+import sttp.capabilities.pekko.PekkoStreams
+import sttp.capabilities.WebSockets
 import sttp.client3._
 import sttp.tapir._
 import sttp.tapir.server.ServerEndpoint
-import sttp.capabilities.pekko.PekkoStreams
-import sttp.capabilities.WebSockets
 
 // every combination of the authentication methods, the endpoints of the server read the settings only once
 class BaseRouteSuite extends MongoCampBaseServerSuite {
@@ -41,14 +41,19 @@ class BaseRouteSuite extends MongoCampBaseServerSuite {
   private def withMethods[A](bearer: Boolean, basic: Boolean, apiKey: Boolean)(body: => A): A = {
     val before = keys.map(ConfigurationService.getConfigValue[Boolean](_))
     try {
-      keys.zip(List(bearer, basic, apiKey)).foreach(
-        entry => ConfigurationService.updateConfig(entry._1, entry._2)
-      )
+      keys
+        .zip(List(bearer, basic, apiKey))
+        .foreach(
+          entry => ConfigurationService.updateConfig(entry._1, entry._2)
+        )
       body
     }
-    finally keys.zip(before).foreach(
-      entry => ConfigurationService.updateConfig(entry._1, entry._2)
-    )
+    finally
+      keys
+        .zip(before)
+        .foreach(
+          entry => ConfigurationService.updateConfig(entry._1, entry._2)
+        )
   }
 
   private val userId   = s"baseRouteUser-${System.nanoTime()}"
