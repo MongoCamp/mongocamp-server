@@ -42,4 +42,9 @@ class CirceSchemaSuite extends munit.FunSuite {
       text => assertEquals(IsoInstant.parse(text), Option.empty[DateTime])
     )
   }
+
+  test("a document inside of a value is an object with its fields") {
+    val document = org.mongodb.scala.Document("name" -> "a", "inner" -> org.mongodb.scala.Document("count" -> 1))
+    assertEquals(Format.encodeAnyToJson(Map("document" -> document)).noSpaces, """{"document":{"name":"a","inner":{"count":1}}}""")
+  }
 }
