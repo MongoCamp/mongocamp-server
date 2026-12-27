@@ -8,13 +8,17 @@ import dev.mongocamp.server.converter.MongoCampBsonConverter
 import dev.mongocamp.server.converter.MongoCampBsonConverter.convertFields
 import dev.mongocamp.server.database.MongoDatabase
 import dev.mongocamp.server.database.QueryTime
+import dev.mongocamp.server.database.ReadBatch
 import dev.mongocamp.server.exception.ErrorDescription
 import dev.mongocamp.server.exception.MongoCampException
+import dev.mongocamp.server.file.FileTransfers
 import dev.mongocamp.server.model.auth.AuthorizedCollectionRequest
+import dev.mongocamp.server.route.file.FileFunctions
 import dev.mongocamp.server.route.parameter.ExtendedJsonFunctions
 import dev.mongocamp.server.route.parameter.FieldList
 import dev.mongocamp.server.service.DocumentExportService
 import dev.mongocamp.server.service.SecretFieldService
+import dev.mongocamp.server.ConnectionEnd
 import java.nio.charset.StandardCharsets
 import org.apache.pekko.stream.scaladsl.Source
 import org.apache.pekko.util.ByteString
@@ -25,6 +29,7 @@ import sttp.capabilities.WebSockets
 import sttp.model.Method
 import sttp.model.StatusCode
 import sttp.tapir._
+import sttp.tapir.model.ServerRequest
 import sttp.tapir.server.ServerEndpoint
 
 /** The documents of a collection as a download: a stream that is written while the database delivers the documents. */
@@ -49,6 +54,8 @@ object DocumentExportRoutes extends CollectionBaseRoute {
         .description("csv only: a text that a spreadsheet would run as a formula (it starts with =, +, - or @) gets a leading apostrophe. false exports it unchanged")
         .default(true)
     )
+    .in(FileFunctions.waitInput)
+    .in(extractFromRequest(ConnectionEnd.of(_: ServerRequest)))
     .out(header[String]("Content-Disposition"))
     .out(streamTextBody(PekkoStreams)(CodecFormat.TextPlain(), Some(StandardCharsets.UTF_8)))
     .summary("Export Documents of a Collection")
@@ -64,10 +71,10 @@ object DocumentExportRoutes extends CollectionBaseRoute {
 
   def exportDocuments(
     authorizedCollectionRequest: AuthorizedCollectionRequest,
-    parameter: (String, Option[LuceneFilter], List[String], List[String], Option[Int], Option[String], Boolean)
+    parameter: (String, Option[LuceneFilter], List[String], List[String], Option[Int], Option[String], Boolean, Boolean, Option[ConnectionEnd])
   ): Future[Either[(StatusCode, ErrorDescription, ErrorDescription), (String, Source[ByteString, Any])]] =
     handle {
-      val (formatName, luceneFilter, sortFields, projectionFields, limit, extendedJson, escapeFormulas) = parameter
+      val (formatName, luceneFilter, sortFields, projectionFields, limit, extendedJson, escapeFormulas, isPatient, connection) = parameter
       val format                                                                        = DocumentExportService.parseFormat(formatName)
       // a csv export is for spreadsheets
       val defaultMode = if (format == DocumentExportService.Csv) None else Some(ExtendedJsonWriter.Relaxed)
@@ -92,7 +99,7 @@ object DocumentExportRoutes extends CollectionBaseRoute {
       // the observable of the driver is a reactive streams publisher: the documents are requested as fast as the client reads them, the cursor is closed when the stream ends or the client is gone
       val documents = Source
         .fromPublisher(
-          dao.collection.find(filter).sort(sort).projection(projection).limit(limit.getOrElse(0)).batchSize(ExportBatchSize).maxTime(QueryTime.exporting)
+          dao.collection.find(filter).sort(sort).projection(projection).limit(limit.getOrElse(0)).batchSize(ReadBatch.size(dao)).maxTime(QueryTime.exporting)
         )
         .map(
           document => SecretFieldService.without(collection, MongoCampBsonConverter.documentToMap(document, mode))
@@ -100,16 +107,17 @@ object DocumentExportRoutes extends CollectionBaseRoute {
       val fileName = authorizedCollectionRequest.collection.replaceAll("[^A-Za-z0-9._-]", "_") + "." + format.extension
       (
         s"""attachment; filename="$fileName"""",
-        DocumentExportService
-          .render(format, documents, columns, escapeFormulas)
-          .map(
-            text => ByteString(text, StandardCharsets.UTF_8)
-          )
+        FileTransfers.download(
+          DocumentExportService
+            .render(format, documents, columns, escapeFormulas)
+            .map(
+              text => ByteString(text, StandardCharsets.UTF_8)
+            ),
+          isPatient,
+          connection
+        )
       )
     }
-
-  // without it the driver reads as many documents as the stream asks for, 8 to 16 with every call
-  private val ExportBatchSize = 1000
 
   def endpoints: List[ServerEndpoint[PekkoStreams with WebSockets, Future]] = List(exportEndpoint)
 }

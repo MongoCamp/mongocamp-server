@@ -149,13 +149,22 @@ object FileTransfers extends LazyLogging {
     */
   def download(content: FileContent, fileLength: Long, isPatient: Boolean, connection: Option[ConnectionEnd] = None): FileContent = {
     init()
-    val download = new Download(content, math.min(fileLength, content.length + StoragePiece), isPatient, connection)
+    content.copy(source = waitFor(new Download(content.source, math.min(fileLength, content.length + StoragePiece), isPatient, connection)), readPart = None)
+  }
+
+  /** The same for an export, nobody knows its length. */
+  def download(content: Source[ByteString, Any], isPatient: Boolean, connection: Option[ConnectionEnd]): Source[ByteString, Any] = {
+    init()
+    waitFor(new Download(content, LargestDownload, isPatient, connection))
+  }
+
+  private def waitFor(download: Download): Source[ByteString, Any] = {
     Await.result(download.granted, Duration.Inf)
-    content.copy(source = download.source, readPart = None)
+    download.source
   }
 
   /** Gives its memory back at the end of the content or of the connection. */
-  private class Download(content: FileContent, bytes: Long, isPatient: Boolean, connection: Option[ConnectionEnd]) {
+  private class Download(content: Source[ByteString, Any], bytes: Long, isPatient: Boolean, connection: Option[ConnectionEnd]) {
     private var isStarted                                = false
     private var isExpired                                = false
     private var isEnded                                  = false
@@ -195,7 +204,7 @@ object FileTransfers extends LazyLogging {
     }
 
     def source: Source[ByteString, Any] = Source
-      .lazyFutureSource(() => start().map(_ => content.source)(ExecutionContext.parasitic))
+      .lazyFutureSource(() => start().map(_ => content)(ExecutionContext.parasitic))
       .watchTermination()((_, done) => done.onComplete(_ => end())(ExecutionContext.parasitic))
   }
 }

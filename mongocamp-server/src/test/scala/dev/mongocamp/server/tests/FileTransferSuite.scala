@@ -197,6 +197,19 @@ class FileTransferSuite extends MongoCampBaseServerSuite {
     assertRefused(result(send(request(s"/mongodb/buckets/transfer-test/files/$file/file").header("Range", "bytes=0-0").build())))
   }
 
+  test("an export needs memory like a download") {
+    val held = fill(FileTransfers.downloads)
+    val path = "/mongodb/collections/accounts/documents/export"
+    assertRefused(result(send(request(path).build())))
+    val patient = send(request(path + "?wait=true").build())
+    eventually("the export does not wait")(FileTransfers.downloads.state.waiting == 1)
+    held.foreach(_.release())
+    val answer = result(patient)
+    assertEquals(answer.statusCode(), 200)
+    assertEquals(answer.body().linesIterator.size, 100)
+    assertFree(FileTransfers.downloads)
+  }
+
   test("a cancelled download gives its place back") {
     assertEquals(result(upload("?fileName=large.bin", bytes = 30000000)).statusCode(), 200)
     val large = executeRequestToResponse(FileApi().listFiles("", "", adminBearerToken, "")("transfer-test")).find(_.filename == "large.bin").get._id
