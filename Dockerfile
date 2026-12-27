@@ -9,6 +9,8 @@ RUN curl -fsSL --retry 5 --retry-all-errors "https://github.com/coursier/coursie
   && { for wait in 5 15 30 60 0; do cs install --install-dir /usr/local/bin sbt && exit 0; sleep $wait; done; exit 1; }
 WORKDIR /build
 COPY . .
+# Maven Central ends downloads now and then or refuses them with 429
+RUN for wait in 15 30 60 0; do sbt --server --batch -Dsbt.server.autostart=false 'mongocamp-server/update' && exit 0; sleep $wait; done; exit 1
 RUN sbt --server --batch -Dsbt.server.autostart=false 'mongocamp-server/stageJars'
 
 FROM eclipse-temurin:25-jre AS jre
