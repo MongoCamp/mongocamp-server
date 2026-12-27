@@ -184,7 +184,8 @@ class ReviewFindingsSuite extends MongoCampBaseServerSuite {
   }
 
   test("changes of indexes and roles tell who changed what") {
-    val events = EventQueue.subscribe(classOf[Event])
+    // not all events: the queue stays subscribed, then every event would count as read for the later suites
+    val events = EventQueue.subscribe(classOf[CreateIndexEvent], classOf[DropIndexEvent], classOf[UpdateUserRoleEvent])
     def next[E](check: PartialFunction[Event, E]): Option[E] =
       Iterator.continually(events.poll(10, TimeUnit.SECONDS)).takeWhile(_ != null).collectFirst(check)
     ok(send(Method.PUT, "/mongodb/collections/reviewEvents/index", """{"keys":{"a":1},"indexOptionsRequest":{"name":"byA"}}"""))
