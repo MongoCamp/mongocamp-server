@@ -1,5 +1,11 @@
 package dev.mongocamp.server.tests
 
+import scala.util.Failure
+import scala.util.Success
+import scala.util.Try
+import dev.mongocamp.server.exception.MongoCampException
+import dev.mongocamp.server.service.ConfigurationValueService
+import dev.mongocamp.server.service.ConfigurationService
 import dev.mongocamp.server.database.TestAdditions
 import dev.mongocamp.server.test.MongoCampBaseServerSuite
 import dev.mongocamp.server.test.TestServer
@@ -81,4 +87,51 @@ class ConfigurationValueSuite extends MongoCampBaseServerSuite {
     assertStored("CORS_ORIGINS_ALLOWED", """["http://localhost:3000"]""")
     assertEquals(update("AUTH_REFRESH_GRACE_DURATION", "\"60s\"")._1, 200)
   }
+
+  test("the ends of the values that protect the server") {
+    def isAccepted(key: String, value: Any): Boolean =
+      Try(ConfigurationValueService.valueForUpdate(ConfigurationService.getConfig(key).get, value)) match {
+        case Success(_)                     => true
+        case Failure(e: MongoCampException) => assertEquals(e.statusCode.code, 400); false
+        case Failure(e)                     => throw e
+      }
+    val rules = List(
+      ("RATE_LIMIT_LOGIN", List("10/15m", ""), List("10", "0/15m", 5L)),
+      ("RATE_LIMIT_STORE", List("memory", "mongo"), List("redis", "")),
+      ("RATE_LIMIT_TRUSTED_PROXY_COUNT", List(0L, 100L), List(-1L, 101L)),
+      ("AUTH_TOKENS_MAX_PER_USER", List(0L, Int.MaxValue.toLong), List(-1L, Int.MaxValue + 1L)),
+      ("PAGING_MAX_ROWS", List(1L, Int.MaxValue.toLong), List(0L, Int.MaxValue + 1L)),
+      ("AUTH_REVALIDATE_DURATION", List("0s", "15s"), List("-1s", "Inf", "soon")),
+      ("FILTER_TIME_ZONE", List("Europe/Berlin", "UTC"), List("Nowhere/City")),
+      ("QUERY_MAX_TIME", List("0s", "1ms", "24d"), List("25d", "-1s")),
+      ("AGGREGATION_STAGES_DENIED", List(List("$where"), List()), List(List("$"), List("")))
+    )
+    rules.foreach { case (key, accepted, refused) =>
+      accepted.foreach(value => assert(isAccepted(key, value), s"$key = $value"))
+      refused.foreach(value => assert(!isAccepted(key, value), s"$key = $value"))
+    }
+  }
+
+  test("one masked value in a list of secrets is enough to refuse it") {
+    val urls = ConfigurationService.getConfig("PLUGINS_URLS").get
+    intercept[MongoCampException](ConfigurationValueService.valueForUpdate(urls, List("https://a.example/x.jar", mask)))
+    assertEquals(ConfigurationValueService.masked("PLUGINS_URLS", List()), List())
+    assertEquals(ConfigurationValueService.masked("PLUGINS_URLS", List("https://a.example/x.jar")), mask)
+    // the text is only special for a secret
+    assertEquals(ConfigurationValueService.valueForUpdate(ConfigurationService.getConfig("CORS_ORIGINS_ALLOWED").get, List(mask)), List(mask))
+  }
+
+  test("a value of the environment and one that is read at the start only cannot be changed") {
+    ConfigurationService.requireChangeable("AUTH_APIKEYLENGTH")
+    System.setProperty("AUTH_APIKEYLENGTH", "33")
+    try {
+      assertEquals(intercept[MongoCampException](ConfigurationService.requireChangeable("AUTH_APIKEYLENGTH")).statusCode.code, 400)
+      assertEquals(ConfigurationService.updateConfig("AUTH_APIKEYLENGTH", 40L), false)
+    }
+    finally System.clearProperty("AUTH_APIKEYLENGTH")
+    assertEquals(intercept[MongoCampException](ConfigurationService.requireChangeable("AUTH_PREFIX")).statusCode.code, 400)
+    assertEquals(intercept[MongoCampException](ConfigurationService.requireChangeable("NO_SUCH_KEY")).statusCode.code, 404)
+    assertEquals(ConfigurationService.updateConfig("NO_SUCH_KEY", "x"), false)
+  }
+
 }
