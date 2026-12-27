@@ -176,4 +176,16 @@ class DocumentExportSuite extends MongoCampBaseServerSuite {
     provider.dao(collection).drop().result()
     provider.dao(big).drop().result()
   }
+
+  test("a negative limit is a bad request") {
+    assertEquals(download("limit=-1")._1, 400)
+  }
+
+  test("a csv of an empty collection without a projection has no column") {
+    provider.dao("exportNoColumns").insertOne(Document("a" -> 1)).result()
+    provider.dao("exportNoColumns").deleteMany(Document()).result()
+    try assertEquals(download("format=csv", name = "exportNoColumns")._2, "\r\n")
+    finally provider.dao("exportNoColumns").drop().result()
+  }
+
 }
