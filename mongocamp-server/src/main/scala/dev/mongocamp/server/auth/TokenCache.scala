@@ -262,12 +262,12 @@ object TokenCache extends LazyLogging {
       val others: Map[String, Any] = Map(keyUserId -> userId, keyToken -> Map("$ne" -> hashToken(newToken)))
       val tooMany                  = tokenCacheDao.count(others).result().toInt - (max - 1)
       if (tooMany > 0) {
-        val kept = (newToken :: replacedToken.toList).map(hashToken)
+        // the replaced token is left out after the search: otherwise the next one, of another client, would be ended for it
         val oldest = tokenCacheDao
-          .find(Map(keyUserId -> userId, keyToken -> Map("$nin" -> kept)), sort = Map(keyValidTo -> 1), limit = tooMany)
+          .find(others, sort = Map(keyValidTo -> 1), limit = tooMany)
           .resultList()
           .map(_.token)
-          .toSet
+          .toSet -- replacedToken.map(hashToken)
         tokensOfUser(userId)
           .filter(
             token => oldest.contains(hashToken(token))
