@@ -30,7 +30,8 @@ object TestDatabaseGuard {
                 name => s"$db.$name"
               )
         )
-      requireTestDatabase(marker.count().result() > 0, collections, sys.env.get(AllowVariable).contains("true"))
+      // a plugin can write to a new container before this check
+      requireTestDatabase(MongoTestServer.isOwnContainer || marker.count().result() > 0, collections, sys.env.get(AllowVariable).contains("true"))
       if (marker.count().result() == 0) marker.insertOne(Map("usedByTests" -> true)).result()
       checked = true
     }

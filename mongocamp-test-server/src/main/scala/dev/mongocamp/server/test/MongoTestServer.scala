@@ -23,6 +23,11 @@ object MongoTestServer extends LazyLogging {
 
   def isRunning: Boolean = running
 
+  private var ownContainer: Boolean = false
+
+  /** The database is a container that was started here, so all of its data is from the tests. */
+  def isOwnContainer: Boolean = ownContainer
+
   def checkForLocalRunningMongoDb(): Unit = {
     if (!running) {
       // no HTTP request: current versions of MongoDB do not answer HTTP on their port anymore
@@ -51,8 +56,10 @@ object MongoTestServer extends LazyLogging {
   def startMongoDatabase(): Unit = {
     checkForLocalRunningMongoDb()
     if (!running) {
-      try
+      try {
         containerConfiguration.start()
+        ownContainer = true
+      }
       catch {
         case _: Throwable =>
       }
