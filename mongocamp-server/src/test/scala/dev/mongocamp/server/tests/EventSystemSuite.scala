@@ -19,7 +19,7 @@ class EventSystemSuite extends FunSuite {
   test("a listener that fails is counted and gets the next event") {
     val before   = FailureCounter.EventListener.count
     val received = new CountDownLatch(1)
-    val listener = EventSystem.startActor(Props(new FailingListener(received)), "failingListener")
+    val listener = EventSystem.startActor(Props(new FailingListener(received)), s"failingListener-${System.nanoTime()}")
     EventSystem.subscribe(listener, classOf[ListenerTestEvent])
     EventSystem.publish(ListenerTestEvent(fails = true))
     EventSystem.publish(ListenerTestEvent(fails = false))
