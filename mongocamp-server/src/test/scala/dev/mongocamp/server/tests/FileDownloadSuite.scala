@@ -64,6 +64,7 @@ class FileDownloadSuite extends MongoCampBaseServerSuite {
   test("a part of a file") {
     val chunk = 255 * 1024
     checkPart("bytes=0-1", 0, 1)
+    checkPart("bytes=5-5", 5, 5)
     checkPart(s"bytes=${chunk - 1}-$chunk", chunk - 1, chunk)
     checkPart(s"bytes=$chunk-${2 * chunk - 1}", chunk, 2 * chunk - 1)
     checkPart("bytes=100-700000", 100, 700000)

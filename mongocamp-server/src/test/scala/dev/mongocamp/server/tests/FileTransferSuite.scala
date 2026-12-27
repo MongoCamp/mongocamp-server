@@ -1,5 +1,10 @@
 package dev.mongocamp.server.tests
 
+import dev.mongocamp.server.ActorHandler
+import org.apache.pekko.actor.ActorSystem
+import org.apache.pekko.stream.scaladsl.Sink
+import org.apache.pekko.stream.scaladsl.Source
+import org.apache.pekko.util.ByteString
 import dev.mongocamp.server.config.DefaultConfigurations
 import dev.mongocamp.server.file.FileTransfers
 import dev.mongocamp.server.file.TransferBudget
@@ -208,6 +213,35 @@ class FileTransferSuite extends MongoCampBaseServerSuite {
     assertEquals(answer.statusCode(), 200)
     assertEquals(answer.body().linesIterator.size, 100)
     assertFree(FileTransfers.downloads)
+  }
+
+  test("a download that nobody reads gives its place back, who reads it later waits for a new one") {
+    val former = FileTransfers.maxTimeToStart
+    FileTransfers.maxTimeToStart = 100.millis
+    try {
+      implicit val system: ActorSystem = ActorHandler.requestActorSystem
+      val source = FileTransfers.download(Source.single(ByteString("text")), isPatient = true, None)
+      assertEquals(FileTransfers.downloads.state.running, 1)
+      assertFree(FileTransfers.downloads)
+      val held    = fill(FileTransfers.downloads)
+      val reading = source.runFold(ByteString.empty)(_ ++ _)
+      eventually("the download does not wait")(FileTransfers.downloads.state.waiting == 1)
+      held.foreach(_.release())
+      assertEquals(result(reading).utf8String, "text")
+      assertFree(FileTransfers.downloads)
+      // one that is read keeps its place beyond this time
+      FileTransfers.download(Source.single(ByteString("text")).concat(Source.never), isPatient = true, None).to(Sink.ignore).run()
+      Thread.sleep(400)
+      assertEquals(FileTransfers.downloads.state.running, 1)
+    }
+    finally FileTransfers.maxTimeToStart = former
+  }
+
+  test("an upload that was ended does not start") {
+    val slot = new FileTransfers.UploadSlot(Some(100), isPatient = true)
+    slot.end()
+    intercept[IllegalStateException](result(slot.start()))
+    assertFree(FileTransfers.uploads)
   }
 
   test("a cancelled download gives its place back") {

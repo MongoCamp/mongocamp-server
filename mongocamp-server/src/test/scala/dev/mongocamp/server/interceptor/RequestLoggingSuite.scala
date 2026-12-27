@@ -19,6 +19,7 @@ class RequestLoggingSuite extends munit.FunSuite {
     assertEquals(RequestLogging.basicUser(header("no-colon")), None)
     assertEquals(RequestLogging.basicUser("Basic %%%"), None)
     assertEquals(RequestLogging.basicUser("Digest abc"), None)
+    assertEquals(RequestLogging.basicUser(header("somebody:password").replace("Basic", "Digest")), None)
     assertEquals(RequestLogging.basicUser(header("a\nb:x")), Some("basic:ab"))
   }
 }
