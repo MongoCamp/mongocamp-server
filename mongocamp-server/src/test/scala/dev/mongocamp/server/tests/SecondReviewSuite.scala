@@ -1,6 +1,7 @@
 package dev.mongocamp.server.tests
 
 import dev.mongocamp.driver.mongodb._
+import dev.mongocamp.server.auth.LoginLimiter
 import dev.mongocamp.server.auth.TokenCache
 import dev.mongocamp.server.config.DefaultConfigurations
 import dev.mongocamp.server.database.MongoDatabase
@@ -74,6 +75,7 @@ class SecondReviewSuite extends MongoCampBaseServerSuite {
     def status(key: String) = send(Method.GET, "/auth/profile", headers = Map("X-AUTH-APIKEY" -> key)).status
     withUser("apiKeyLimit", "test") {
       val key = ok(send(Method.PATCH, "/admin/users/apiKeyLimit/apikey")).json.hcursor.get[String]("value").toOption.get
+      LoginLimiter.clearMemory()
       assertEquals(status(key), 200)
       RateLimitWindow.awaitEnoughTime(7.minutes)
       ConfigurationService.updateConfig(DefaultConfigurations.ConfigKeyRateLimitLoginAddress, "3/7m")
