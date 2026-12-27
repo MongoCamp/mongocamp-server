@@ -31,7 +31,7 @@ class RequestLoggingActorSuite extends MongoCampBaseServerSuite {
 
   // every write is handed to the test, which decides when and how it ends
   private case class Write(ids: List[String], result: Promise[Any]) {
-    def succeed(): Unit = result.success(())
+    def succeed(): Unit                                                              = result.success(())
     def fail(error: Throwable = new IllegalStateException("database is gone")): Unit = result.failure(error)
   }
 
@@ -58,8 +58,8 @@ class RequestLoggingActorSuite extends MongoCampBaseServerSuite {
 
   private def withLimits[T](database: Database, batch: Int = 100, max: Int = 100)(test: ActorRef => T): T =
     withActor(Props(new RequestLoggingActor {
-      override protected def batchSize: Int                                                     = batch
-      override protected def maxEntries: Int                                                    = max
+      override protected def batchSize: Int                                                      = batch
+      override protected def maxEntries: Int                                                     = max
       override protected def insert(entries: Vector[DatabaseRequestLoggingElement]): Future[Any] = database.insert(entries)
     }))(
       (_, actor) => test(actor)
@@ -70,7 +70,8 @@ class RequestLoggingActorSuite extends MongoCampBaseServerSuite {
     val appender = new ListAppender[ILoggingEvent]()
     appender.start()
     logger.addAppender(appender)
-    try test(
+    try
+      test(
         () => appender.list.asScala.toList.map(_.getFormattedMessage)
       )
     finally logger.detachAppender(appender): Unit
