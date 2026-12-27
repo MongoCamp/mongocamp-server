@@ -114,7 +114,8 @@ trait ConfigurationRead extends LazyLogging {
       val envValue = loadEnvValue(configKey)
       if (envValue.isDefined) {
         // the other types are read from their text later
-        if (configType == MongoCampConfiguration.confTypeBoolean) convertStringToValue(envValue.get, configType, configKey) else envValue.get
+        val isBoolean = configType == MongoCampConfiguration.confTypeBoolean || configType == MongoCampConfiguration.confTypeBooleanOption
+        if (isBoolean) convertStringToValue(envValue.get, configType, configKey) else envValue.get
       }
       else {
         try {

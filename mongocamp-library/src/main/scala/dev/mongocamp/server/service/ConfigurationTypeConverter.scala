@@ -12,8 +12,16 @@ import sttp.model.StatusCode
 /** The conversions between the text of the environment, the values of the code and the stored values. */
 private[service] object ConfigurationTypeConverter {
 
+  private val OptionTypes: Map[String, String] = Map(
+    MongoCampConfiguration.confTypeStringOption   -> MongoCampConfiguration.confTypeString,
+    MongoCampConfiguration.confTypeBooleanOption  -> MongoCampConfiguration.confTypeBoolean,
+    MongoCampConfiguration.confTypeDoubleOption   -> MongoCampConfiguration.confTypeDouble,
+    MongoCampConfiguration.confTypeLongOption     -> MongoCampConfiguration.confTypeLong,
+    MongoCampConfiguration.confTypeDurationOption -> MongoCampConfiguration.confTypeDuration
+  )
+
   /** The types that `convertStringToValue` knows. */
-  val TextTypes: Set[String] = Set(
+  val TextTypes: Set[String] = OptionTypes.keySet ++ Set(
     MongoCampConfiguration.confTypeStringList,
     MongoCampConfiguration.confTypeBooleanList,
     MongoCampConfiguration.confTypeDoubleList,
@@ -47,6 +55,8 @@ private[service] object ConfigurationTypeConverter {
       case MongoCampConfiguration.confTypeDouble       => text.toDoubleOption.getOrElse(notConvertible)
       case MongoCampConfiguration.confTypeLong         => text.toLongOption.getOrElse(notConvertible)
       case MongoCampConfiguration.confTypeDuration     => duration(text)
+      // the value of an optional setting is the one of the inner type, there is no Option in the text
+      case optionType if OptionTypes.contains(optionType) => convertStringToValue(stringValue, OptionTypes(optionType), key)
     }
   }
 

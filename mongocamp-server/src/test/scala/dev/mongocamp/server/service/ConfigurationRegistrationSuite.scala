@@ -5,11 +5,13 @@ import dev.mongocamp.driver.mongodb._
 import dev.mongocamp.server.database.ConfigDao
 import dev.mongocamp.server.event.config.ConfigRegisterEvent
 import dev.mongocamp.server.event.Event
+import dev.mongocamp.server.exception.MongoCampException
 import dev.mongocamp.server.test.MongoCampBaseServerSuite
 import dev.mongocamp.server.tests.EventQueue
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 import java.util.UUID
+import scala.concurrent.duration._
 
 class ConfigurationRegistrationSuite extends MongoCampBaseServerSuite {
 
@@ -157,4 +159,63 @@ class ConfigurationRegistrationSuite extends MongoCampBaseServerSuite {
     finally remove(key)
   }
 
+  private def withEnv[A](key: String, text: String)(body: => A): A = {
+    System.setProperty(key, text)
+    try body
+    finally System.clearProperty(key)
+  }
+
+  test("an environment variable of an optional setting is read like the inner type") {
+    def read(configType: String, text: String): Any = {
+      val key = uniqueKey
+      try
+        withEnv(key, text) {
+          ConfigurationService.registerConfig(key, configType)
+          ConfigurationService.getConfigValue[Any](key)
+        }
+      finally remove(key)
+    }
+    assertEquals(read("Option[String]", "a"), Some("a"): Any)
+    assertEquals(read("Option[Boolean]", " TRUE "), Some(true): Any)
+    assertEquals(read("Option[Double]", "1.5"), Some(1.5): Any)
+    assertEquals(read("Option[Long]", "42"), Some(42L): Any)
+    assertEquals(read("Option[Duration]", "15 seconds"), Some(15.seconds): Any)
+  }
+
+  test("an environment variable replaces the stored value of an optional setting") {
+    val key = uniqueKey
+    try {
+      ConfigurationService.registerConfig(key, "Option[Long]", Some(1L))
+      withEnv(key, "7") {
+        ConfigurationService.checkAndUpdateWithEnv(key)
+        assertEquals(ConfigurationService.getConfigValue[Option[Long]](key), Some(7L))
+      }
+    }
+    finally remove(key)
+  }
+
+  test("a wrong text for an optional setting is refused like one for the inner type, and nothing is stored") {
+    val key = uniqueKey
+    try
+      withEnv(key, "abc") {
+        List("Boolean", "Double", "Long", "Duration").foreach {
+          inner =>
+            val expected = intercept[MongoCampException](ConfigurationService.registerConfig(key, inner))
+            val error    = intercept[MongoCampException](ConfigurationService.registerConfig(key, s"Option[$inner]"))
+            assertEquals((error.getMessage, error.statusCode), (expected.getMessage, expected.statusCode))
+        }
+        assertEquals(ConfigurationService.getConfigFromDatabase(key), None)
+      }
+    finally remove(key)
+  }
+
+  test("an optional boolean of the start is read from the environment as a boolean") {
+    val key = uniqueKey
+    try
+      withEnv(key, "true") {
+        ConfigurationService.registerNonPersistentConfig(key, "Option[Boolean]")
+        assertEquals(ConfigurationService.getConfigValue[Option[Boolean]](key): Any, Some(true): Any)
+      }
+    finally ConfigurationRegistry.nonPersistentConfigs.remove(key)
+  }
 }
