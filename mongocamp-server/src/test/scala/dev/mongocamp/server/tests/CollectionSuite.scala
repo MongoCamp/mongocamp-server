@@ -246,4 +246,12 @@ class CollectionSuite extends MongoCampBaseServerSuite {
     }
     assertEquals(MongoDatabase.databaseProvider.dao("mc_users").count().result(), users)
   }
+
+  test("the details of a collection are only in the answer if they are asked for") {
+    def details(includeDetails: Boolean) =
+      executeRequestToResponse(collectionApi.getCollectionInformation("", "", adminBearerToken, "")("accounts", Some(includeDetails))).map
+    assertEquals(details(false), Map.empty[String, Any])
+    assert(details(true).nonEmpty)
+  }
+
 }
