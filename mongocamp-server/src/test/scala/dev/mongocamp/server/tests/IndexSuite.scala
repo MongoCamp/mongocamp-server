@@ -1,6 +1,6 @@
 package dev.mongocamp.server.tests
-import dev.mongocamp.driver.mongodb.GenericObservable
 import dev.mongocamp.driver.mongodb._
+import dev.mongocamp.driver.mongodb.GenericObservable
 import dev.mongocamp.server.database.MongoDatabase
 import dev.mongocamp.server.test.client.api.IndexApi
 import dev.mongocamp.server.test.client.model.IndexCreateRequest

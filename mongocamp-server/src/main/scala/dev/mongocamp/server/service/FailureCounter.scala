@@ -13,8 +13,8 @@ enum FailureCounter(val metricName: String, val description: String) {
   case EventReceive    extends FailureCounter("event.receive", "Events of other instances that could not be read")
   case EventListener   extends FailureCounter("event.listener", "Errors of plugins while they handled an event")
 
-  case Login           extends FailureCounter("login", "Refused logins and api keys (wrong password, unknown user or key)")
-  case LoginLimit      extends FailureCounter("login.limit", "Logins that were refused because of too many failures")
+  case Login      extends FailureCounter("login", "Refused logins and api keys (wrong password, unknown user or key)")
+  case LoginLimit extends FailureCounter("login.limit", "Logins that were refused because of too many failures")
 
   private val counter = new LongAdder()
 

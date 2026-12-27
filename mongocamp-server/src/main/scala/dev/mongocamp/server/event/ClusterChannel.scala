@@ -21,8 +21,8 @@ private[event] object ClusterChannel {
 
   private val Alone = "<PING num_discovery_runs=\"3\"/>"
 
-  /** The configuration of the server. TCP has no multicast, so other instances are only found by their names. TCPPING needs a fixed port, without names the port
-    * is any free one.
+  /** The configuration of the server. TCP has no multicast, so other instances are only found by their names. TCPPING needs a fixed port, without names the
+    * port is any free one.
     */
   def serverConfig(): String = {
     val config = Resource.getAsString("jgroups.xml")

@@ -1,15 +1,15 @@
 package dev.mongocamp.server.tests
 
 import better.files.File
-import dev.mongocamp.server.exception.MongoCampException
-import dev.mongocamp.server.service.FileLinkService
 import dev.mongocamp.driver.mongodb._
 import dev.mongocamp.server.config.DefaultConfigurations
 import dev.mongocamp.server.database.MongoDatabase
 import dev.mongocamp.server.database.TestAdditions
+import dev.mongocamp.server.exception.MongoCampException
 import dev.mongocamp.server.file.GridFsFileAdapter
 import dev.mongocamp.server.interceptor.RequestLogging
 import dev.mongocamp.server.service.ConfigurationService
+import dev.mongocamp.server.service.FileLinkService
 import dev.mongocamp.server.test.MongoCampBaseServerSuite
 import dev.mongocamp.server.test.TestServer
 import io.circe.parser.parse
@@ -29,9 +29,9 @@ class FileLinkSuite extends MongoCampBaseServerSuite {
   private val OtherBucket = "file-links-other"
 
   private case class Answer(status: Int, body: String, headers: Map[String, String]) {
-    lazy val json: Json              = parse(body).getOrElse(Json.Null)
-    def text(field: String): String  = json.hcursor.get[String](field).getOrElse(fail(s"$field is missing in $body"))
-    def errorCode: Option[String]    = headers.get("x-error-code")
+    lazy val json: Json             = parse(body).getOrElse(Json.Null)
+    def text(field: String): String = json.hcursor.get[String](field).getOrElse(fail(s"$field is missing in $body"))
+    def errorCode: Option[String]   = headers.get("x-error-code")
   }
 
   private lazy val fileId = store(Bucket, "content of the file")
@@ -45,9 +45,21 @@ class FileLinkSuite extends MongoCampBaseServerSuite {
   private def send(method: Method, path: String, body: Option[String] = None, login: Boolean = true, headers: Map[String, String] = Map()): Answer = {
     val request  = basicRequest.method(method, Uri.unsafeParse(TestServer.serverBaseUrl + path)).headers(headers)
     val withUser = if (login) request.header("Authorization", s"Bearer $adminBearerToken") else request
-    val withBody = body.map(text => withUser.body(text).contentType("application/json")).getOrElse(withUser)
+    val withBody = body
+      .map(
+        text => withUser.body(text).contentType("application/json")
+      )
+      .getOrElse(withUser)
     val response = TestAdditions.backend.send(withBody.response(asStringAlways))
-    Answer(response.code.code, response.body, response.headers.map(h => h.name.toLowerCase -> h.value).toMap)
+    Answer(
+      response.code.code,
+      response.body,
+      response.headers
+        .map(
+          h => h.name.toLowerCase -> h.value
+        )
+        .toMap
+    )
   }
 
   private def linkOf(bucket: String, id: String, body: Option[String] = None): Answer =
@@ -56,7 +68,10 @@ class FileLinkSuite extends MongoCampBaseServerSuite {
   private def open(url: String, headers: (String, String)*): Answer = send(Method.GET, url, login = false, headers = headers.toMap)
 
   override def afterAll(): Unit = {
-    for (bucket <- List(Bucket, OtherBucket); name <- List("files", "chunks")) MongoDatabase.databaseProvider.dao(s"$bucket.$name").drop().result()
+    for {
+      bucket <- List(Bucket, OtherBucket)
+      name   <- List("files", "chunks")
+    } MongoDatabase.databaseProvider.dao(s"$bucket.$name").drop().result()
     // the salts, other suites count the collections
     MongoDatabase.databaseProvider.dao(MongoDatabase.CollectionNameFileLinks).drop().result()
     super.afterAll()
@@ -83,11 +98,12 @@ class FileLinkSuite extends MongoCampBaseServerSuite {
       assertEquals(link.status, 200, s"$body: ${link.body}")
       Instant.parse(link.text("expiresAt")).getEpochSecond - Instant.now().getEpochSecond
     }
-    List("""{"expiresIn":600}""" -> 600, """{"expiresIn":"600"}""" -> 600, """{"expiresIn":"2h"}""" -> 7200, """{"expiresIn":"7d"}""" -> 604800, "{}" -> 3600).foreach {
-      case (body, expected) =>
-        val seconds = secondsOf(body)
-        assert(seconds > expected - 60 && seconds <= expected, s"$body: $seconds")
-    }
+    List("""{"expiresIn":600}""" -> 600, """{"expiresIn":"600"}""" -> 600, """{"expiresIn":"2h"}""" -> 7200, """{"expiresIn":"7d"}""" -> 604800, "{}" -> 3600)
+      .foreach {
+        case (body, expected) =>
+          val seconds = secondsOf(body)
+          assert(seconds > expected - 60 && seconds <= expected, s"$body: $seconds")
+      }
     List("0", "-5", "\"0s\"", "\"8d\"", "604801", "\"Inf\"", "\"soon\"", "true", "1e400", "\"99999999999999999999\"", "0.5").foreach {
       value =>
         val link = linkOf(Bucket, fileId, Some(s"""{"expiresIn":$value}"""))
@@ -106,12 +122,12 @@ class FileLinkSuite extends MongoCampBaseServerSuite {
   }
 
   test("a changed link is refused") {
-    val token                   = linkOf(Bucket, fileId).text("token")
-    val Array(payload, signed)  = token.split('.')
-    val otherFile               = store(Bucket, "secret")
-    def encoded(text: String)   = Base64.getUrlEncoder.withoutPadding().encodeToString(text.getBytes(UTF_8))
-    val decoded                 = new String(Base64.getUrlDecoder.decode(payload), UTF_8)
-    val changedSignature        = (if (signed.head == 'A') "B" else "A") + signed.tail
+    val token                  = linkOf(Bucket, fileId).text("token")
+    val Array(payload, signed) = token.split('.')
+    val otherFile              = store(Bucket, "secret")
+    def encoded(text: String)  = Base64.getUrlEncoder.withoutPadding().encodeToString(text.getBytes(UTF_8))
+    val decoded                = new String(Base64.getUrlDecoder.decode(payload), UTF_8)
+    val changedSignature       = (if (signed.head == 'A') "B" else "A") + signed.tail
     List(
       s"${encoded(decoded.replace(fileId, otherFile))}.$signed",
       s"${encoded(decoded.replaceAll("\"exp\":\\d+", "\"exp\":99999999999"))}.$signed",
@@ -169,8 +185,8 @@ class FileLinkSuite extends MongoCampBaseServerSuite {
 
   test("a bucket with the same name in another database has its own links") {
     def token(bucket: String) = FileLinkService.create(bucket, fileId, None).token
-    val here  = token(Bucket)
-    val there = token(s"geodata:$Bucket")
+    val here                  = token(Bucket)
+    val there                 = token(s"geodata:$Bucket")
     assertEquals(FileLinkService.verify(here).bucket, Bucket)
     FileLinkService.revokeAll(s"geodata:$Bucket")
     assertEquals(FileLinkService.verify(here).bucket, Bucket)

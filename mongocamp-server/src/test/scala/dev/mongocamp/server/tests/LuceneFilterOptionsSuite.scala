@@ -17,7 +17,9 @@ class LuceneFilterOptionsSuite extends MongoCampBaseServerSuite {
   private val timeZoneKey = "FILTER_TIME_ZONE"
 
   private def send(method: Method, path: String, params: Map[String, String] = Map(), body: Option[String] = None): (Int, String) = {
-    val request  = basicRequest.method(method, uri"${TestServer.serverBaseUrl}".addPath(path.split('/').toList).addParams(params)).header("Authorization", "Bearer " + adminBearerToken)
+    val request = basicRequest
+      .method(method, uri"${TestServer.serverBaseUrl}".addPath(path.split('/').toList).addParams(params))
+      .header("Authorization", "Bearer " + adminBearerToken)
     val response = TestAdditions.backend.send(body.map(request.body(_).contentType("application/json")).getOrElse(request))
     (response.code.code, response.body.fold(identity, identity))
   }
@@ -58,7 +60,7 @@ class LuceneFilterOptionsSuite extends MongoCampBaseServerSuite {
   }
 
   test("every route with a filter has filterCaseInsensitive") {
-    val filter = "name:B*"
+    val filter                       = "name:B*"
     def params(insensitive: Boolean) = Map("filter" -> filter, "filterCaseInsensitive" -> insensitive.toString)
     def flag(insensitive: Boolean)   = Map("filterCaseInsensitive" -> insensitive.toString)
     List(true -> 2, false -> 1).foreach {
@@ -67,8 +69,12 @@ class LuceneFilterOptionsSuite extends MongoCampBaseServerSuite {
         assertEquals(keysOf(send(Method.POST, documents("/search"), flag(insensitive), Some(s"""{"filter":"$filter"}""")), "search").size, expected)
         assertEquals(keysOf(send(Method.GET, documents("/export"), params(insensitive) + ("format" -> "json")), "export").size, expected)
         val aggregation = s"""{"pipeline":[{"stage":"sort","value":{"key":1}}],"allowDiskUse":false}"""
-        assertEquals(keysOf(send(Method.POST, s"mongodb/collections/$collection/aggregate", params(insensitive), Some(aggregation)), "aggregate").size, expected)
-        val copied = send(Method.POST, s"mongodb/collections/$collection/copy", flag(insensitive), Some(s"""{"target":"$copy","filter":"$filter","dropTarget":true}"""))
+        assertEquals(
+          keysOf(send(Method.POST, s"mongodb/collections/$collection/aggregate", params(insensitive), Some(aggregation)), "aggregate").size,
+          expected
+        )
+        val copied =
+          send(Method.POST, s"mongodb/collections/$collection/copy", flag(insensitive), Some(s"""{"target":"$copy","filter":"$filter","dropTarget":true}"""))
         assertEquals(json(copied._2).hcursor.get[Int]("count").toOption, Some(expected), s"copy ${copied._2}")
         val updated = send(Method.PATCH, documents("/many/update"), params(insensitive), Some("""{"document":{"touched":true},"filter":{}}"""))
         assertEquals(json(updated._2).hcursor.get[Int]("matchedCount").toOption, Some(expected), s"update ${updated._2}")

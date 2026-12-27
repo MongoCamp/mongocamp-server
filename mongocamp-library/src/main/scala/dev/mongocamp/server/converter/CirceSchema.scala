@@ -51,11 +51,11 @@ object CirceSchema {
     var index    = 0
     while (index < json.length && depth <= MaxJsonDepth) {
       json.charAt(index) match {
-        case '\\' if inString        => index += 1
-        case '"'                     => inString = !inString
-        case '[' | '{' if !inString  => depth += 1
-        case ']' | '}' if !inString  => depth -= 1
-        case _                       =>
+        case '\\' if inString       => index += 1
+        case '"'                    => inString = !inString
+        case '[' | '{' if !inString => depth += 1
+        case ']' | '}' if !inString => depth -= 1
+        case _                      =>
       }
       index += 1
     }

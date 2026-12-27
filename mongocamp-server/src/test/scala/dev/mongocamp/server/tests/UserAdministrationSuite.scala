@@ -67,13 +67,21 @@ class UserAdministrationSuite extends MongoCampBaseServerSuite {
   }
 
   test("a disabled admin does not count as the last one") {
-    val adminRole = holder.findUser(TestAdditions.adminUser).roles.find(name => holder.findRole(name).exists(_.isAdmin)).get
+    val adminRole = holder
+      .findUser(TestAdditions.adminUser)
+      .roles
+      .find(
+        name => holder.findRole(name).exists(_.isAdmin)
+      )
+      .get
     withUser("administrationDisabled", List(adminRole)) {
       // the tests have another admin with an api key
       val others = Map("roles" -> adminRole, "userId" -> Map("$ne" -> TestAdditions.adminUser), "disabled" -> Map("$ne" -> true))
       val ids    = users.find(others).resultList().flatMap(_.get("userId")).map(_.asString().getValue)
       assert(ids.contains("administrationDisabled"))
-      ids.foreach(id => users.updateOne(Map("userId" -> id), Map("$set" -> Map("disabled" -> true))).result())
+      ids.foreach(
+        id => users.updateOne(Map("userId" -> id), Map("$set" -> Map("disabled" -> true))).result()
+      )
       try {
         assertEquals(refused(holder.updateUsersRoles(TestAdditions.adminUser, Nil))._1, 409)
         assertEquals(refused(holder.deleteUser(TestAdditions.adminUser))._1, 409)
@@ -81,7 +89,10 @@ class UserAdministrationSuite extends MongoCampBaseServerSuite {
         val role = holder.findRole(adminRole).get
         assertEquals(holder.updateRole(adminRole, UpdateRoleRequest(isAdmin = true, role.collectionGrants)), role)
       }
-      finally ids.foreach(id => users.updateOne(Map("userId" -> id), Map("$unset" -> Map("disabled" -> ""))).result())
+      finally
+        ids.foreach(
+          id => users.updateOne(Map("userId" -> id), Map("$unset" -> Map("disabled" -> ""))).result()
+        )
     }
   }
 

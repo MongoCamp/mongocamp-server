@@ -214,9 +214,9 @@ class CollectionApi(baseUrl: String) extends ClientCirceSchema {
 
   /** List the Fields in a given collection
     *
-    * Expected answers: code 200 : SchemaAnalysis () code 400 : String (Invalid value for: query parameter sampleSize, Invalid value for: query parameter
-    * depth) code 0 : ErrorDescription () Headers : x-error-code - Error Code x-error-message - Message of the MongoCampException x-error-additional-info -
-    * Additional information for the MongoCampException
+    * Expected answers: code 200 : SchemaAnalysis () code 400 : String (Invalid value for: query parameter sampleSize, Invalid value for: query parameter depth)
+    * code 0 : ErrorDescription () Headers : x-error-code - Error Code x-error-message - Message of the MongoCampException x-error-additional-info - Additional
+    * information for the MongoCampException
     *
     * Available security schemes: httpAuth1 (http) httpAuth (http) apiKeyAuth (apiKey)
     *

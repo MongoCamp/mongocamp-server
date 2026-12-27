@@ -11,8 +11,8 @@ object PaginationResult {
     val rowsPerPage = pagingInfo.rowsPerPage.getOrElse(PagingFunctions.DefaultRowsPerPage)
     val page        = pagingInfo.page.getOrElse(1L)
     PagingCheck.check(rowsPerPage, page)
-    val count       = list.size
-    val fromList    = list.slice(((page - 1) * rowsPerPage).toInt, (page * rowsPerPage).toInt)
+    val count    = list.size
+    val fromList = list.slice(((page - 1) * rowsPerPage).toInt, (page * rowsPerPage).toInt)
     (fromList, PaginationInfo(count, rowsPerPage, page))
   }
 

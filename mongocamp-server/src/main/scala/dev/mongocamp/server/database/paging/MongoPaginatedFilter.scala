@@ -38,7 +38,12 @@ case class MongoPaginatedFilter[A <: Any](dao: MongoDAO[A], filter: Bson = Map()
     val skip               = (page - 1) * rows
     val (count, documents) = read(rows, withCount, memory)(_.find[RawBsonDocument](filter).sort(sort).projection(projection).skip(skip.toInt))
     val paginationInfo     = count.map(PaginationInfo(_, rows, page)).getOrElse(PaginationInfo(None, rows, Some(page), None))
-    PaginationResult(documents.map(document => dao.documentToObject(Document(PageReader.decode(document)), decoder)), paginationInfo)
+    PaginationResult(
+      documents.map(
+        document => dao.documentToObject(Document(PageReader.decode(document)), decoder)
+      ),
+      paginationInfo
+    )
   }
 
   /** @param token
@@ -49,14 +54,19 @@ case class MongoPaginatedFilter[A <: Any](dao: MongoDAO[A], filter: Bson = Map()
     val cursor     = PagingCursor(sort.toBsonDocument)
     val pageFilter = if (token.isEmpty) filter else Filters.and(filter, cursor.filterAfter(token))
     // the database gives the sort values of a document, also if the projection does not have these fields
-    val fields                    = Projections.fields(projection, Projections.meta(SortValues, "sortKey"))
-    val (count, documents)        = read(rows, withCount, memory)(_.find[RawBsonDocument](pageFilter).sort(cursor.sort).projection(fields))
-    val contents                  = documents.map(PageReader.decode)
-    val sortValues                = contents.map(_.remove(SortValues).asArray())
-    val next                      = Option.when(contents.size == rows)(cursor.token(sortValues.last))
-    val all                       = count.map(PaginationInfo(_, rows, 1))
-    val paginationInfo            = PaginationInfo(count, rows, None, all.flatMap(_.pagesCount), next)
-    PaginationResult(contents.map(content => dao.documentToObject(Document(content), decoder)), paginationInfo)
+    val fields             = Projections.fields(projection, Projections.meta(SortValues, "sortKey"))
+    val (count, documents) = read(rows, withCount, memory)(_.find[RawBsonDocument](pageFilter).sort(cursor.sort).projection(fields))
+    val contents           = documents.map(PageReader.decode)
+    val sortValues         = contents.map(_.remove(SortValues).asArray())
+    val next               = Option.when(contents.size == rows)(cursor.token(sortValues.last))
+    val all                = count.map(PaginationInfo(_, rows, 1))
+    val paginationInfo     = PaginationInfo(count, rows, None, all.flatMap(_.pagesCount), next)
+    PaginationResult(
+      contents.map(
+        content => dao.documentToObject(Document(content), decoder)
+      ),
+      paginationInfo
+    )
   }
 
   /** The database counts and reads the page at the same time, both can take long without an index for the filter. */

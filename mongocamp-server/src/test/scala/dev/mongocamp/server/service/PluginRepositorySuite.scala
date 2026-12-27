@@ -65,7 +65,12 @@ class PluginRepositorySuite extends FunSuite {
   test("the password of a repository can contain : and @") {
     def loginOf(text: String) = {
       val repository = dev.mongocamp.server.plugin.coursier.Repository.mvn(text)
-      (repository.root, repository.authentication.map(login => (login.userOpt.getOrElse(""), login.passwordOpt.getOrElse(""))))
+      (
+        repository.root,
+        repository.authentication.map(
+          login => (login.userOpt.getOrElse(""), login.passwordOpt.getOrElse(""))
+        )
+      )
     }
     assertEquals(loginOf("user:pass@https://repo.example.com/maven"), ("https://repo.example.com/maven", Some(("user", "pass"))))
     assertEquals(loginOf("user:p@ss:w@rd@https://repo.example.com/maven"), ("https://repo.example.com/maven", Some(("user", "p@ss:w@rd"))))

@@ -33,9 +33,9 @@ class TransferBudget(
 ) {
 
   private class Part(val size: Long) {
-    var used: Long                           = 0
-    val waiting: mutable.Queue[Reservation]  = mutable.Queue()
-    def hasPlace(bytes: Long): Boolean       = used == 0 || used + bytes <= size
+    var used: Long                          = 0
+    val waiting: mutable.Queue[Reservation] = mutable.Queue()
+    def hasPlace(bytes: Long): Boolean      = used == 0 || used + bytes <= size
   }
 
   private val forSmall        = new Part(total / 4)
@@ -46,9 +46,9 @@ class TransferBudget(
   private val smallUpTo: Long = largest / 4
 
   class Reservation private[TransferBudget] (private var bytes: Long) {
-    private[TransferBudget] val isSmall                           = bytes <= smallUpTo
-    private[TransferBudget] val promise                           = Promise[Unit]()
-    private[TransferBudget] var usedPart: Option[Part]            = None
+    private[TransferBudget] val isSmall                             = bytes <= smallUpTo
+    private[TransferBudget] val promise                             = Promise[Unit]()
+    private[TransferBudget] var usedPart: Option[Part]              = None
     private[TransferBudget] var timeout: Option[ScheduledFuture[?]] = None
 
     /** Fails with `503` if there is no place in time. */
@@ -103,9 +103,8 @@ class TransferBudget(
     else if (waitingCount >= waitingMax || maxWait.toMillis <= 0) refuse(reservation)
     else {
       queue.enqueue(reservation)
-      reservation.timeout = Some(
-        TransferBudget.timer.schedule((() => synchronized(if (stopWaiting(reservation)) refused += 1)): Runnable, maxWait.toMillis, TimeUnit.MILLISECONDS)
-      )
+      reservation.timeout =
+        Some(TransferBudget.timer.schedule((() => synchronized(if (stopWaiting(reservation)) refused += 1)): Runnable, maxWait.toMillis, TimeUnit.MILLISECONDS))
     }
     reservation
   }
@@ -168,12 +167,7 @@ object TransferBudget {
   private def busy: MongoCampException = busy("too many transfers of files at the same time, try again later", ErrorCodes.tooManyTransfers)
 
   private[server] def busy(message: String, errorCode: Int): MongoCampException =
-    MongoCampException(
-      message,
-      StatusCode.ServiceUnavailable,
-      errorCode,
-      retryAfterSeconds = Some(RetryAfterSeconds)
-    )
+    MongoCampException(message, StatusCode.ServiceUnavailable, errorCode, retryAfterSeconds = Some(RetryAfterSeconds))
 
   private[file] lazy val timer: ScheduledThreadPoolExecutor = {
     val executor = new ScheduledThreadPoolExecutor(1, Thread.ofPlatform().daemon().name("mongocamp-transfer-timer").factory())

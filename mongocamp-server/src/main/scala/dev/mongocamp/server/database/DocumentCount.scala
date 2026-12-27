@@ -37,8 +37,11 @@ object DocumentCount {
   }
 
   private def contains(value: BsonValue): Boolean = value match {
-    case document: BsonDocument => document.asScala.exists(entry => OnlyInFind.contains(entry._1) || contains(entry._2))
-    case array: BsonArray       => array.asScala.exists(contains)
-    case _                      => false
+    case document: BsonDocument =>
+      document.asScala.exists(
+        entry => OnlyInFind.contains(entry._1) || contains(entry._2)
+      )
+    case array: BsonArray => array.asScala.exists(contains)
+    case _                => false
   }
 }

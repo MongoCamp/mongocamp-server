@@ -16,7 +16,8 @@ object FilterOperatorGuard {
     val denied = deniedOperators
     if (denied.nonEmpty) {
       AggregationPipelineGuard.scan(values) {
-        name => if (denied.contains(name)) throw MongoCampException.forbiddenException(s"the operator $name is not allowed in a filter", ErrorCodes.forbiddenStage)
+        name =>
+          if (denied.contains(name)) throw MongoCampException.forbiddenException(s"the operator $name is not allowed in a filter", ErrorCodes.forbiddenStage)
       }
     }
   }

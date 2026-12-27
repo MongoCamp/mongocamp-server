@@ -7,7 +7,11 @@ object FieldList {
 
   /** A leading `-` sorts descending. */
   def sort(fields: List[String]): Map[String, Any] =
-    SeqMap.from(fields.map(field => if (field.startsWith("-")) field.substring(1) -> -1 else field -> 1))
+    SeqMap.from(
+      fields.map(
+        field => if (field.startsWith("-")) field.substring(1) -> -1 else field -> 1
+      )
+    )
 
   def projection(fields: List[String]): Map[String, Any] = SeqMap.from(fields.map(_ -> 1))
 }

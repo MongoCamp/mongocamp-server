@@ -23,9 +23,8 @@ object HttpServer extends LazyLogging {
       .prependInterceptor(RequestInterceptor.transformServerRequest {
         request =>
           val requestContext = request.underlying.asInstanceOf[RequestContext]
-          val changedContext = requestContext.withRequest(
-            UploadWriteBack.prepare(requestContext.request).addAttribute(requestIdAttributeKey, SecureRandomText.alphanumeric(10))
-          )
+          val changedContext =
+            requestContext.withRequest(UploadWriteBack.prepare(requestContext.request).addAttribute(requestIdAttributeKey, SecureRandomText.alphanumeric(10)))
           Future.successful(request.withUnderlying(changedContext))
       })
       // the exception handler is added as the last (innermost) interceptor, so that its responses also get the headers of the other interceptors (cors, server, request id)

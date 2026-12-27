@@ -6,7 +6,7 @@ import scala.jdk.CollectionConverters._
 import scala.util.Try
 
 class ClassGraphService extends LazyLogging {
-  private var classIndex: ClassIndex                      = _
+  private var classIndex: ClassIndex                    = _
   private var registeredClassLoaders: List[ClassLoader] = List.empty
 
   private def scan(): ClassIndex = {
@@ -77,8 +77,8 @@ class ClassGraphService extends LazyLogging {
     registerClassLoaders(clazz.getClassLoader)
   }
 
-  /** Registers the class loader and its parents. A scan takes about a second: it is only done again, with the next lookup, if there is a class loader that is not
-    * part of the index yet. The system class loader and its parents are part of every scan.
+  /** Registers the class loader and its parents. A scan takes about a second: it is only done again, with the next lookup, if there is a class loader that is
+    * not part of the index yet. The system class loader and its parents are part of every scan.
     */
   def registerClassLoaders(classLoader: ClassLoader): Unit = synchronized {
     val known           = withParents(ClassLoader.getSystemClassLoader) ++ registeredClassLoaders
@@ -89,7 +89,11 @@ class ClassGraphService extends LazyLogging {
     }
   }
 
-  private def withParents(classLoader: ClassLoader): List[ClassLoader] = List.unfold(Option(classLoader))(_.map(c => (c, Option(c.getParent))))
+  private def withParents(classLoader: ClassLoader): List[ClassLoader] = List.unfold(Option(classLoader))(
+    _.map(
+      c => (c, Option(c.getParent))
+    )
+  )
 
   def getClassListByInterfaceName(className: String): List[Class[_]] = {
     getClassIndex().subTypesOf(className).asScala.toList.map(loadClass)
@@ -119,7 +123,9 @@ class ClassGraphService extends LazyLogging {
           try Some(Class.forName(className, false, classLoader))
           catch { case _: ClassNotFoundException => None }
       )
-      .collectFirst { case Some(clazz) => clazz }
+      .collectFirst {
+        case Some(clazz) => clazz
+      }
       .getOrElse(throw new ClassNotFoundException(className))
   }
 

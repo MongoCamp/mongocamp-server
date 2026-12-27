@@ -39,8 +39,8 @@ object FormerDocuments extends LazyLogging {
 
   private val codec = new BsonDocumentCodec()
 
-  /** Reads the documents, runs `write` and calls `publish` for every part with the result of the write and the documents. Without a document there is one
-    * empty part.
+  /** Reads the documents, runs `write` and calls `publish` for every part with the result of the write and the documents. Without a document there is one empty
+    * part.
     *
     * @param isRead
     *   false if nobody reads the events, then the documents are not read either

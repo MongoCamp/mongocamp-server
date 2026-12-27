@@ -49,7 +49,11 @@ object JobPlugin extends ServerPlugin with LazyLogging {
     val connectionAuthDb   = configRead.getConfigValue[String](DefaultConfigurations.ConfigKeyConnectionAuthDb)
     val connectionUri      = MongoDatabase.connectionUri
     val settingsUrl        = s"jdbc:mongodb://$connectionHost:$connectionPort/$connectionDatabase?authSource=${URLEncoder.encode(connectionAuthDb, UTF_8)}"
-    val jdbcUrl            = connectionUri.map(uri => s"jdbc:$uri").getOrElse(settingsUrl)
+    val jdbcUrl = connectionUri
+      .map(
+        uri => s"jdbc:$uri"
+      )
+      .getOrElse(settingsUrl)
     // the login is a part of the uri
     def login(key: String) = if (connectionUri.isDefined) "" else configRead.getConfigValue[Option[String]](key).getOrElse("")
     val userName           = login(DefaultConfigurations.ConfigKeyConnectionUsername)
@@ -95,8 +99,16 @@ object JobPlugin extends ServerPlugin with LazyLogging {
     var priority: Int                = Int.MaxValue
     var triggerCron: String          = ""
     if (schedulerTriggerList.nonEmpty) {
-      nextFireTime = schedulerTriggerList.flatMap(trigger => Option(trigger.getNextFireTime)).minOption
-      lastFireTime = schedulerTriggerList.flatMap(trigger => Option(trigger.getPreviousFireTime)).maxOption
+      nextFireTime = schedulerTriggerList
+        .flatMap(
+          trigger => Option(trigger.getNextFireTime)
+        )
+        .minOption
+      lastFireTime = schedulerTriggerList
+        .flatMap(
+          trigger => Option(trigger.getPreviousFireTime)
+        )
+        .maxOption
       priority = schedulerTriggerList.map(_.getPriority).min
       // the description is the expression as it was sent, triggers written before 2.0 have none
       triggerCron = schedulerTriggerList

@@ -1,14 +1,14 @@
 package dev.mongocamp.server
 
 import com.typesafe.scalalogging.LazyLogging
-import dev.mongocamp.server.exception.MongoCampException
-import dev.mongocamp.server.file.FileTransfers
-import dev.mongocamp.server.file.RequestMemory
 import dev.mongocamp.server.config.DefaultConfigurations
 import dev.mongocamp.server.event.server.PluginLoadedEvent
 import dev.mongocamp.server.event.EventSystem
 import dev.mongocamp.server.exception.ErrorDefinition
 import dev.mongocamp.server.exception.ErrorDescription
+import dev.mongocamp.server.exception.MongoCampException
+import dev.mongocamp.server.file.FileTransfers
+import dev.mongocamp.server.file.RequestMemory
 import dev.mongocamp.server.interceptor.cors.CorsPreflight
 import dev.mongocamp.server.plugin.RoutesPlugin
 import dev.mongocamp.server.route._
@@ -17,8 +17,6 @@ import dev.mongocamp.server.service.ConfigurationService
 import dev.mongocamp.server.service.ReflectionService
 import io.circe.generic.auto._
 import io.circe.syntax._
-import org.apache.pekko.http.scaladsl.server.Directives.mapRequest
-import org.apache.pekko.http.scaladsl.server.Directives.mapRouteResultFuture
 import org.apache.pekko.actor.ActorSystem
 import org.apache.pekko.http.scaladsl.model.ContentTypes
 import org.apache.pekko.http.scaladsl.model.HttpEntity
@@ -32,6 +30,8 @@ import org.apache.pekko.http.scaladsl.server.Directives.extract
 import org.apache.pekko.http.scaladsl.server.Directives.extractRequest
 import org.apache.pekko.http.scaladsl.server.Directives.handleExceptions
 import org.apache.pekko.http.scaladsl.server.Directives.handleRejections
+import org.apache.pekko.http.scaladsl.server.Directives.mapRequest
+import org.apache.pekko.http.scaladsl.server.Directives.mapRouteResultFuture
 import org.apache.pekko.http.scaladsl.server.Directives.reject
 import org.apache.pekko.http.scaladsl.server.Directives.withExecutionContext
 import org.apache.pekko.http.scaladsl.server.Directives.withRequestTimeout
@@ -48,10 +48,10 @@ import scala.concurrent.duration.Duration
 import scala.concurrent.Await
 import scala.concurrent.ExecutionContext
 import scala.concurrent.Future
-import sttp.model.HeaderNames
 import scala.util.Success
 import sttp.capabilities.pekko.PekkoStreams
 import sttp.capabilities.WebSockets
+import sttp.model.HeaderNames
 import sttp.tapir.server.ServerEndpoint
 
 object Server extends LazyLogging with RouteConcatenation with ServerLifecycle {
@@ -118,14 +118,22 @@ object Server extends LazyLogging with RouteConcatenation with ServerLifecycle {
             mapRouteResultFuture {
               result =>
                 val connection = ConnectionEnd.of(request)
-                val action     = connection.map(_.add(() => slot.end()))
+                val action = connection.map(
+                  _.add(
+                    () => slot.end()
+                  )
+                )
                 result.andThen {
                   _ =>
                     slot.end()
-                    action.foreach(a => connection.foreach(_.remove(a)))
+                    action.foreach(
+                      a => connection.foreach(_.remove(a))
+                    )
                 }(ExecutionContext.parasitic)
             } {
-              withSizeLimit(ConfigurationService.getConfigValue[Long](DefaultConfigurations.ConfigKeyFileUploadMaxBytes))(handleExceptions(refusedRequestHandler)(route))
+              withSizeLimit(ConfigurationService.getConfigValue[Long](DefaultConfigurations.ConfigKeyFileUploadMaxBytes))(
+                handleExceptions(refusedRequestHandler)(route)
+              )
             }
           }
         }
@@ -140,14 +148,12 @@ object Server extends LazyLogging with RouteConcatenation with ServerLifecycle {
       request =>
         val memory = RequestMemory.of(request)
         mapRequest(memory.prepare) {
-          mapRouteResultFuture(
-            _.transform {
-              case Success(RouteResult.Complete(response)) => Success(RouteResult.Complete(memory.answered(response)))
-              case other =>
-                memory.end()
-                other
-            }(ExecutionContext.parasitic)
-          )(handleExceptions(refusedRequestHandler)(route))
+          mapRouteResultFuture(_.transform {
+            case Success(RouteResult.Complete(response)) => Success(RouteResult.Complete(memory.answered(response)))
+            case other =>
+              memory.end()
+              other
+          }(ExecutionContext.parasitic))(handleExceptions(refusedRequestHandler)(route))
         }
     }
 
@@ -159,7 +165,13 @@ object Server extends LazyLogging with RouteConcatenation with ServerLifecycle {
       extractRequest {
         request =>
           val response = errorResponse(request, e.statusCode.code, ErrorDescription(e.errorCode, e.message, e.additionalInfo))
-          complete(response.withHeaders(response.headers ++ e.retryAfterSeconds.map(seconds => CorsPreflight.httpHeader(HeaderNames.RetryAfter, seconds.toString))))
+          complete(
+            response.withHeaders(
+              response.headers ++ e.retryAfterSeconds.map(
+                seconds => CorsPreflight.httpHeader(HeaderNames.RetryAfter, seconds.toString)
+              )
+            )
+          )
       }
   }
 

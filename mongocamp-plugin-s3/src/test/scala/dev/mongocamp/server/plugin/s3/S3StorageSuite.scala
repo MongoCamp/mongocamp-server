@@ -19,7 +19,9 @@ import software.amazon.awssdk.services.s3.S3Client
 
 class S3StorageSuite extends munit.FunSuite {
 
-  private val Content = Array.tabulate[Byte](300000)(i => (i * 31).toByte)
+  private val Content = Array.tabulate[Byte](300000)(
+    i => (i * 31).toByte
+  )
 
   test("downloads that S3 does not answer yet do not stop the other ones") {
     val waiting = new CountDownLatch(40)
@@ -55,7 +57,9 @@ class S3StorageSuite extends munit.FunSuite {
       assert(waiting.await(20, TimeUnit.SECONDS), s"${waiting.getCount} downloads were not sent to S3")
       assertEquals(Await.result(read("fast"), 10.seconds), ByteString(Content))
       answer.countDown()
-      slow.foreach(download => assertEquals(Await.result(download, 20.seconds), ByteString(Content)))
+      slow.foreach(
+        download => assertEquals(Await.result(download, 20.seconds), ByteString(Content))
+      )
     }
     finally {
       answer.countDown()

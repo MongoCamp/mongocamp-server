@@ -18,13 +18,13 @@ import scala.concurrent.Await
 import scala.concurrent.ExecutionContext
 import scala.concurrent.Future
 
-/** Writes every request once, when it is completed, and many requests together. The actor never waits for the database: its mailbox has no limit, the entries it
-  * holds have one.
+/** Writes every request once, when it is completed, and many requests together. The actor never waits for the database: its mailbox has no limit, the entries
+  * it holds have one.
   */
 private[plugin] class RequestLoggingActor extends Actor with Timers with LazyLogging {
   import RequestLoggingActor._
 
-  private implicit val ec: ExecutionContext = context.dispatcher
+  implicit private val ec: ExecutionContext = context.dispatcher
   private lazy val hostName                 = InetAddress.getLocalHost.toString
   private var entries                       = Vector[DatabaseRequestLoggingElement]()
   private var writing                       = Option.empty[Future[Any]]

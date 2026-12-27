@@ -7,8 +7,8 @@ import dev.mongocamp.server.exception.MongoCampException
 import dev.mongocamp.server.model.JsonValue
 import dev.mongocamp.server.model.Version
 import dev.mongocamp.server.plugin.RoutesPlugin
-import dev.mongocamp.server.BuildInfo
 import dev.mongocamp.server.route.JsonBody.jsonBody
+import dev.mongocamp.server.BuildInfo
 import io.circe.generic.auto._
 import org.joda.time.DateTime
 import org.mongodb.scala._

@@ -14,7 +14,10 @@ class ApplicationSuite extends MongoCampBaseServerSuite {
     assertEquals(systemSettings.routesPlugins.size, 12)
     assertEquals(systemSettings.ignoredPlugins.size, 0)
     assertEquals(systemSettings.configurations.size, 65)
-    assertEquals(systemSettings.configurations("CORS_HEADERS_ALLOWED"), List("Authorization", "Content-Type", "X-Requested-With", "X-AUTH-APIKEY", "Range", "If-Range", "If-None-Match"))
+    assertEquals(
+      systemSettings.configurations("CORS_HEADERS_ALLOWED"),
+      List("Authorization", "Content-Type", "X-Requested-With", "X-AUTH-APIKEY", "Range", "If-Range", "If-None-Match")
+    )
   }
 
   test("List Configurations for Application") {

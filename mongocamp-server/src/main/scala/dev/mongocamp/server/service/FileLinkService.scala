@@ -63,7 +63,11 @@ object FileLinkService {
 
   def revokeAll(bucket: String): Unit =
     salts
-      .updateOne(Map("_id" -> saltId(bucket)), Map("$set" -> Map("salt" -> SecureRandomText.alphanumeric(32), "rotatedAt" -> new Date())), UpdateOptions().upsert(true))
+      .updateOne(
+        Map("_id"  -> saltId(bucket)),
+        Map("$set" -> Map("salt" -> SecureRandomText.alphanumeric(32), "rotatedAt" -> new Date())),
+        UpdateOptions().upsert(true)
+      )
       .result()
 
   private def secondsOf(expiresIn: Option[String]): Long = {

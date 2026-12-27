@@ -132,11 +132,11 @@ class JobSuite extends MongoCampBaseServerSuite {
   }
 
   test("an update that fails keeps the job, a rename moves it".tag(ServerInProcess)) {
-    def keys = JobPlugin.jobsList().filter(_.group == "UpdateGroup").map(_.name).toSet
-    val className = "dev.mongocamp.server.test.CountingTestJob"
-    val user      = dev.mongocamp.server.model.auth.UserInformation("admin", "", None, List())
+    def keys                               = JobPlugin.jobsList().filter(_.group == "UpdateGroup").map(_.name).toSet
+    val className                          = "dev.mongocamp.server.test.CountingTestJob"
+    val user                               = dev.mongocamp.server.model.auth.UserInformation("admin", "", None, List())
     def config(name: String, cron: String) = dev.mongocamp.server.model.JobConfig(name, className, "", cron, "UpdateGroup", 1)
-    val cron = "0 0 0 1 1 ? 2099"
+    val cron                               = "0 0 0 1 1 ? 2099"
     JobPlugin.addJob(config("first", cron))
     JobPlugin.addJob(config("second", cron))
     // the trigger would never fire, the scheduler refuses it
@@ -146,7 +146,15 @@ class JobSuite extends MongoCampBaseServerSuite {
     assertEquals(keys, Set("first", "second"))
     assertEquals(JobPlugin.getTriggerList("UpdateGroup", "first").size, 1)
     assert(JobPlugin.updateJob(user, "UpdateGroup", "first", config("first", "0 0 0 2 1 ? 2099")))
-    assertEquals(JobPlugin.jobsList().find(job => job.group == "UpdateGroup" && job.name == "first").map(_.cronExpression), Some("0 0 0 2 1 ? 2099"))
+    assertEquals(
+      JobPlugin
+        .jobsList()
+        .find(
+          job => job.group == "UpdateGroup" && job.name == "first"
+        )
+        .map(_.cronExpression),
+      Some("0 0 0 2 1 ? 2099")
+    )
     assertEquals(JobPlugin.getTriggerList("UpdateGroup", "first").size, 1)
     assert(JobPlugin.updateJob(user, "UpdateGroup", "first", config("renamed", cron)))
     assertEquals(keys, Set("renamed", "second"))

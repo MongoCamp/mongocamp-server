@@ -69,7 +69,8 @@ object AggregationPipelineGuard {
       }
   }
 
-  /** The target of `$out` and `$merge` (only allowed as the last stage, so never nested) as `database:collection` or `collection`, None if it cannot be read. */
+  /** The target of `$out` and `$merge` (only allowed as the last stage, so never nested) as `database:collection` or `collection`, None if it cannot be read.
+    */
   private[service] def writtenCollections(stage: String, value: Any): List[Option[String]] = {
     def target(value: Any): Option[String] = value match {
       // the database reads the text as a name in the database of the request, also with a colon

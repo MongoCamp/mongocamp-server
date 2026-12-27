@@ -18,7 +18,7 @@ class PluginDownloadService extends LazyLogging {
       managedPluginDirectory.createDirectory()
     }
     if (managedPluginDirectory.isWritable) {
-      val pluginsToDownload      = ConfigurationRead.noPublishReader.getConfigValue[List[String]](DefaultConfigurations.ConfigKeyPluginsUrls)
+      val pluginsToDownload = ConfigurationRead.noPublishReader.getConfigValue[List[String]](DefaultConfigurations.ConfigKeyPluginsUrls)
       replacePlugins(managedPluginDirectory, pluginsToDownload, HttpClientService.downloadToFile)
     }
     else {
@@ -33,7 +33,9 @@ class PluginDownloadService extends LazyLogging {
     val formerPlugins = directory.children.toList
     // a refused url is not used any more, also not with its former plugin
     val (urls, refused) = configuredUrls.partition(PluginSource.isAllowed)
-    refused.foreach(url => logger.error(PluginSource.refused(url)))
+    refused.foreach(
+      url => logger.error(PluginSource.refused(url))
+    )
     urls.distinct.foreach {
       url =>
         val prefix = prefixOf(url)

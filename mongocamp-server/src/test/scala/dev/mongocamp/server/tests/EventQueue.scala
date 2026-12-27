@@ -10,7 +10,9 @@ import org.apache.pekko.actor.Props
 object EventQueue {
 
   private class Listener(events: LinkedBlockingQueue[Event]) extends Actor {
-    override def receive: Receive = { case event: Event => events.add(event) }
+    override def receive: Receive = {
+      case event: Event => events.add(event)
+    }
   }
 
   def subscribe(classes: Class[_ <: Event]*): LinkedBlockingQueue[Event] = {

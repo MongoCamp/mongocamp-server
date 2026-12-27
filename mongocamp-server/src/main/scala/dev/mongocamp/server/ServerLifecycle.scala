@@ -1,13 +1,13 @@
 package dev.mongocamp.server
 
-import dev.mongocamp.server.file.FileTransfers
-import dev.mongocamp.server.file.RequestMemory
 import dev.mongocamp.driver.mongodb.jdbc.MongoJdbcDriver
 import dev.mongocamp.server.auth.AuthHolder
 import dev.mongocamp.server.config.DefaultConfigurations
 import dev.mongocamp.server.event.server.PluginLoadedEvent
 import dev.mongocamp.server.event.server.ServerStartedEvent
 import dev.mongocamp.server.event.EventSystem
+import dev.mongocamp.server.file.FileTransfers
+import dev.mongocamp.server.file.RequestMemory
 import dev.mongocamp.server.plugin.ServerPlugin
 import dev.mongocamp.server.route.docs.ApiDocsRoutes
 import dev.mongocamp.server.service.ConfigurationService
@@ -56,7 +56,9 @@ private[server] trait ServerLifecycle extends RestServer {
     Http()
       .newServerAt(interface, port)
       // the address of the client, for the limit of the failed logins
-      .adaptSettings(settings => settings.withRemoteAddressAttribute(true).withTimeouts(settings.timeouts.withIdleTimeout(idleTimeout(settings.idleTimeout))))
+      .adaptSettings(
+        settings => settings.withRemoteAddressAttribute(true).withTimeouts(settings.timeouts.withIdleTimeout(idleTimeout(settings.idleTimeout)))
+      )
       .bindFlow(ConnectionEnd.watch(runningRequests.count(serverRoute)))
       .map(
         serverBinding => {

@@ -17,7 +17,9 @@ class FileDownloadSuite extends MongoCampBaseServerSuite {
 
   private val Bucket = "file-download"
   // three chunks of 255 KB and a part of a fourth one
-  private val Content = Array.tabulate[Byte](800000)(i => (i * 31 + i / 1000).toByte)
+  private val Content = Array.tabulate[Byte](800000)(
+    i => (i * 31 + i / 1000).toByte
+  )
 
   private case class Answer(status: Int, body: Array[Byte], headers: Map[String, String])
 
@@ -36,11 +38,21 @@ class FileDownloadSuite extends MongoCampBaseServerSuite {
     val uri      = Uri.unsafeParse(TestServer.serverBaseUrl + s"/mongodb/buckets/$Bucket/files/$id/file")
     val request  = basicRequest.method(Method.GET, uri).headers(headers.toMap + ("Authorization" -> s"Bearer $adminBearerToken"))
     val response = TestAdditions.backend.send(request.response(asByteArrayAlways))
-    Answer(response.code.code, response.body, response.headers.map(h => h.name.toLowerCase -> h.value).toMap)
+    Answer(
+      response.code.code,
+      response.body,
+      response.headers
+        .map(
+          h => h.name.toLowerCase -> h.value
+        )
+        .toMap
+    )
   }
 
   override def afterAll(): Unit = {
-    List("files", "chunks").foreach(name => MongoDatabase.databaseProvider.dao(s"$Bucket.$name").drop().result())
+    List("files", "chunks").foreach(
+      name => MongoDatabase.databaseProvider.dao(s"$Bucket.$name").drop().result()
+    )
     super.afterAll()
   }
 

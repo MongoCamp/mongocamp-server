@@ -66,17 +66,17 @@ object DatabaseErrorDescription {
     86     // IndexKeySpecsConflict
   )
   private val badRequestCodes = Set(
-    2,  // BadValue
-    9,  // FailedToParse
-    14, // TypeMismatch
-    40, // ConflictingUpdateOperators
-    52, // DollarPrefixedFieldName
-    67, // CannotCreateIndex
-    72, // InvalidOptions
-    73, // InvalidNamespace
+    2,   // BadValue
+    9,   // FailedToParse
+    14,  // TypeMismatch
+    40,  // ConflictingUpdateOperators
+    52,  // DollarPrefixedFieldName
+    67,  // CannotCreateIndex
+    72,  // InvalidOptions
+    73,  // InvalidNamespace
     139, // JSInterpreterFailure
     291, // NoQueryExecutionPlans: $near without an index
-    121 // DocumentValidationFailure: a document that the validator of the collection refuses
+    121  // DocumentValidationFailure: a document that the validator of the collection refuses
   )
   // the server reports the checks of a stage or an expression ("a group specification must include an _id") with a code of the form Location<number>
   private val locationCodeName = """Location\d+""".r

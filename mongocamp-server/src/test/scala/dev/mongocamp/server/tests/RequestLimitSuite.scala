@@ -1,12 +1,12 @@
 package dev.mongocamp.server.tests
 
-import dev.mongocamp.server.event.document.CreateDocumentEvent
 import dev.mongocamp.driver.mongodb._
 import dev.mongocamp.server.config.DefaultConfigurations
 import dev.mongocamp.server.converter.CirceSchema
 import dev.mongocamp.server.database.DocumentCount
 import dev.mongocamp.server.database.MongoDatabase
 import dev.mongocamp.server.database.TestAdditions
+import dev.mongocamp.server.event.document.CreateDocumentEvent
 import dev.mongocamp.server.event.document.DeleteDocumentEvent
 import dev.mongocamp.server.event.document.UpdateDocumentEvent
 import dev.mongocamp.server.exception.MongoCampException
@@ -42,7 +42,11 @@ class RequestLimitSuite extends MongoCampBaseServerSuite {
   private def send(method: Method, path: String, body: String = "", headers: Map[String, String] = Map("Authorization" -> s"Bearer $adminBearerToken")) =
     TestAdditions.backend
       .send(
-        basicRequest.method(method, uri"${TestServer.serverBaseUrl + "/mongodb/collections/" + path}").headers(headers).body(body).contentType("application/json")
+        basicRequest
+          .method(method, uri"${TestServer.serverBaseUrl + "/mongodb/collections/" + path}")
+          .headers(headers)
+          .body(body)
+          .contentType("application/json")
       )
 
   private def nested(levels: Int): String = "{\"a\":" * levels + "1" + "}" * levels
@@ -119,7 +123,14 @@ class RequestLimitSuite extends MongoCampBaseServerSuite {
   test("a batch of an import is limited by the lines and by their size".tag(ServerInProcess)) {
     implicit val system: ActorSystem = ActorHandler.requestActorSystem
     def sizes(lines: Seq[String]): Seq[Int] =
-      Await.result(Source(lines.zipWithIndex.map(l => (l._2.toLong, l._1))).via(DocumentImportRoutes.batches).map(_.size).runWith(Sink.seq), 30.seconds)
+      Await.result(
+        Source(
+          lines.zipWithIndex.map(
+            l => (l._2.toLong, l._1)
+          )
+        ).via(DocumentImportRoutes.batches).map(_.size).runWith(Sink.seq),
+        30.seconds
+      )
     assertEquals(sizes(Seq.fill(2500)("{}")), Seq(1000, 1000, 500))
     val big = "x" * (4 * 1000 * 1000)
     assertEquals(sizes(Seq.fill(10)(big)), Seq(4, 4, 2))
@@ -127,7 +138,7 @@ class RequestLimitSuite extends MongoCampBaseServerSuite {
 
   test("the events of update and delete many have all old values, in parts".tag(ServerInProcess)) {
     val events = EventQueue.subscribe(classOf[UpdateDocumentEvent], classOf[DeleteDocumentEvent])
-    val dao = MongoDatabase.databaseProvider.dao("requestLimitEvents")
+    val dao    = MongoDatabase.databaseProvider.dao("requestLimitEvents")
     dao
       .insertMany(
         (1 to 250).toList.map(
@@ -141,10 +152,19 @@ class RequestLimitSuite extends MongoCampBaseServerSuite {
       case e: UpdateDocumentEvent => assertEquals((e.oldValues.size, e.part, e.parts), (1, 1, 1))
       case other                  => fail(s"unexpected $other")
     }
-    dao.updateMany(Map(), Document("$set" -> Document("d" -> BigDecimal("10.25"), "at" -> new java.util.Date(5), "in" -> Document("list" -> List("a", "b"))))).result()
+    dao
+      .updateMany(Map(), Document("$set" -> Document("d" -> BigDecimal("10.25"), "at" -> new java.util.Date(5), "in" -> Document("list" -> List("a", "b")))))
+      .result()
     assertEquals(send(Method.PATCH, "requestLimitEvents/documents/many/update?matchAll=true", """{"document": {"y": 1}, "filter": {}}""").code.code, 200)
-    val updates = List.fill(3)(events.poll(10, TimeUnit.SECONDS)).collect { case e: UpdateDocumentEvent => e }
-    assertEquals(updates.map(e => (e.part, e.parts, e.oldValues.size, e.updateResponse.modifiedCount)), List((1, 3, 100, 250L), (2, 3, 100, 250L), (3, 3, 50, 250L)))
+    val updates = List.fill(3)(events.poll(10, TimeUnit.SECONDS)).collect {
+      case e: UpdateDocumentEvent => e
+    }
+    assertEquals(
+      updates.map(
+        e => (e.part, e.parts, e.oldValues.size, e.updateResponse.modifiedCount)
+      ),
+      List((1, 3, 100, 250L), (2, 3, 100, 250L), (3, 3, 50, 250L))
+    )
     assertEquals(updates.flatMap(_.requestId).distinct.size, 1)
     // the types are the same after the way through the file
     val former = updates.last.oldValues.last
@@ -154,8 +174,15 @@ class RequestLimitSuite extends MongoCampBaseServerSuite {
     assertEquals(former("in").toString, updates.head.oldValues.head("in").toString)
 
     assertEquals(send(Method.DELETE, "requestLimitEvents/documents/many/delete?matchAll=true", "{}").code.code, 200)
-    val parts = List.fill(3)(events.poll(10, TimeUnit.SECONDS)).collect { case e: DeleteDocumentEvent => e }
-    assertEquals(parts.map(e => (e.part, e.parts, e.oldValues.size, e.deleteResponse.deletedCount)), List((1, 3, 100, 250L), (2, 3, 100, 250L), (3, 3, 50, 250L)))
+    val parts = List.fill(3)(events.poll(10, TimeUnit.SECONDS)).collect {
+      case e: DeleteDocumentEvent => e
+    }
+    assertEquals(
+      parts.map(
+        e => (e.part, e.parts, e.oldValues.size, e.deleteResponse.deletedCount)
+      ),
+      List((1, 3, 100, 250L), (2, 3, 100, 250L), (3, 3, 50, 250L))
+    )
     assertEquals(parts.flatMap(_.oldValues).map(_("i").toString.toInt).sorted, (1 to 250).toList)
     assertEquals(dao.count().result(), 0L)
     // nothing matches: still one event
@@ -165,17 +192,40 @@ class RequestLimitSuite extends MongoCampBaseServerSuite {
       case other                  => fail(s"unexpected $other")
     }
     // a part is limited by its size too
-    dao.insertMany((1 to 5).toList.map(i => Document("i" -> i, "text" -> "x" * (3 * 1024 * 1024)))).result()
+    dao
+      .insertMany(
+        (1 to 5).toList.map(
+          i => Document("i" -> i, "text" -> "x" * (3 * 1024 * 1024))
+        )
+      )
+      .result()
     assertEquals(send(Method.DELETE, "requestLimitEvents/documents/many/delete?matchAll=true", "{}").code.code, 200)
-    val sizes = List.fill(5)(events.poll(10, TimeUnit.SECONDS)).collect { case e: DeleteDocumentEvent => (e.part, e.parts, e.oldValues.size) }
-    assertEquals(sizes, (1 to 5).toList.map(i => (i, 5, 1)))
+    val sizes = List.fill(5)(events.poll(10, TimeUnit.SECONDS)).collect {
+      case e: DeleteDocumentEvent => (e.part, e.parts, e.oldValues.size)
+    }
+    assertEquals(
+      sizes,
+      (1 to 5).toList.map(
+        i => (i, 5, 1)
+      )
+    )
   }
 
   test("former documents: nothing is published without the write, a problem of an event is not an error of the write".tag(ServerInProcess)) {
     val dao = MongoDatabase.databaseProvider.dao("requestLimitFormer")
-    dao.insertMany((1 to 250).toList.map(i => Document("i" -> i))).result()
+    dao
+      .insertMany(
+        (1 to 250).toList.map(
+          i => Document("i" -> i)
+        )
+      )
+      .result()
     var published = 0
-    intercept[IllegalStateException](FormerDocuments.around(dao, Map())(throw new IllegalStateException("write"))((_, _, _) => published += 1))
+    intercept[IllegalStateException](
+      FormerDocuments.around(dao, Map())(throw new IllegalStateException("write"))(
+        (_, _, _) => published += 1
+      )
+    )
     assertEquals(published, 0)
     val result = FormerDocuments.around(dao, Map())("written") {
       (_, _, _) =>
@@ -205,7 +255,10 @@ class RequestLimitSuite extends MongoCampBaseServerSuite {
     assert(response.body.exists(_.contains("\"i\"")), response.body.toString)
     assertEquals(send(Method.GET, s"$path?count=some").code.code, 400)
     // a filter that the database refuses is a 400 with and without the count
-    for (count <- List("exact", "none"); filter <- List("""{"loc": {"$near": [1, 2]}}""", """{"a": {"$foo": 1}}"""))
+    for {
+      count  <- List("exact", "none")
+      filter <- List("""{"loc": {"$near": [1, 2]}}""", """{"a": {"$foo": 1}}""")
+    }
       assertEquals(send(Method.POST, s"$path?count=$count", s"""{"filter": $filter, "sort": {}, "projection": {}}""").code.code, 400, s"$count $filter")
     assertEquals(send(Method.DELETE, "requestLimitCount").code.code, 200)
   }
@@ -232,9 +285,18 @@ class RequestLimitSuite extends MongoCampBaseServerSuite {
   )
 
   test("a filter with a denied operator is a 403 and reads and changes nothing") {
-    MongoDatabase.databaseProvider.dao("requestLimitFilter").insertMany((1 to 5).map(i => Document("i" -> i, "loc" -> List(i, i)))).result()
+    MongoDatabase.databaseProvider
+      .dao("requestLimitFilter")
+      .insertMany(
+        (1 to 5).map(
+          i => Document("i" -> i, "loc" -> List(i, i))
+        )
+      )
+      .result()
     for (filter <- javaScriptFilters) {
-      List("", "?count=none").foreach(query => assertEquals(search(filter, query).code.code, 403, filter + query))
+      List("", "?count=none").foreach(
+        query => assertEquals(search(filter, query).code.code, 403, filter + query)
+      )
       val change = s"""{"document": {"$$set": {"changed": true}}, "filter": $filter}"""
       assertEquals(send(Method.PATCH, "requestLimitFilter/documents/many/update", change).code.code, 403, filter)
       assertEquals(send(Method.DELETE, "requestLimitFilter/documents/many/delete", filter).code.code, 403, filter)
@@ -266,16 +328,28 @@ class RequestLimitSuite extends MongoCampBaseServerSuite {
     withSetting(DefaultConfigurations.ConfigKeyFilterOperatorsDenied, List()) {
       for (filter <- javaScriptFilters) {
         val response = search(filter, "?rowsPerPage=2")
-        assertEquals((response.code.code, response.header("x-pagination-count-rows"), response.header("x-pagination-count-pages")), (200, Some("3"), Some("2")), filter)
+        assertEquals(
+          (response.code.code, response.header("x-pagination-count-rows"), response.header("x-pagination-count-pages")),
+          (200, Some("3"), Some("2")),
+          filter
+        )
       }
-      List("", "?count=none").foreach(query => assertEquals(search("""{"$or": [{"$where": "x("}]}""", query).code.code, 400, query))
+      List("", "?count=none").foreach(
+        query => assertEquals(search("""{"$or": [{"$where": "x("}]}""", query).code.code, 400, query)
+      )
     }
     MongoDatabase.databaseProvider.collection("requestLimitFilter").createIndex(Document("loc" -> "2d")).result()
     val near = search("""{"loc": {"$near": [1, 1], "$maxDistance": 2}}""")
     assertEquals((near.code.code, near.header("x-pagination-count-rows")), (200, Some("2")))
     // a collection of another database
     val other = MongoDatabase.databaseProvider.dao("requestLimitOther:places")
-    other.insertMany((1 to 3).map(i => Document("loc" -> List(i, i)))).result()
+    other
+      .insertMany(
+        (1 to 3).map(
+          i => Document("loc" -> List(i, i))
+        )
+      )
+      .result()
     try {
       other.collection.createIndex(Document("loc" -> "2d")).result()
       val filter = Document("loc" -> Document("$near" -> List(1, 1), "$maxDistance" -> 2))
@@ -349,24 +423,40 @@ class RequestLimitSuite extends MongoCampBaseServerSuite {
     val dao       = MongoDatabase.databaseProvider.dao("requestLimitFormer")
     var published = 0
     dao.insertOne(Document("i" -> 1)).result()
-    assertEquals(FormerDocuments.around(dao, Map("$unknown" -> 1), isRead = false)("written")((_, _, _) => published += 1), "written")
+    assertEquals(
+      FormerDocuments.around(dao, Map("$unknown" -> 1), isRead = false)("written")(
+        (_, _, _) => published += 1
+      ),
+      "written"
+    )
     assertEquals(published, 0)
     dao.drop().result()
   }
 
   test("the database stops the analysis of a schema after the time limit".tag(ServerInProcess)) {
-    val name  = "requestLimitSchema"
-    val dao   = MongoDatabase.databaseProvider.dao(name)
-    val inner = Document((1 to 30).map(i => s"f$i" -> org.mongodb.scala.bson.BsonInt32(i)))
-    (1 to 20).foreach(_ => dao.insertMany((1 to 1000).toList.map(i => Document("i" -> i, "a" -> inner, "b" -> inner))).result())
-    val paths = List("schema?sampleSize=0", "schema/analysis?sampleSize=0", "fields?sampleSize=0", "fields/detail?sampleSize=0")
-    withSetting(DefaultConfigurations.ConfigKeyQueryMaxTime, "2ms")(
-      paths.foreach {
-        path =>
-          val response = send(Method.GET, s"$name/$path")
-          assertEquals((response.code.code, response.header("x-error-code")), (503, Some("5033")), path)
-      }
+    val name = "requestLimitSchema"
+    val dao  = MongoDatabase.databaseProvider.dao(name)
+    val inner = Document(
+      (1 to 30).map(
+        i => s"f$i" -> org.mongodb.scala.bson.BsonInt32(i)
+      )
     )
+    (1 to 20).foreach(
+      _ =>
+        dao
+          .insertMany(
+            (1 to 1000).toList.map(
+              i => Document("i" -> i, "a" -> inner, "b" -> inner)
+            )
+          )
+          .result()
+    )
+    val paths = List("schema?sampleSize=0", "schema/analysis?sampleSize=0", "fields?sampleSize=0", "fields/detail?sampleSize=0")
+    withSetting(DefaultConfigurations.ConfigKeyQueryMaxTime, "2ms")(paths.foreach {
+      path =>
+        val response = send(Method.GET, s"$name/$path")
+        assertEquals((response.code.code, response.header("x-error-code")), (503, Some("5033")), path)
+    })
     assertEquals(send(Method.GET, s"$name/fields?sampleSize=0").code.code, 200)
     dao.drop().result()
   }

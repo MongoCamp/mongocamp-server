@@ -32,7 +32,9 @@ class TransferBudgetSuite extends munit.FunSuite {
 
   test("small transfers have a place while large ones hold and wait for theirs") {
     val b = budget()
-    (1 to 4).foreach(_ => b.reserve(100, 1.minute))
+    (1 to 4).foreach(
+      _ => b.reserve(100, 1.minute)
+    )
     val small = List.fill(5)(b.reserve(20, 1.minute))
     assert(small.forall(isRunning))
     // the large one that waits is first in the part for all
@@ -61,7 +63,9 @@ class TransferBudgetSuite extends munit.FunSuite {
 
   test("a transfer is refused after its time, at once if too many wait or without a time") {
     val b = budget(waitingMax = 2)
-    (1 to 3).foreach(_ => b.reserve(100, 1.minute))
+    (1 to 3).foreach(
+      _ => b.reserve(100, 1.minute)
+    )
     assert(isRefused(b.reserve(100, 0.seconds)))
     val short = b.reserve(100, 100.millis)
     val long  = b.reserve(100, 1.minute)

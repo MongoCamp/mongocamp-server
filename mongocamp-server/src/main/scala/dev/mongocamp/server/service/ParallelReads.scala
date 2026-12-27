@@ -15,7 +15,18 @@ object ParallelReads {
   /** The answers have the order of the elements. The thread of the request waits, the time limit is the one of the reads. */
   def map[A, B](elements: List[A])(read: A => B): List[B] = {
     implicit val context: ExecutionContext = ActorHandler.requestExecutionContext
-    elements.grouped(Limit).flatMap(group => Await.result(Future.traverse(group)(element => Future(read(element))), Duration.Inf)).toList
+    elements
+      .grouped(Limit)
+      .flatMap(
+        group =>
+          Await.result(
+            Future.traverse(group)(
+              element => Future(read(element))
+            ),
+            Duration.Inf
+          )
+      )
+      .toList
   }
 
 }

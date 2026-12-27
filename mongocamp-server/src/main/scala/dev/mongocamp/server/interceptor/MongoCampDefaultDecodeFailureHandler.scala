@@ -1,9 +1,9 @@
 package dev.mongocamp.server.interceptor
 
 import dev.mongocamp.server.converter.LuceneQueryTools.InvalidFilterException
+import dev.mongocamp.server.exception.ErrorDefinition
 import dev.mongocamp.server.exception.ErrorDefinition.HeaderErrorAdditionalInfo
 import dev.mongocamp.server.exception.ErrorDefinition.HeaderErrorCode
-import dev.mongocamp.server.exception.ErrorDefinition
 import dev.mongocamp.server.exception.ErrorDefinition.HeaderErrorMessage
 import dev.mongocamp.server.exception.ErrorDescription
 import io.circe.generic.auto._

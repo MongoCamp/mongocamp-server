@@ -96,7 +96,9 @@ class SharedUserDatabaseSuite extends MongoCampBaseServerSuite {
   }
 
   test("the revalidation is a duration that is not negative") {
-    List("-1s", "Inf", "abc").foreach(value => assertEquals(configure(value), 400, value))
+    List("-1s", "Inf", "abc").foreach(
+      value => assertEquals(configure(value), 400, value)
+    )
   }
 
   test("a disabled user cannot log in") {

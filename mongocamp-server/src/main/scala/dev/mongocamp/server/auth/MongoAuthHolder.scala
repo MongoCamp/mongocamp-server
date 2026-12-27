@@ -141,7 +141,12 @@ class MongoAuthHolder extends EditableAuthHolder with LazyLogging {
       val upgraded = SecretHash.hashPassword(password)
       if (setFields(Map(KeyUserId -> userId, KeyPassword -> user.password), Map(KeyPassword -> upgraded)).getMatchedCount == 1) user.copy(password = upgraded)
       // another login replaced it, or the password is a new one
-      else findUserOption(userId).filter(current => SecretHash.verifyPassword(password, current.password)).getOrElse(throw userOrPasswordException)
+      else
+        findUserOption(userId)
+          .filter(
+            current => SecretHash.verifyPassword(password, current.password)
+          )
+          .getOrElse(throw userOrPasswordException)
     }
     else user
   }
@@ -195,14 +200,14 @@ class MongoAuthHolder extends EditableAuthHolder with LazyLogging {
     *   whether a role is one of an admin after the change
     */
   private def requireAdminAfter(userAfter: UserInformation => Option[UserInformation], isAdminRole: Role => Boolean = _.isAdmin): Unit = {
-    val roles                                    = rolesDao.find().resultList()
-    val rolesBefore                              = roles.filter(_.isAdmin).map(_.name).toSet
-    val rolesAfter                               = roles.filter(isAdminRole).map(_.name).toSet
+    val roles                                              = rolesDao.find().resultList()
+    val rolesBefore                                        = roles.filter(_.isAdmin).map(_.name).toSet
+    val rolesAfter                                         = roles.filter(isAdminRole).map(_.name).toSet
     def isAdmin(user: UserInformation, names: Set[String]) = !user.disabled.contains(true) && user.roles.exists(names.contains)
-    val admins                                   = if (rolesBefore.isEmpty) Nil else userDao.find(Map(KeyRoles -> Map("$in" -> rolesBefore.toList))).resultList()
+    val admins = if (rolesBefore.isEmpty) Nil else userDao.find(Map(KeyRoles -> Map("$in" -> rolesBefore.toList))).resultList()
     // a server that has none (for example with other rights in the database) can still be changed
-    val hadAdmin  = admins.exists(isAdmin(_, rolesBefore))
-    val keepsOne  = admins.flatMap(userAfter(_)).exists(isAdmin(_, rolesAfter))
+    val hadAdmin = admins.exists(isAdmin(_, rolesBefore))
+    val keepsOne = admins.flatMap(userAfter(_)).exists(isAdmin(_, rolesAfter))
     if (hadAdmin && !keepsOne) throw MongoCampException("the last admin must stay an admin", StatusCode.Conflict)
   }
 

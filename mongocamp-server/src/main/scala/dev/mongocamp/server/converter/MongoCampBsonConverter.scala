@@ -7,8 +7,8 @@ import org.bson.BsonValue
 import org.joda.time.DateTime
 import org.mongodb.scala.bson.Document
 import org.mongodb.scala.bsonDocumentToDocument
-import scala.collection.mutable
 import scala.collection.immutable.SeqMap
+import scala.collection.mutable
 
 object MongoCampBsonConverter {
   def documentToMap(document: Document): Map[String, Any] = {

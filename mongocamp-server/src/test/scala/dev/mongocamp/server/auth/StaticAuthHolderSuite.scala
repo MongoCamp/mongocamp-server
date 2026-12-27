@@ -42,6 +42,13 @@ class StaticAuthHolderSuite extends munit.FunSuite {
 
   test("a user has the rights of the roles") {
     assertEquals(holder.findRoles(List("reader", "ADMINS", "unknown")).map(_.name), List("reader", "admins"))
-    assertEquals(holder.findUserOption("BERT").map(user => holder.findRoles(user.roles).exists(_.isAdmin)), Some(false))
+    assertEquals(
+      holder
+        .findUserOption("BERT")
+        .map(
+          user => holder.findRoles(user.roles).exists(_.isAdmin)
+        ),
+      Some(false)
+    )
   }
 }

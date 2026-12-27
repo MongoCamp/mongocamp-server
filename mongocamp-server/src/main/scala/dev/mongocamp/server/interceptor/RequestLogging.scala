@@ -67,8 +67,8 @@ object RequestLogging {
       onRequest = {
         (request, histogram, m) =>
           m.unit {
-            val requestId    = RequestFunctions.getRequestIdOption(request).getOrElse(request.hashCode().toString)
-            val requestStart = new DateTime()
+            val requestId     = RequestFunctions.getRequestIdOption(request).getOrElse(request.hashCode().toString)
+            val requestStart  = new DateTime()
             val remoteAddress = ClientAddress.of(request)
 
             val user: String = request

@@ -41,7 +41,9 @@ class InternalQueriesSuite extends MongoCampBaseServerSuite {
     val queries = queriesOf(requests)
     assert(queries.nonEmpty, "the profiler has no query")
     // the configurations are a small collection that is read as a whole for the cache
-    val scans = queries.filter { case (collection, plan, _) => plan.contains("COLLSCAN") && !collection.endsWith(MongoDatabase.CollectionNameConfiguration) }
+    val scans = queries.filter {
+      case (collection, plan, _) => plan.contains("COLLSCAN") && !collection.endsWith(MongoDatabase.CollectionNameConfiguration)
+    }
     assertEquals(scans, Nil)
   }
 

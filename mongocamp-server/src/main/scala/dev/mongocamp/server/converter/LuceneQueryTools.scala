@@ -2,22 +2,23 @@ package dev.mongocamp.server.converter
 
 import dev.mongocamp.driver.mongodb.lucene.LuceneQueryConverter
 import dev.mongocamp.driver.mongodb.lucene.LuceneQueryOptions
+import dev.mongocamp.server.exception.MongoCampException
 import dev.mongocamp.server.service.FilterOperatorGuard
 import dev.mongocamp.server.service.FilterTimeZone
 import dev.mongocamp.server.service.SecretFieldService
 import java.util.TimeZone
-import dev.mongocamp.server.exception.MongoCampException
 import org.apache.lucene.search.Query
 import sttp.model.StatusCode
 import sttp.tapir._
 import sttp.tapir.CodecFormat.TextPlain
 
 object LuceneQueryTools {
+
   /** A filter that cannot be parsed or that the driver cannot convert (for example open ranges, which fail with a NullPointerException there). */
   case class InvalidFilterException(reason: String) extends RuntimeException(reason)
 
-  /** The parser is recursive for every parenthesis. All of them are counted, not the nested levels: a parenthesis in a text or in a regular expression cannot be
-    * told apart without the parser.
+  /** The parser is recursive for every parenthesis. All of them are counted, not the nested levels: a parenthesis in a text or in a regular expression cannot
+    * be told apart without the parser.
     */
   private val MaxParentheses = 1000
 
@@ -47,7 +48,8 @@ object LuceneQueryTools {
     filter
       .map(
         f => {
-          val converted = LuceneQueryConverter.toDocument(f.query, options(f.caseInsensitive, SecretFieldService.hasSecrets(collection), FilterTimeZone.current))
+          val converted =
+            LuceneQueryConverter.toDocument(f.query, options(f.caseInsensitive, SecretFieldService.hasSecrets(collection), FilterTimeZone.current))
           val filterMap = MongoCampBsonConverter.documentToMap(converted.toBsonDocument)
           FilterOperatorGuard.check(filterMap)
           filterMap

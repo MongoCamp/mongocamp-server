@@ -1,13 +1,13 @@
 package dev.mongocamp.server.tests
 
+import dev.mongocamp.server.event.Event
+import dev.mongocamp.server.event.EventSystem
 import dev.mongocamp.server.service.FailureCounter
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import munit.FunSuite
 import org.apache.pekko.actor.Actor
 import org.apache.pekko.actor.Props
-import dev.mongocamp.server.event.Event
-import dev.mongocamp.server.event.EventSystem
-import munit.FunSuite
 
 class EventSystemSuite extends FunSuite {
 

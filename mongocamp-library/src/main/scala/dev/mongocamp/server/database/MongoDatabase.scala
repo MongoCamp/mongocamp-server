@@ -41,7 +41,15 @@ object MongoDatabase extends LazyLogging {
   def isServerCollection(name: String): Boolean = isServerCollection(name, collectionPrefix)
 
   private[server] def isServerCollection(name: String, prefix: String): Boolean = {
-    val names = Set(CollectionNameConfiguration, CollectionNameUsers, CollectionNameRoles, CollectionNameTokenCache, CollectionNameRateLimits, CollectionNameJobs, CollectionNameFileLinks)
+    val names = Set(
+      CollectionNameConfiguration,
+      CollectionNameUsers,
+      CollectionNameRoles,
+      CollectionNameTokenCache,
+      CollectionNameRateLimits,
+      CollectionNameJobs,
+      CollectionNameFileLinks
+    )
     names.contains(name) || name.startsWith(JobCollectionsPrefix) || (prefix.nonEmpty && name.startsWith(prefix))
   }
 
