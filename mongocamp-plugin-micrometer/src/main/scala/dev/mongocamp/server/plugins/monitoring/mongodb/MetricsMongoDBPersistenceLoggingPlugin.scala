@@ -10,6 +10,7 @@ import dev.mongocamp.server.service.ConfigurationService
 import dev.mongocamp.server.Server
 import scala.collection.mutable.ArrayBuffer
 import scala.concurrent.duration.Duration
+import scala.concurrent.duration.DurationInt
 
 object MetricsMongoDBPersistenceLoggingPlugin extends ServerPlugin with LazyLogging {
   private val ConfKeyMicrometerStep         = "LOGGING_METRICS_MONGODB_STEP"
@@ -19,12 +20,12 @@ object MetricsMongoDBPersistenceLoggingPlugin extends ServerPlugin with LazyLogg
   private val ConfKeyLoggingEventToMongoDb  = "LOGGING_METRICS_MONGODB_EVENT"
 
   override def activate(): Unit = {
-
-    ConfigurationService.registerConfig(ConfKeyMicrometerStep, MongoCampConfiguration.confTypeDuration)
-    ConfigurationService.registerConfig(ConfKeyLoggingJvmToMongoDb, MongoCampConfiguration.confTypeBoolean)
-    ConfigurationService.registerConfig(ConfKeyLoggingSystemToMongoDb, MongoCampConfiguration.confTypeBoolean)
-    ConfigurationService.registerConfig(ConfKeyLoggingMongoToMongoDb, MongoCampConfiguration.confTypeBoolean)
-    ConfigurationService.registerConfig(ConfKeyLoggingEventToMongoDb, MongoCampConfiguration.confTypeBoolean)
+    // the defaults are here and not in a reference.conf: that is not found for a plugin of the plugins directory, it has its own class loader
+    ConfigurationService.registerConfig(ConfKeyMicrometerStep, MongoCampConfiguration.confTypeDuration, Option(60.minutes))
+    ConfigurationService.registerConfig(ConfKeyLoggingJvmToMongoDb, MongoCampConfiguration.confTypeBoolean, Option(false))
+    ConfigurationService.registerConfig(ConfKeyLoggingSystemToMongoDb, MongoCampConfiguration.confTypeBoolean, Option(false))
+    ConfigurationService.registerConfig(ConfKeyLoggingMongoToMongoDb, MongoCampConfiguration.confTypeBoolean, Option(false))
+    ConfigurationService.registerConfig(ConfKeyLoggingEventToMongoDb, MongoCampConfiguration.confTypeBoolean, Option(false))
 
     val stepDuration                                        = ConfigurationService.getConfigValue[Duration](ConfKeyMicrometerStep)
     val configMap                                           = Map("step" -> s"${stepDuration.toMillis}ms")
