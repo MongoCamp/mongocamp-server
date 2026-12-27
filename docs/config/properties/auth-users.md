@@ -8,9 +8,13 @@ This Configuration is only needed for `AUTH_HANDLER` is `static`.
 Type: List[String]
 
 ## Sample
+Replace the placeholders. Every user needs an own password and an own API key, the `apiKey` can be left out.
+
 ```json
 [
-  "{\"userId\":\"test\", \"password\":\"test1234\", \"apiKey\":\"apiKey\", \"roles\" : [\"admin\",  \"test\"]}",
-  "{\"userId\":\"admin\", \"password\":\"test1234\", \"apiKey\":\"apiKey\", \"roles\" : [\"admin\",  \"test\"]}"
+  "{\"userId\":\"admin\", \"password\":\"<admin password>\", \"apiKey\":\"<admin api key>\", \"roles\" : [\"admin\"]}",
+  "{\"userId\":\"test\", \"password\":\"<test password>\", \"apiKey\":\"<test api key>\", \"roles\" : [\"test\"]}"
 ]
 ```
+
+The roles are configured in [Auth Roles](auth-roles.md).

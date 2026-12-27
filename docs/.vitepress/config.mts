@@ -64,6 +64,7 @@ function sidebarGuide() {
                 {text: 'API behaviour', link: '/guide/api-behaviour'},
                 {text: 'Migration to 2.0', link: '/guide/migration-2.0'},
                 {text: 'Backup and restore', link: '/guide/backup'},
+                {text: 'Operations', link: '/guide/operations'},
                 // { text: 'Configuration', link: '/guide/configuration' },
             ]
         },

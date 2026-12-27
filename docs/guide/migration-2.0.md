@@ -58,6 +58,7 @@ See [Lucene filters](/guide/api-behaviour#lucene-filters).
 | A user holds at most 100 tokens, a new one ends the oldest | Use an API key for scripts that log in often, or change `AUTH_TOKENS_MAX_PER_USER` (`0` is no limit) |
 | A user with `disabled: true` cannot log in or send requests | |
 | Passwords are replaced by scrypt hashes at the next login, API keys by their hash at the first start | Nothing, both stay valid |
+| An API key that is given for a new user needs at least 16 characters | |
 | The routes for documents do not answer secrets of `mc_users` and `mc_configuration` | Use the admin and configuration routes |
 | `AUTH_SECRET`, `CONNECTION_PASSWORD`, `AUTH_USERS`, `HTTP_CLIENT_HEADERS`, `PLUGINS_MAVEN_REPOSITORIES` and `PLUGINS_URLS` are masked, also in the events for plugins | |
 | A grant for `*` does not contain the collections of the server (`mc_users`, `mc_roles`, `mc_configuration` and all others with `AUTH_PREFIX`), the databases `admin`, `config` and `local` and the `system.` collections | Add a grant with the name of the collection to the roles that need it. Whoever can write `mc_roles` or `mc_users` can become an admin. |
@@ -97,6 +98,7 @@ See [Lucene filters](/guide/api-behaviour#lucene-filters).
 | The address in the request log is the one of the connection. `X-Forwarded-For` is only read with `RATE_LIMIT_TRUSTED_PROXY_COUNT` or `RATE_LIMIT_TRUSTED_PROXIES` | Set one of them behind a proxy |
 | `PLUGINS_MAVEN_REPOSITORIES` are asked before the public repositories, JCenter is not asked any more | |
 | Plugins and repositories need `https` | `PLUGINS_ALLOW_HTTP=true` allows `http` |
+| A boolean setting accepts only `true` and `false`. 1.x took every other text (`yes`, `1`) as `false`, the server does not start with it any more | Check your variables |
 | The server starts without the `PLUGINS_MODULES` if they are not loaded within 5 minutes | Change `PLUGINS_LOAD_TIMEOUT` |
 | The request log and its events have the names of the query parameters, but not their values (`filter=***`) | |
 | The databases `admin`, `config`, `local` and the one of the server cannot be deleted | |
@@ -132,6 +134,8 @@ See [Lucene filters](/guide/api-behaviour#lucene-filters).
 | Change | What to do |
 |---|---|
 | MongoDB 4.4 and 5.0 are not supported any more, 6.0 to 9.0 are tested | Upgrade MongoDB before the update |
+| Several instances need their names for the events of plugins, see [Several instances](/config/environment#several-instances) | `-Djgroups.tcpping.initial_hosts=...` in `SERVER_OPTS` |
+| Deleting or clearing a collection of the server (`mc_users`, `mc_jobs_*`) is a `400`, also for an admin | Use the admin routes |
 | The image is made for amd64 and arm64 | On arm64 remove a `platform: linux/amd64` from your setup |
 | The request logging plugin deletes entries that are older than 30 days, also the ones of 1.x | Set `REQUESTLOGGING_RETENTION` before the first start, `Inf` keeps all entries |
 | The request logging plugin writes a request when it is completed, 1.x wrote it at the start with `duration` and `responseCode` -1 | |

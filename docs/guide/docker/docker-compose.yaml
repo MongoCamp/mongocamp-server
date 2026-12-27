@@ -6,6 +6,8 @@ services:
       MONGO_ROOT_PWD: ${MONGO_ROOT_PWD:?set it}
       MONGO_WIREDTIGER_CACHE_SIZE_GB: '4.21'
       MONGO_EXTRA_ARGS: '--ipv6 --quiet'
+    volumes:
+      - mongo-data:/var/lib/mongodb
     restart: always
   mongo-camp:
     image: mongocamp/mongocamp-server:${MONGOCAMP_VERSION:?set it}
@@ -21,3 +23,5 @@ services:
     # running requests and jobs may end before the container is stopped, the default are 10 seconds
     stop_grace_period: 90s
     restart: always
+volumes:
+  mongo-data:
