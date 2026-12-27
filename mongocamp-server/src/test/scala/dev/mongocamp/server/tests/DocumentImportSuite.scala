@@ -5,6 +5,7 @@ import dev.mongocamp.server.config.DefaultConfigurations
 import dev.mongocamp.server.database.MongoDatabase
 import dev.mongocamp.server.database.TestAdditions
 import dev.mongocamp.server.exception.ErrorCodes
+import dev.mongocamp.server.route.DocumentImportRoutes
 import dev.mongocamp.server.service.ConfigurationService
 import dev.mongocamp.server.test.MongoCampBaseServerSuite
 import dev.mongocamp.server.test.TestServer
@@ -206,4 +207,12 @@ class DocumentImportSuite extends MongoCampBaseServerSuite {
   test("cleanup") {
     provider.dao(target).drop().result()
   }
+
+  test("a line that is too long is a bad request") {
+    val line                = "{\"a\":\"" + "x" * DocumentImportRoutes.MaxLineBytes + "\"}"
+    val (code, _, response) = importLines(line, name = "importTooLong")
+    assertEquals(code, 400)
+    assert(response.header("x-error-message").exists(_.startsWith("a line is longer than")), response.header("x-error-message").toString)
+  }
+
 }
