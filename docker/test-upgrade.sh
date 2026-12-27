@@ -92,6 +92,9 @@ echo "== fill with $OLD_IMAGE"
 start_server "$NAME-old" "$OLD_IMAGE" "$NAME-db"
 fill
 docker stop -t 30 "$NAME-old" > /dev/null
+# 1.x left a trigger like this after a short interruption of the database, the update releases it
+BROKEN="$(mongo "$NAME-db" 'print(db.mc_jobs_TRIGGERS.updateOne({JOB_NAME: "upgrade-job"}, {$set: {TRIGGER_STATE: "ERROR"}}).modifiedCount)')"
+[ "$BROKEN" = 1 ] || fail "the trigger could not be marked as broken"
 
 echo "== update to $NEW_IMAGE"
 start_server "$NAME-new" "$NEW_IMAGE" "$NAME-db"
