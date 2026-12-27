@@ -7,6 +7,7 @@ import dev.mongocamp.server.exception.ErrorCodes
 import dev.mongocamp.server.exception.MongoCampException
 import dev.mongocamp.server.model.auth.UserInformation
 import dev.mongocamp.server.service.ConfigurationService
+import dev.mongocamp.server.service.FailureCounter
 import java.util.concurrent.ConcurrentHashMap
 import scala.collection.mutable
 import scala.concurrent.duration.Duration
@@ -266,7 +267,24 @@ object LoginLimiter extends LazyLogging {
     if (sharedCounter) mongoCounter.add(s"known-$key", KnownFor.toMillis)
   }
 
-  def findUser(userId: String, password: String, address: String): UserInformation = {
+  /** Refused attempts are in the log and in the metrics, otherwise nobody would notice an attack. */
+  private def reported[A](who: String, address: String)(check: => A): A =
+    try check
+    catch {
+      case e: MongoCampException if e.statusCode == StatusCode.Unauthorized =>
+        FailureCounter.Login.increment()
+        logger.warn(s"login of $who from ${forLog(address)} refused")
+        throw e
+      case e: MongoCampException if e.statusCode == StatusCode.TooManyRequests =>
+        FailureCounter.LoginLimit.increment()
+        logger.warn(s"login of $who from ${forLog(address)} refused, too many failed logins")
+        throw e
+    }
+
+  // sent by the client: it must not write lines of its own into the log
+  private[auth] def forLog(text: String): String = text.take(100).map(c => if (Character.isISOControl(c) || c == '\u2028' || c == '\u2029') '?' else c)
+
+  def findUser(userId: String, password: String, address: String): UserInformation = reported(s"user '${forLog(userId)}'", address) {
     // hashed: a client chooses the length of the name; the same key as in nuxt-mongocamp-server
     val userKey = SecretHash.sha256(userId.toLowerCase).take(24)
     val key     = s"login:$userKey:$address"
@@ -282,7 +300,7 @@ object LoginLimiter extends LazyLogging {
   }
 
   /** Wrong api keys are counted per address with `RATE_LIMIT_ADDRESS`. A key that was used before still works at the limit. */
-  def findUserByApiKey(apiKey: String, address: String): UserInformation = {
+  def findUserByApiKey(apiKey: String, address: String): UserInformation = reported("an api key", address) {
     val key        = s"apikey:${SecretHash.sha256(apiKey).take(24)}"
     val addressKey = s"apikey-address:$address"
     val wide       = if (isKnown(key)) None else limit(DefaultConfigurations.ConfigKeyRateLimitLoginAddress, DefaultWideLimit)

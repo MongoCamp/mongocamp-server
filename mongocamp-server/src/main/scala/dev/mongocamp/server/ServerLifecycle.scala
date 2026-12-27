@@ -24,6 +24,7 @@ import scala.concurrent.duration.Duration
 import scala.concurrent.duration.DurationInt
 import scala.concurrent.ExecutionContext
 import scala.concurrent.Future
+import scala.util.control.NonFatal
 
 /** Start, shutdown and the callbacks of the server. */
 private[server] trait ServerLifecycle extends RestServer {
@@ -103,7 +104,13 @@ private[server] trait ServerLifecycle extends RestServer {
     serverPluginsToActivate
       .map(
         plugin => {
-          plugin.activate()
+          try plugin.activate()
+          catch {
+            // a missing plugin can be a missing protection, so the server does not start without it
+            case e: Throwable =>
+              logger.error(s"the plugin ${plugin.getClass.getName} could not be activated, PLUGINS_IGNORED starts the server without it", e)
+              throw e
+          }
           EventSystem.publish(PluginLoadedEvent(plugin.getClass.getName, "ServerPlugin"))
           plugin
         }
@@ -116,7 +123,12 @@ private[server] trait ServerLifecycle extends RestServer {
 
   private def doAfterServerStartUp(): Unit = {
     afterServerStartCallBacks.foreach(
-      f => f()
+      f =>
+        // the others have to run too
+        try f()
+        catch {
+          case NonFatal(e) => logger.error(s"a callback after the start failed: ${e.getMessage}", e)
+        }
     )
   }
 

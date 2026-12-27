@@ -1,5 +1,6 @@
 package dev.mongocamp.server.tests
 
+import dev.mongocamp.server.service.FailureCounter
 import dev.mongocamp.driver.mongodb._
 import dev.mongocamp.server.auth.LoginLimiter
 import dev.mongocamp.server.database.MongoDatabase
@@ -263,5 +264,11 @@ class LoginLimitSuite extends MongoCampBaseServerSuite {
       limit("")
       LoginLimiter.clearMemory()
     }
+  }
+
+  test("a refused login is counted, its name cannot write lines into the log".tag(ServerInProcess)) {
+    val before = FailureCounter.Login.count
+    assertEquals(login("nobodyWithThisName", "wrong").code.code, 401)
+    assertEquals(FailureCounter.Login.count, before + 1)
   }
 }

@@ -1,10 +1,13 @@
 package dev.mongocamp.server.auth
 
 import com.github.blemale.scaffeine.Scaffeine
+import com.typesafe.scalalogging.LazyLogging
 import dev.mongocamp.driver.mongodb._
 import dev.mongocamp.server.auth.AuthHolder.handler
 import dev.mongocamp.server.config.DefaultConfigurations
 import dev.mongocamp.server.database.MongoDaoHolder.tokenCacheDao
+import dev.mongocamp.server.exception.ErrorCodes
+import dev.mongocamp.server.exception.MongoCampException
 import dev.mongocamp.server.jobs.CleanUpTokenJob
 import dev.mongocamp.server.model.auth.UserInformation
 import dev.mongocamp.server.model.JobConfig
@@ -22,7 +25,7 @@ import scala.concurrent.duration.DurationInt
 import scala.concurrent.duration.FiniteDuration
 import scala.jdk.CollectionConverters._
 
-object TokenCache {
+object TokenCache extends LazyLogging {
   val keyToken   = "token"
   val keyValidTo = "validTo"
   val keyUserId  = "userId"
@@ -75,8 +78,10 @@ object TokenCache {
     JobPlugin.addJob(JobConfig(cleanUpJobClass.getSimpleName, cleanUpJobClass.getName, "", "0 0/5 * ? * * *", "CleanUp", 10))
   }
   catch {
-    case _: Throwable =>
-      ""
+    // every start and every instance adds it
+    case e: MongoCampException if e.errorCode == ErrorCodes.jobAlreadyAdded => logger.debug("the job for the expired tokens exists")
+    // the tokens still end, only their entries stay in the database
+    case e: Throwable => logger.error("the job for the expired tokens could not be added", e)
   }
   // tokens that were replaced by a refresh: token -> epoch millis from which they are no longer valid
   private val supersededTokens = new ConcurrentHashMap[String, java.lang.Long]()

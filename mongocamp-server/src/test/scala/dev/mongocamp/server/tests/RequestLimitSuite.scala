@@ -1,5 +1,6 @@
 package dev.mongocamp.server.tests
 
+import dev.mongocamp.server.event.document.CreateDocumentEvent
 import dev.mongocamp.driver.mongodb._
 import dev.mongocamp.server.config.DefaultConfigurations
 import dev.mongocamp.server.converter.CirceSchema
@@ -326,5 +327,47 @@ class RequestLimitSuite extends MongoCampBaseServerSuite {
     lookups.foreach(
       lookup => assert(lookup.getStringValue("planSummary").contains("IXSCAN"), lookup.toString)
     )
+  }
+
+  test("an ordered insert that fails publishes the documents that are stored".tag(ServerInProcess)) {
+    val events   = EventQueue.subscribe(classOf[CreateDocumentEvent])
+    val name     = "requestLimitOrdered"
+    val response = send(Method.PUT, s"$name/documents/many/insert", """[{"_id": "a"}, {"_id": "b"}, {"_id": "a"}, {"_id": "c"}]""")
+    assertEquals(response.code.code, 409)
+    assertEquals(MongoDatabase.databaseProvider.dao(name).count().result(), 2L)
+    events.poll(10, TimeUnit.SECONDS) match {
+      case e: CreateDocumentEvent => assertEquals(e.insertResponse.insertedIds, List("a", "b"))
+      case other                  => fail(s"unexpected $other")
+    }
+    // nothing was stored: no event
+    assertEquals(send(Method.PUT, s"$name/documents/many/insert", """[{"_id": "a"}]""").code.code, 409)
+    assertEquals(events.poll(500, TimeUnit.MILLISECONDS), null)
+    MongoDatabase.databaseProvider.dao(name).drop().result()
+  }
+
+  test("the former documents are only read if somebody reads the event".tag(ServerInProcess)) {
+    val dao       = MongoDatabase.databaseProvider.dao("requestLimitFormer")
+    var published = 0
+    dao.insertOne(Document("i" -> 1)).result()
+    assertEquals(FormerDocuments.around(dao, Map("$unknown" -> 1), isRead = false)("written")((_, _, _) => published += 1), "written")
+    assertEquals(published, 0)
+    dao.drop().result()
+  }
+
+  test("the database stops the analysis of a schema after the time limit".tag(ServerInProcess)) {
+    val name  = "requestLimitSchema"
+    val dao   = MongoDatabase.databaseProvider.dao(name)
+    val inner = Document((1 to 30).map(i => s"f$i" -> org.mongodb.scala.bson.BsonInt32(i)))
+    (1 to 20).foreach(_ => dao.insertMany((1 to 1000).toList.map(i => Document("i" -> i, "a" -> inner, "b" -> inner))).result())
+    val paths = List("schema?sampleSize=0", "schema/analysis?sampleSize=0", "fields?sampleSize=0", "fields/detail?sampleSize=0")
+    withSetting(DefaultConfigurations.ConfigKeyQueryMaxTime, "2ms")(
+      paths.foreach {
+        path =>
+          val response = send(Method.GET, s"$name/$path")
+          assertEquals((response.code.code, response.header("x-error-code")), (503, Some("5033")), path)
+      }
+    )
+    assertEquals(send(Method.GET, s"$name/fields?sampleSize=0").code.code, 200)
+    dao.drop().result()
   }
 }

@@ -37,8 +37,13 @@ class RequestMemorySuite extends MongoCampBaseServerSuite {
 
   private def set(key: String, value: String): Unit = ConfigurationService.updateConfig(key, value)
 
+  private lazy val formerBudgets = (RequestMemory.bodies, RequestMemory.objects)
+  private lazy val formerWait    = ConfigurationService.getConfigValue[Any](DefaultConfigurations.ConfigKeyFileTransferWaitDefault).toString
+
   override def beforeAll(): Unit = {
     super.beforeAll()
+    formerBudgets
+    formerWait
     val dao = MongoDatabase.databaseProvider.dao(collection)
     dao.drop().result()
     dao.insertMany((1 to documents).map(i => Document("_id" -> i, "text" -> text))).result()
@@ -51,7 +56,9 @@ class RequestMemorySuite extends MongoCampBaseServerSuite {
   }
 
   override def afterAll(): Unit = {
-    set(DefaultConfigurations.ConfigKeyFileTransferWaitDefault, "30s")
+    RequestMemory.bodies = formerBudgets._1
+    RequestMemory.objects = formerBudgets._2
+    set(DefaultConfigurations.ConfigKeyFileTransferWaitDefault, formerWait)
     MongoDatabase.databaseProvider.dao(collection).drop().result()
     super.afterAll()
   }

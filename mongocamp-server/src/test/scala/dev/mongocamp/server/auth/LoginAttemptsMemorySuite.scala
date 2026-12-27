@@ -104,4 +104,9 @@ class LoginAttemptsMemorySuite extends munit.FunSuite {
     assertEquals(c.count("previous", window), 5.0)
     assertEquals(c.count("old", window), 0.0)
   }
+
+  test("the text of a client has no line breaks in the log and is not longer than 100 characters") {
+    assertEquals(LoginLimiter.forLog("a\nb\r\u2028c"), "a?b??c")
+    assertEquals(LoginLimiter.forLog("x" * 5000).length, 100)
+  }
 }

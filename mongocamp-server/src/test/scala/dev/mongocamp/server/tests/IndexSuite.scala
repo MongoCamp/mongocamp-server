@@ -1,5 +1,6 @@
 package dev.mongocamp.server.tests
 import dev.mongocamp.driver.mongodb.GenericObservable
+import dev.mongocamp.driver.mongodb._
 import dev.mongocamp.server.database.MongoDatabase
 import dev.mongocamp.server.test.client.api.IndexApi
 import dev.mongocamp.server.test.client.model.IndexCreateRequest
@@ -46,6 +47,8 @@ class IndexSuite extends MongoCampBaseServerSuite {
   test("create expiration index as admin") {
     val createResult = executeRequestToResponse(adminApi.createExpiringIndex("", "", adminBearerToken, "")(indexCollection, "expiration", "90s", Some(false)))
     assertEquals(createResult.name, "expiration_-1")
+    val stored = MongoDatabase.databaseProvider.dao(indexCollection).collection.listIndexes().resultList().find(_.getStringValue("name") == "expiration_-1")
+    assertEquals(stored.map(_.getLongValue("expireAfterSeconds")), Some(90L))
   }
 
   test("list indices as admin") {
