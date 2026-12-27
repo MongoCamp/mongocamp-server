@@ -17,5 +17,27 @@ Set the variables before the start, for example in a file `.env` next to the com
 
 The port of MongoDB is not published, only the server has to reach it. The example connects with the user `root`, a dedicated MongoDB user for the server is better.
 
+The data of MongoDB is kept in the volume `mongo-data`.
 
+## First login
 
+At the first start with an empty database the server creates the user `admin`. Its password is the value of `AUTH_ADMIN_PASSWORD` (add it to the `environment` of the server). Without the variable the server generates a random password and writes it once to the log:
+
+```shell
+docker compose logs mongo-camp
+```
+
+Log in and change the password:
+
+```shell
+curl -X POST http://localhost:8080/auth/login -H 'Content-Type: application/json' \
+  -d '{"userId": "admin", "password": "<password>"}'
+
+curl -X PATCH http://localhost:8080/auth/profile/password -H 'Content-Type: application/json' \
+  -H 'Authorization: Bearer <authToken>' \
+  -d '{"currentPassword": "<password>", "password": "<new password>"}'
+```
+
+With `AUTH_HANDLER=static` the users and passwords come from the [configuration](/config/properties/auth-users) instead.
+
+Before you open the server to others, read [Operations](/guide/operations).

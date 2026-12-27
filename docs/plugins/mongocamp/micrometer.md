@@ -53,6 +53,8 @@ The plugin always provides counters for failures that no client sees or that poi
 | `mongocamp.failures.event.send`        | Events that were not sent to the other instances                                    | every increase                     |
 | `mongocamp.failures.event.receive`     | Events that could not be read: instances with another `AUTH_SECRET` or version      | every increase, except for updates |
 | `mongocamp.failures.event.listener`    | Errors of plugins while they handled an event. Only this event is lost              | every increase                     |
+| `mongocamp.failures.login`             | Refused logins and api keys (wrong password, unknown user or key)                   | more than 50 in 5 minutes          |
+| `mongocamp.failures.login.limit`       | Logins that were refused because of too many failures                               | every increase                     |
 
 `job.lock` and `job.taken.over` mean that an instance stood still for a long time: look at its memory, its CPU limit and the connection to MongoDB. The log of the instance has the details of every failure.
 

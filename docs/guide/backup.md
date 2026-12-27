@@ -4,7 +4,9 @@ MongoCamp keeps its state in MongoDB. Only the content of files can be somewhere
 
 ## What to back up
 
-The names begin with the value of [`AUTH_PREFIX`](/config/environment-db), `mc_` is the default.
+The API works with every database of the MongoDB (`database:collection`), back up all databases that you use. The server keeps its own data in the database `CONNECTION_DATABASE`.
+
+Most names begin with the value of [`AUTH_PREFIX`](/config/environment-db), `mc_` is the default. The job collections `mc_jobs_*` always have this name, whatever the prefix is. Two servers with different prefixes in one database share their jobs, so give every server an own database.
 
 | Collection | Content | Without it |
 |---|---|---|
@@ -15,6 +17,8 @@ The names begin with the value of [`AUTH_PREFIX`](/config/environment-db), `mc_`
 | `<bucket>.files`, `<bucket>.chunks` | Information and content of files. With S3 there are no chunks | The files are gone |
 | `mc_token_cache` | Sessions | Everybody logs in again |
 | `mc_rate_limits` | Failed logins | Counting starts again |
+| `mc_request_logging` | Requests, only with the [Request Logging plugin](/plugins/mongocamp/requestlogging) | The history of requests is gone |
+| `monitoring_jvm`, `monitoring_system`, `monitoring_mongo_db`, `monitoring_event` | Metrics, only if the [Micrometer plugin](/plugins/mongocamp/micrometer) stores them in MongoDB, without prefix | The history of metrics is gone |
 | `mc_jobs_LOCKS`, `mc_jobs_SCHEDULER_STATE` | State of the running instances | Nothing |
 
 A backup contains the hashes of all users and `AUTH_SECRET`, with which sessions can be forged. Store it encrypted and only where administrators have access.
@@ -22,10 +26,12 @@ A backup contains the hashes of all users and `AUTH_SECRET`, with which sessions
 ## Backup
 
 ```shell
-mongodump --uri "mongodb://localhost:27017" --db mongocamp --archive=mongocamp.gz --gzip
+mongodump --uri "mongodb://localhost:27017" --archive=mongocamp.gz --gzip
 ```
 
-The server can keep running. A dump of a replica set with `--oplog` and without `--db` is a state of one moment, otherwise documents that change during the dump can be from different moments.
+This dumps all databases. Add `--authenticationDatabase admin` with your user if MongoDB needs a login.
+
+The server can keep running. A dump of a replica set with `--oplog` is a state of one moment, otherwise documents that change during the dump can be from different moments.
 
 With files in S3, back up **MongoDB first and S3 afterwards**. Then the content of every file in the dump is in the backup of S3, unless the file was deleted in between.
 
@@ -33,13 +39,13 @@ With files in S3, back up **MongoDB first and S3 afterwards**. Then the content 
 
 1. Stop all instances of the server.
 2. With S3, restore the bucket first.
-3. Restore the dump into an empty database:
+3. Restore the dump into an empty MongoDB:
 
    ```shell
    mongorestore --uri "mongodb://localhost:27017" --archive=mongocamp.gz --gzip
    ```
 
-   To restore into a database that still has data, add `--drop`. It replaces the collections of the dump, other collections stay.
+   To restore into a MongoDB that still has data, add `--drop`. It replaces the collections of the dump, other collections stay.
 4. Start the server with the same `AUTH_PREFIX` and `CONNECTION_DATABASE`.
 
 Locks of jobs in the dump need no cleanup. A lock whose instance is gone expires, then the jobs run again.

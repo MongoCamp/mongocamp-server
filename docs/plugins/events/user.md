@@ -16,7 +16,7 @@ Published when the [AdminApi `addUser` Route](../../rest/Apis/AdminApi.md#adduse
 Published when the [AdminApi `deleteUser` Route](../../rest/Apis/AdminApi.md#deleteuser) is called.
 
 ## UpdateApiKeyEvent
-Published when the [AdminApi `generateNewApiKeyForUser` Route](../../rest/Apis/AdminApi.md#gneratenewapikeyforuser) or [AuthApi `generateNewApiKey` Route](../../rest/Apis/AuthApi.md#generatenewapikey) is called.
+Published when the [AdminApi `generateNewApiKeyForUser` Route](../../rest/Apis/AdminApi.md#generatenewapikeyforuser) or [AuthApi `generateNewApiKey` Route](../../rest/Apis/AuthApi.md#generatenewapikey) is called.
 
 ## UpdatePasswordEvent
 Published when the [AdminApi `updatePasswordForUser` Route](../../rest/Apis/AdminApi.md#updatepasswordforuser) or [AuthApi `updatePassword` Route](../../rest/Apis/AuthApi.md#updatepassword) is called.

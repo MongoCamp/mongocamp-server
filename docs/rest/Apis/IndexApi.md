@@ -12,6 +12,8 @@ All URIs are relative to *http://localhost*
 | [**deleteIndex**](IndexApi.md#deleteIndex) | **DELETE** /mongodb/collections/{collectionName}/index/{indexName} | Delete Index |
 | [**index**](IndexApi.md#index) | **GET** /mongodb/collections/{collectionName}/index/{indexName} | Index for Collection |
 | [**listIndices**](IndexApi.md#listIndices) | **GET** /mongodb/collections/{collectionName}/index | List Indices for Collection |
+| [**indexStats**](IndexApi.md#indexstats) | **GET** /mongodb/collections/{collectionName}/index/stats | Index usage for Collection |
+| [**indexDetails**](IndexApi.md#indexdetails) | **GET** /mongodb/collections/{collectionName}/index/details | Indices with details for Collection |
 
 
 <a name="createExpiringIndex"></a>
@@ -235,6 +237,61 @@ List Indices for Collection
 ### Return type
 
 [**List**](../Models/MongoIndex.md)
+
+### Authorization
+
+[httpAuth1](../README.md#httpAuth1), [httpAuth](../README.md#httpAuth), [apiKeyAuth](../README.md#apiKeyAuth)
+
+### HTTP request headers
+
+- **Content-Type**: Not defined
+- **Accept**: application/json
+
+<a name="indexStats"></a>
+# **indexStats**
+> List indexStats(collectionName)
+
+Index usage for Collection
+
+    How often every index was used. Needs the administrate grant.
+
+### Parameters
+
+|Name | Type | Description  | Notes |
+|------------- | ------------- | ------------- | -------------|
+| **collectionName** | **String**| The name of your MongoDb Collection | [path] |
+
+### Return type
+
+**List** of [**IndexUsage**](../Models/IndexUsage.md)
+
+### Authorization
+
+[httpAuth1](../README.md#httpAuth1), [httpAuth](../README.md#httpAuth), [apiKeyAuth](../README.md#apiKeyAuth)
+
+### HTTP request headers
+
+- **Content-Type**: Not defined
+- **Accept**: application/json
+
+
+<a name="indexDetails"></a>
+# **indexDetails**
+> List indexDetails(collectionName)
+
+Indices with details for Collection
+
+    All indices as the database reports them. Needs the administrate grant.
+
+### Parameters
+
+|Name | Type | Description  | Notes |
+|------------- | ------------- | ------------- | -------------|
+| **collectionName** | **String**| The name of your MongoDb Collection | [path] |
+
+### Return type
+
+**List** of [**IndexInfo**](../Models/IndexInfo.md)
 
 ### Authorization
 

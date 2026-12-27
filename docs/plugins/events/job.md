@@ -11,3 +11,6 @@ Published when the [`updateJob` Route](../../rest/Apis/JobsApi.md#updatejob) is 
 
 ## DeleteJobEvent
 Published when the [`deleteJob` Route](../../rest/Apis/JobsApi.md#deletejob) is called.
+
+## ExecuteJobEvent
+Published when the [`executeJob`](../../rest/Apis/JobsApi.md#executejob) Route is called.
