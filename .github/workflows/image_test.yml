@@ -59,6 +59,8 @@ jobs:
             -e CONNECTION_HOST=localhost -e CONNECTION_PORT=4711 -e CONNECTION_DATABASE=test \
             mongocamp-server:test
           timeout 60 bash -c 'until curl -fs http://localhost:8080/version; do sleep 1; done'
+      - name: Load the dependencies
+        run: .github/scripts/load-dependencies.sh
       - name: Run tests against the server of the image
         # testFull: sbt 2 takes results of test from its cache, it does not know that the server is another one
         env:
