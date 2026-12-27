@@ -1,10 +1,12 @@
 package dev.mongocamp.server.tests
 
+import dev.mongocamp.server.event.user.UpdatePasswordEvent
 import dev.mongocamp.server.model.ModelConstants
 import dev.mongocamp.server.test.client.api.AdminApi
 import dev.mongocamp.server.test.client.api.AuthApi
 import dev.mongocamp.server.test.client.model._
 import dev.mongocamp.server.test.MongoCampBaseServerSuite
+import java.util.concurrent.TimeUnit
 import sttp.model.StatusCode
 
 class AdminSuite extends MongoCampBaseServerSuite {
@@ -206,6 +208,36 @@ class AdminSuite extends MongoCampBaseServerSuite {
     assertEquals(response.code.code, 403)
     assertEquals(response.header("x-error-message").isDefined, true)
     assertEquals(response.header("x-error-message").get, "user not authorized for request")
+  }
+
+  test("a blank name is no name for a role or a user") {
+    val role = executeRequest(adminApi.addRole("", "", adminBearerToken, "")(Role("   ", isAdmin = false, List())))
+    assertEquals(role.code.code, StatusCode.PreconditionFailed.code)
+    assertEquals(role.header("x-error-message"), Some("Role name could not be empty"))
+    val user = executeRequest(adminApi.addUser("", "", adminBearerToken, "")(UserInformation("   ", "password", roles = Seq("test"))))
+    assertEquals(user.code.code, StatusCode.PreconditionFailed.code)
+    assertEquals(user.header("x-error-message"), Some("UserId could not be empty"))
+  }
+
+  test("a changed password is published as an event".tag(ServerInProcess)) {
+    val userId = "passwordEventUser"
+    executeRequestToResponse(adminApi.addUser("", "", adminBearerToken, "")(UserInformation(userId, "password-1", roles = Seq("test"))))
+    try {
+      val events = EventQueue.subscribe(classOf[UpdatePasswordEvent])
+      val result = executeRequestToResponse(adminApi.updatePasswordForUser("", "", adminBearerToken, "")(userId, PasswordUpdateRequest("password-2")))
+      assertEquals(result.value, true)
+      Option(events.poll(10, TimeUnit.SECONDS)) match {
+        case Some(event: UpdatePasswordEvent) => assertEquals(event.changedUserId, userId)
+        case other                            => fail(s"no event of the changed password: $other")
+      }
+    }
+    finally executeRequest(adminApi.deleteUser("", "", adminBearerToken, "")(userId))
+  }
+
+  test("an unknown role is not found") {
+    val response = executeRequest(adminApi.getRole("", "", adminBearerToken, "")("noSuchRole"))
+    assertEquals(response.code.code, 404)
+    assertEquals(response.header("x-error-message"), Some("Could not find UserRole"))
   }
 
 }
