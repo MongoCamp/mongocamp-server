@@ -15,6 +15,7 @@ import dev.mongocamp.server.event.EventSystem
 import dev.mongocamp.server.exception.ErrorDescription
 import dev.mongocamp.server.exception.MongoCampException
 import dev.mongocamp.server.file.FileAdapterHolder
+import dev.mongocamp.server.file.RequestMemory
 import dev.mongocamp.server.model._
 import dev.mongocamp.server.model.auth.AuthorizedCollectionRequest
 import dev.mongocamp.server.plugin.RoutesPlugin
@@ -46,6 +47,7 @@ object BucketFileRoutes extends BucketBaseRoute with RoutesPlugin {
     .in(query[Option[String]]("sort").description("MongoDB sorting").example(Some("{}")))
     .in(query[Option[String]]("projection").description("MongoDB projection").example(Some("{}")))
     .in(PagingFunctions.pagingWithCountParameter)
+    .in(RequestMemory.input)
     .out(jsonBody[List[FileInformation]])
     .out(PagingFunctions.pagingOptionalCountOutput)
     .summary("Files in Bucket")
@@ -54,7 +56,7 @@ object BucketFileRoutes extends BucketBaseRoute with RoutesPlugin {
     .method(Method.GET)
     .name("listFiles")
     .serverLogic(
-      bucketRequest => parameter => findAllInBucket(bucketRequest, parameter)
+      bucketRequest => parameter => findAllInBucket(bucketRequest, (parameter._1, parameter._2, parameter._3, parameter._4), parameter._5)
     )
 
   private def readJsonMap(text: String): Map[String, Any] = {
@@ -65,7 +67,8 @@ object BucketFileRoutes extends BucketBaseRoute with RoutesPlugin {
 
   def findAllInBucket(
     authorizedCollectionRequest: AuthorizedCollectionRequest,
-    parameter: (Option[String], Option[String], Option[String], Paging)
+    parameter: (Option[String], Option[String], Option[String], Paging),
+    memory: RequestMemory = RequestMemory.unlimited
   ): Future[Either[(StatusCode, ErrorDescription, ErrorDescription), (List[FileInformation], PaginationInfo)]] = {
     val filter: Map[String, Any] = parameter._1
       .map(
@@ -82,7 +85,7 @@ object BucketFileRoutes extends BucketBaseRoute with RoutesPlugin {
         value => readJsonMap(value)
       )
       .getOrElse(Map[String, Any]())
-    findInBucket(authorizedCollectionRequest, (MongoFindRequest(filter, sort, projection), parameter._4))
+    findInBucket(authorizedCollectionRequest, (MongoFindRequest(filter, sort, projection), parameter._4), memory)
   }
 
   val findPostEndpoint = readBucketEndpoint
@@ -93,6 +96,7 @@ object BucketFileRoutes extends BucketBaseRoute with RoutesPlugin {
       )
     )
     .in(PagingFunctions.pagingWithCountParameter)
+    .in(RequestMemory.input)
     .out(jsonBody[List[FileInformation]])
     .out(PagingFunctions.pagingOptionalCountOutput)
     .summary("Files in Bucket")
@@ -101,12 +105,13 @@ object BucketFileRoutes extends BucketBaseRoute with RoutesPlugin {
     .method(Method.POST)
     .name("findFiles")
     .serverLogic(
-      bucketRequest => parameter => findInBucket(bucketRequest, parameter)
+      bucketRequest => parameter => findInBucket(bucketRequest, (parameter._1, parameter._2), parameter._3)
     )
 
   def findInBucket(
     authorizedCollectionRequest: AuthorizedCollectionRequest,
-    parameter: (MongoFindRequest, Paging)
+    parameter: (MongoFindRequest, Paging),
+    memory: RequestMemory = RequestMemory.unlimited
   ): Future[Either[(StatusCode, ErrorDescription, ErrorDescription), (List[FileInformation], PaginationInfo)]] = {
     handle {
       val searchRequest = parameter._1
@@ -119,7 +124,7 @@ object BucketFileRoutes extends BucketBaseRoute with RoutesPlugin {
         searchRequest.projection
       )
 
-      val findResult = mongoPaginatedFilter.paginate(parameter._2)
+      val findResult = mongoPaginatedFilter.paginate(parameter._2, memory)
       (
         findResult.databaseObjects.map(
           dbFile => FileInformation(dbFile)

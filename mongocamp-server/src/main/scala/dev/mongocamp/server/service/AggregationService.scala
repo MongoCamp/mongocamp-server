@@ -7,6 +7,7 @@ import dev.mongocamp.server.database.paging.PaginationInfo
 import dev.mongocamp.server.database.MongoDatabase
 import dev.mongocamp.server.exception.ErrorCodes
 import dev.mongocamp.server.exception.MongoCampException
+import dev.mongocamp.server.file.RequestMemory
 import dev.mongocamp.server.model.auth.AuthorizedCollectionRequest
 import dev.mongocamp.server.model.MongoAggregateRequest
 import dev.mongocamp.server.model.PipelineStage
@@ -20,11 +21,12 @@ object AggregationService {
     allowDiskUse: Boolean,
     rowsPerPage: Long,
     page: Long,
-    extendedJson: Option[ExtendedJsonWriter.Mode]
+    extendedJson: Option[ExtendedJsonWriter.Mode],
+    memory: RequestMemory
   ): (List[Map[String, Any]], PaginationInfo) = {
     val mongoPaginatedFilter =
       MongoPaginatedAggregation(MongoDatabase.databaseProvider.dao(authorizedCollectionRequest.collection), allowDiskUse, pipeline.toList)
-    val aggregateResult = mongoPaginatedFilter.paginate(rowsPerPage, page)
+    val aggregateResult = mongoPaginatedFilter.paginate(rowsPerPage, page, memory)
     (aggregateResult.databaseObjects.map(MongoCampBsonConverter.documentToMap(_, extendedJson)), aggregateResult.paginationInfo)
   }
 
@@ -34,14 +36,15 @@ object AggregationService {
     rowsPerPage: Long,
     page: Long,
     matchFilter: Map[String, Any] = Map(),
-    extendedJson: Option[ExtendedJsonWriter.Mode] = None
+    extendedJson: Option[ExtendedJsonWriter.Mode] = None,
+    memory: RequestMemory = RequestMemory.unlimited
   ): (List[Map[String, Any]], PaginationInfo) = {
     AggregationPipelineGuard.check(authorizedCollectionRequest, mongoAggregateRequest.pipeline)
     // the first stage removes the secret fields, no later stage can read or copy them
     val secretFields = SecretFieldService.fieldsOf(authorizedCollectionRequest.collection).toList
     val unset        = if (secretFields.isEmpty) Seq() else Seq(mapToBson(Map("$unset" -> secretFields)))
     val pipeline: Seq[Bson] = unset ++ prependMatch(matchFilter, mongoAggregateRequest.pipeline) ++ convertToBsonPipeline(mongoAggregateRequest.pipeline)
-    paginatedAggregation(authorizedCollectionRequest, pipeline, mongoAggregateRequest.allowDiskUse, rowsPerPage, page, extendedJson)
+    paginatedAggregation(authorizedCollectionRequest, pipeline, mongoAggregateRequest.allowDiskUse, rowsPerPage, page, extendedJson, memory)
   }
 
   // stages that have to be the first stage of a pipeline, a $match before them is not possible

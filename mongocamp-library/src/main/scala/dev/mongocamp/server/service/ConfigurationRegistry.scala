@@ -82,6 +82,8 @@ private[service] object ConfigurationRegistry {
     DefaultSetting(ConfigKeyFileTransferWaitingMax, MongoCampConfiguration.confTypeLong, needsRestartForActivation = true),
     DefaultSetting(ConfigKeyImportMaxBytes, MongoCampConfiguration.confTypeLong),
     DefaultSetting(ConfigKeyPagingMaxRows, MongoCampConfiguration.confTypeLong),
+    DefaultSetting(ConfigKeyPagingMaxBytes, MongoCampConfiguration.confTypeLong),
+    DefaultSetting(ConfigKeyRequestMemoryMaxBytes, MongoCampConfiguration.confTypeLong, needsRestartForActivation = true),
     DefaultSetting(ConfigKeyFilterOperatorsDenied, MongoCampConfiguration.confTypeStringList),
     DefaultSetting(ConfigKeyQueryMaxTime, MongoCampConfiguration.confTypeDuration),
     DefaultSetting(ConfigKeyExportMaxTime, MongoCampConfiguration.confTypeDuration),

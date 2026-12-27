@@ -3,6 +3,7 @@ package dev.mongocamp.server
 import com.typesafe.scalalogging.LazyLogging
 import dev.mongocamp.server.exception.MongoCampException
 import dev.mongocamp.server.file.FileTransfers
+import dev.mongocamp.server.file.RequestMemory
 import dev.mongocamp.server.config.DefaultConfigurations
 import dev.mongocamp.server.event.server.PluginLoadedEvent
 import dev.mongocamp.server.event.EventSystem
@@ -41,12 +42,14 @@ import org.apache.pekko.http.scaladsl.server.Rejection
 import org.apache.pekko.http.scaladsl.server.RejectionHandler
 import org.apache.pekko.http.scaladsl.server.Route
 import org.apache.pekko.http.scaladsl.server.RouteConcatenation
+import org.apache.pekko.http.scaladsl.server.RouteResult
 import scala.collection.mutable.ArrayBuffer
 import scala.concurrent.duration.Duration
 import scala.concurrent.Await
 import scala.concurrent.ExecutionContext
 import scala.concurrent.Future
 import sttp.model.HeaderNames
+import scala.util.Success
 import sttp.capabilities.pekko.PekkoStreams
 import sttp.capabilities.WebSockets
 import sttp.tapir.server.ServerEndpoint
@@ -88,7 +91,7 @@ object Server extends LazyLogging with RouteConcatenation with ServerLifecycle {
     val endpoints         = serverEndpoints
     val (imports, others) = (endpoints ++ ApiDocsRoutes.addDocsRoutes(endpoints)).partition(_.endpoint.info.name.contains(DocumentImportRoutes.EndpointName))
     // one route for all endpoints: every route runs all interceptors for a request, also if none of its endpoints has the path of the request
-    uploadLimit(HttpServer.httpServerInterpreter.toRoute(others)) ~ importRoute(HttpServer.httpServerInterpreter.toRoute(imports))
+    uploadLimit(memoryLimit(HttpServer.httpServerInterpreter.toRoute(others))) ~ importRoute(HttpServer.httpServerInterpreter.toRoute(imports))
   }
 
   // an import is a stream that is read for as long as the client sends it: the size limit of the HTTP server (8 MB) and its request timeout (20 seconds) would
@@ -122,7 +125,7 @@ object Server extends LazyLogging with RouteConcatenation with ServerLifecycle {
                     action.foreach(a => connection.foreach(_.remove(a)))
                 }(ExecutionContext.parasitic)
             } {
-              withSizeLimit(ConfigurationService.getConfigValue[Long](DefaultConfigurations.ConfigKeyFileUploadMaxBytes))(handleExceptions(refusedUploadHandler)(route))
+              withSizeLimit(ConfigurationService.getConfigValue[Long](DefaultConfigurations.ConfigKeyFileUploadMaxBytes))(handleExceptions(refusedRequestHandler)(route))
             }
           }
         }
@@ -131,10 +134,27 @@ object Server extends LazyLogging with RouteConcatenation with ServerLifecycle {
         }
     }
 
+  // JSON is in the memory as a whole: a large body and a large page wait for a place in it
+  private def memoryLimit(route: Route): Route =
+    extractRequest {
+      request =>
+        val memory = RequestMemory.of(request)
+        mapRequest(memory.prepare) {
+          mapRouteResultFuture(
+            _.transform {
+              case Success(RouteResult.Complete(response)) => Success(RouteResult.Complete(memory.answered(response)))
+              case other =>
+                memory.end()
+                other
+            }(ExecutionContext.parasitic)
+          )(handleExceptions(refusedRequestHandler)(route))
+        }
+    }
+
   private val UploadPath = "/mongodb/buckets/[^/]+/files/?".r
 
   // tapir reads the body outside of its own handler for exceptions
-  private lazy val refusedUploadHandler: ExceptionHandler = ExceptionHandler {
+  private lazy val refusedRequestHandler: ExceptionHandler = ExceptionHandler {
     case e: MongoCampException =>
       extractRequest {
         request =>

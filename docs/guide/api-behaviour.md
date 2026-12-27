@@ -32,10 +32,12 @@ An invalid wrapper (`{"$date": "yesterday"}`, `{"$numberLong": "abc"}`) answers 
 These limits protect the memory of the server, a request above them answers `400`:
 
 - `rowsPerPage` is at most `PAGING_MAX_ROWS` (5000 by default). Use the [export](#export) for all documents of a collection.
+- The documents of a page have at most `PAGING_MAX_BYTES`, by default a part of the heap (8 MB with a container of 512 MB, 25 MB with 1 GB). Use a smaller `rowsPerPage`, a `projection` or the [export](#export).
 - `depth` of `/schema`, `/schema/analysis` and `/fields/detail` is at most 8.
 - A JSON body has at most 200 nested levels.
 - An upload to a bucket has at most 4 GiB (`FILE_UPLOAD_MAX_BYTES`), its `metaData` at most 16 MiB.
 - Uploads and downloads of files and exports wait if the server has no memory for a further one, by default for 30 seconds. Then the answer is `503` with `Retry-After` and the error code `5034`. With `?wait=true` a request waits up to 10 minutes. Small files have a part of the memory for themselves. A client that still sends a refused upload can see a closed connection instead of the `503`.
+- JSON bodies, pages of documents and results of aggregations with more than 256 KB wait in the same way, also with `?wait=true`. Their error code is `5035`. Smaller ones never wait. An aggregation with a larger page runs twice in the database: the first time only for its size and the count.
 - A Lucene filter has at most 1000 opening parentheses.
 - The server ends a connection on which nothing was sent for 11 minutes, also while a request is still running. It is always one minute more than `FILE_TRANSFER_WAIT_MAX`, if that is 10 minutes or more. A write that takes longer than that goes on in the database.
 

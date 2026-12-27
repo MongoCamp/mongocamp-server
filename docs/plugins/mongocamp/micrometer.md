@@ -39,7 +39,7 @@ Plugin to monitor your MongoDB with your Application
 
 
 ## Uploads and Downloads
-The event metrics also contain `mongocamp.transfers.upload.*` and `mongocamp.transfers.download.*`: `running`, `waiting`, `reserved` (bytes) and `refused` (since the start of the instance). If `refused` increases, the server needs more memory or a further instance.
+The event metrics also contain `mongocamp.transfers.upload.*`, `mongocamp.transfers.download.*`, `mongocamp.transfers.body.*` (large JSON bodies that are received) and `mongocamp.transfers.json.*` (large JSON bodies and pages that are converted): `running`, `waiting`, `reserved` (bytes) and `refused` (since the start of the instance). If `refused` increases, the server needs more memory or a further instance.
 
 ## Failures and Alerts
 The plugin always provides counters for failures that no client sees or that point to a problem of the operation. They are part of the event metrics (`/system/monitoring/events`), start with 0 and count since the start of the instance. Every instance counts for itself.

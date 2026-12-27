@@ -9,6 +9,7 @@ import dev.mongocamp.server.database.paging.MongoPaginatedAggregation
 import dev.mongocamp.server.database.paging.PaginationInfo
 import dev.mongocamp.server.database.MongoDatabase
 import dev.mongocamp.server.exception.ErrorDescription
+import dev.mongocamp.server.file.RequestMemory
 import dev.mongocamp.server.model.auth.AuthorizedCollectionRequest
 import dev.mongocamp.server.model.MongoAggregateRequest
 import dev.mongocamp.server.route.parameter.paging.Paging
@@ -58,6 +59,7 @@ object CollectionAggregationRoutes extends CollectionBaseRoute {
       )
     )
     .in(ExtendedJsonFunctions.extendedJsonParameter)
+    .in(RequestMemory.input)
     .out(jsonBody[List[Map[String, Any]]])
     .out(PagingFunctions.pagingHeaderOutput)
     .summary("Aggregate in Collection")
@@ -68,12 +70,13 @@ object CollectionAggregationRoutes extends CollectionBaseRoute {
     .method(Method.POST)
     .name("aggregate")
     .serverLogic(
-      collectionRequest => parameter => aggregateInCollection(collectionRequest, parameter)
+      collectionRequest => parameter => aggregateInCollection(collectionRequest, (parameter._1, parameter._2, parameter._3, parameter._4), parameter._5)
     )
 
   def aggregateInCollection(
     authorizedCollectionRequest: AuthorizedCollectionRequest,
-    parameter: (MongoAggregateRequest, Paging, Option[LuceneFilter], Option[String])
+    parameter: (MongoAggregateRequest, Paging, Option[LuceneFilter], Option[String]),
+    memory: RequestMemory = RequestMemory.unlimited
   ): Future[Either[(StatusCode, ErrorDescription, ErrorDescription), (List[Map[String, Any]], PaginationInfo)]] = {
     handle {
       val mongoAggregateRequest = parameter._1
@@ -87,7 +90,8 @@ object CollectionAggregationRoutes extends CollectionBaseRoute {
         rowsPerPage,
         page,
         LuceneQueryTools.toFilterMap(parameter._3, authorizedCollectionRequest.collection),
-        ExtendedJsonWriter.parseMode(parameter._4)
+        ExtendedJsonWriter.parseMode(parameter._4),
+        memory
       )
 
     }
@@ -97,6 +101,7 @@ object CollectionAggregationRoutes extends CollectionBaseRoute {
     .in("distinct")
     .in(path[String]("field").description("The field for your distinct Request."))
     .in(PagingFunctions.pagingParameter)
+    .in(RequestMemory.input)
     .out(jsonBody[List[Any]])
     .out(PagingFunctions.pagingHeaderOutput)
     .summary("Distinct in Collection")
@@ -105,12 +110,13 @@ object CollectionAggregationRoutes extends CollectionBaseRoute {
     .method(Method.POST)
     .name("distinct")
     .serverLogic(
-      collectionRequest => parameter => distinctInCollection(collectionRequest, parameter)
+      collectionRequest => parameter => distinctInCollection(collectionRequest, (parameter._1, parameter._2), parameter._3)
     )
 
   def distinctInCollection(
     authorizedCollectionRequest: AuthorizedCollectionRequest,
-    parameter: (String, Paging)
+    parameter: (String, Paging),
+    memory: RequestMemory = RequestMemory.unlimited
   ): Future[Either[(StatusCode, ErrorDescription, ErrorDescription), (List[Any], PaginationInfo)]] = {
     handle {
       SecretFieldService.checkField(authorizedCollectionRequest.collection, parameter._1)
@@ -127,7 +133,7 @@ object CollectionAggregationRoutes extends CollectionBaseRoute {
           // without an order a value can be on two pages or on none
           Map("$sort" -> Map("_id" -> 1))
         )
-      ).paginate(rowsPerPage, page)
+      ).paginate(rowsPerPage, page, memory)
 
       (
         response.databaseObjects.map(
