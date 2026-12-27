@@ -1,6 +1,8 @@
 package dev.mongocamp.server.tests
 
 import better.files.File
+import dev.mongocamp.server.exception.MongoCampException
+import dev.mongocamp.server.service.FileLinkService
 import dev.mongocamp.driver.mongodb._
 import dev.mongocamp.server.config.DefaultConfigurations
 import dev.mongocamp.server.database.MongoDatabase
@@ -160,6 +162,16 @@ class FileLinkSuite extends MongoCampBaseServerSuite {
   test("the log does not contain the token of a link") {
     assertEquals(RequestLogging.withoutValues(Uri.unsafeParse("http://host/files/signed/abc.def")), "http://host/files/signed/***")
     assertEquals(RequestLogging.withoutValues(Uri.unsafeParse("http://host/proxy/files/signed/abc.def/")), "http://host/proxy/files/signed/***")
+  }
+
+  test("a bucket with the same name in another database has its own links") {
+    def token(bucket: String) = FileLinkService.create(bucket, fileId, None).token
+    val here  = token(Bucket)
+    val there = token(s"geodata:$Bucket")
+    assertEquals(FileLinkService.verify(here).bucket, Bucket)
+    FileLinkService.revokeAll(s"geodata:$Bucket")
+    assertEquals(FileLinkService.verify(here).bucket, Bucket)
+    intercept[MongoCampException](FileLinkService.verify(there))
   }
 
 }

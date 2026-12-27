@@ -52,4 +52,15 @@ class CollectionNameServiceSuite extends munit.FunSuite {
     )
     CollectionNameService.checkSource(CollectionNameService.parse("accounts"), prefix)
   }
+
+  test("only the first separator ends the name of the database") {
+    assertEquals(CollectionNameService.parse("geodata:a:b"), CollectionName(Some("geodata"), "a:b"))
+  }
+
+  test("the greatest length of a name") {
+    val name = "x" * CollectionNameService.MaxNameLength
+    assertEquals(target("accounts", name), CollectionName(None, name))
+    refused(target("accounts", name + "x"))
+  }
+
 }

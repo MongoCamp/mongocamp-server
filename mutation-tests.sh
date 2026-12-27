@@ -11,6 +11,7 @@ cd "$(dirname "$0")"
 
 STRYKER_VERSION="1.1.2"
 AREAS="auth protection converter jobs interceptor file service"
+PROTECTION="service/{AggregationPipelineGuard,SecretFieldService,CollectionNameService,FileLinkService,FilterOperatorGuard,GrantDenied,ProtectiveSettings}.scala"
 AREA="${1:-}"
 PREFIX="${2:-}"
 SOURCES="src/main/scala/dev/mongocamp/server"
@@ -22,7 +23,7 @@ case "$AREA" in
     SUITES="Login* MongoLoginCounter* Token* User* SecretHash* StaticAuthHolder* PasswordHashing* AuthSuite AdminSuite CollectionGrant* GrantDenied* SharedUserDatabase* Security* ReviewFindings* SecondReview*"
     ;;
   protection)
-    FILES="service/{AggregationPipelineGuard,SecretFieldService,CollectionNameService,FileLinkService,FilterOperatorGuard,GrantDenied,ProtectiveSettings}.scala"
+    FILES="$PROTECTION"
     SUITES="Aggregat* SecretFields* CollectionName* CollectionGrant* CollectionRename* OtherDatabase* FileLink* GrantDenied* Security* ConfigurationValue* ConfigSuite FormerDefaults* RequestLimit* ReviewFindings* SecondReview* InvalidPathValue*"
     ;;
   converter)
@@ -42,7 +43,7 @@ case "$AREA" in
     SUITES="File* TransferBudget* GridFsUpload* BucketSuite UploadWriteBack*"
     ;;
   service)
-    FILES="service/$PREFIX*.scala"
+    FILES="service/$PREFIX*.scala !$PROTECTION"
     SUITES="Collection* Document* Config* Index* Schema* Capabilities* SystemCapabilities* SystemStats* SystemInfo* MongoDbInfo* Information* Plugin* HttpServerSettings* ParallelReads* MissingResource* DatabaseError* ResourceUsage* RequestThread*"
     ;;
   *)
@@ -54,16 +55,21 @@ esac
 COPY="${MUTATION_DIRECTORY:-${TMPDIR:-/tmp}/mongocamp-mutation}/$AREA"
 mkdir -p "$COPY"
 rsync -a --delete --exclude=node_modules --exclude=.git --exclude=/design --exclude=target ./ "$COPY/"
-# Stryker changes one project: these files of the library are tested by the suites of the server
-for FILE in converter/CirceSchema converter/IsoInstant service/ProtectiveSettings; do
-  cp "mongocamp-library/$SOURCES/$FILE.scala" "$COPY/mongocamp-server/$SOURCES/$FILE.scala"
-done
+# Stryker changes one project, and the suites of the server also test the library: in the copy both are one project
+cp -R "$COPY/mongocamp-library/src/main/scala" "$COPY/mongocamp-library/src/main/java" "$COPY/mongocamp-server/src/main/"
+cp -R "$COPY/mongocamp-test-server/src/main/scala" "$COPY/mongocamp-server/src/test/"
+rm -r "$COPY/mongocamp-library/src/main/scala" "$COPY/mongocamp-library/src/main/java" "$COPY/mongocamp-test-server/src/main/scala"
 echo "addSbtPlugin(\"io.stryker-mutator\" % \"sbt-stryker4s\" % \"$STRYKER_VERSION\")" > "$COPY/project/stryker.sbt"
 
 # a list of the configuration, without the expansion of * by the shell
 set -f
 MUTATE=""
-for FILE in $FILES; do MUTATE="$MUTATE\"$SOURCES/$FILE\", "; done
+for FILE in $FILES; do
+  case "$FILE" in
+    !*) MUTATE="$MUTATE\"!$SOURCES/${FILE#!}\", " ;;
+    *) MUTATE="$MUTATE\"$SOURCES/$FILE\", " ;;
+  esac
+done
 FILTER=""
 for SUITE in $SUITES; do FILTER="$FILTER\"*.${SUITE%Suite}Suite\", "; done
 set +f

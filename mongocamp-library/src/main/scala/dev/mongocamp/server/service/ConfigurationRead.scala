@@ -27,15 +27,17 @@ trait ConfigurationRead extends LazyLogging {
   }
 
   def getConfig(key: String): Option[MongoCampConfiguration] = {
-    if (!isDefaultConfigsRegistered) {
-      logger.debug("the default settings are registered now")
-      registerMongoCampServerDefaultConfigs()
-    }
+    // the others are registered in the database, for that the connection and the prefix of the collections have to be readable
+    if (!isDefaultConfigsRegistered) registerNonPersistentDefaults(ConfigurationRegistry.nonPersistentDefaults.filter(setting => nonPersistentConfigs.get(setting.key).isEmpty))
     val nonPersistent = nonPersistentConfigs.get(key)
     if (nonPersistent.isDefined) {
       nonPersistent
     }
     else {
+      if (!isDefaultConfigsRegistered) {
+        logger.debug("the default settings are registered now")
+        registerMongoCampServerDefaultConfigs()
+      }
       // the environment can change at runtime (system properties)
       val envValue     = loadEnvValue(key)
       val cachedOption = configCache.getIfPresent(key).filter(_.envValue == envValue).map(_.configuration)
@@ -82,11 +84,12 @@ trait ConfigurationRead extends LazyLogging {
     response.sortBy(_.key)
   }
 
-  def registerMongoCampServerDefaultConfigs(): Unit = {
-    ConfigurationRegistry.nonPersistentDefaults.foreach(
-      setting => registerNonPersistentConfig(setting.key, setting.configType, setting.value)
-    )
+  private def registerNonPersistentDefaults(settings: List[DefaultSetting]): Unit = settings.foreach(
+    setting => registerNonPersistentConfig(setting.key, setting.configType, setting.value)
+  )
 
+  def registerMongoCampServerDefaultConfigs(): Unit = {
+    registerNonPersistentDefaults(ConfigurationRegistry.nonPersistentDefaults)
     ConfigurationRegistry.isDefaultConfigsRegistered = true
     ConfigDao().createUniqueIndexForField("key").result()
 

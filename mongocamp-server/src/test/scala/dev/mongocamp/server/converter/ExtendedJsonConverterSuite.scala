@@ -102,4 +102,24 @@ class ExtendedJsonConverterSuite extends munit.FunSuite {
     // two keys: a document
     assertEquals(converted("plain"), Map("a" -> 1, "$numberInt" -> "9"))
   }
+
+  test("the limits of the numbers") {
+    assertEquals(convert("$numberInt", Int.MaxValue.toLong), new BsonInt32(Int.MaxValue))
+    refused("$numberInt", Int.MaxValue + 1L)
+    assertEquals(convert("$binary", Map("base64" -> "AQID", "subType" -> "ff")), new BsonBinary(0xff.toByte, Array[Byte](1, 2, 3)))
+    refused("$binary", Map("base64" -> "AQID", "subType" -> "100"))
+    refused("$binary", Map("base64" -> "AQID", "subType" -> "-1"))
+    assertEquals(convert("$timestamp", Map("t" -> 0L, "i" -> 4294967295L)), new BsonTimestamp(0, -1))
+    refused("$timestamp", Map("t" -> 4294967296L, "i" -> 0L))
+    refused("$timestamp", Map("t" -> -1L, "i" -> 0L))
+    refused("$minKey", 1.5)
+    refused("$maxKey", 2)
+  }
+
+  test("the message shows the start of a long value") {
+    val error = intercept[MongoCampException](ExtendedJsonConverter.convertWrapper(Map("$uuid" -> ("start" + "x" * 100 + "end"))))
+    assert(error.getMessage.contains("got start"), error.getMessage)
+    assert(!error.getMessage.contains("end"), error.getMessage)
+  }
+
 }
