@@ -142,7 +142,14 @@ private[service] object ConfigurationTypeConverter {
         if (isLongType(configType)) typed = TypedValue(MongoCampConfiguration.confTypeLongList, Some(list.map(_.toString.toLong)))
         if (isDoubleType(configType)) typed = TypedValue(MongoCampConfiguration.confTypeDoubleList, Some(list.map(_.toString.toDouble)))
         if (isDurationType(configType))
-          typed = TypedValue(MongoCampConfiguration.confTypeDurationList, Some(list.map(_.toString).map(Duration(_))))
+          typed = TypedValue(
+            MongoCampConfiguration.confTypeDurationList,
+            Some(
+              list.map(
+                text => Duration(text.toString).toString
+              )
+            )
+          )
         typed
       case _: Boolean       => keep(MongoCampConfiguration.confTypeBooleanList)
       case _: Double        => keep(MongoCampConfiguration.confTypeDoubleList)

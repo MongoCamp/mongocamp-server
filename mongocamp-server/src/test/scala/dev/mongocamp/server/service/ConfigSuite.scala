@@ -1,6 +1,8 @@
 package dev.mongocamp.server.service
 
 import com.typesafe.scalalogging.LazyLogging
+import dev.mongocamp.server.config.DefaultConfigurations
+import dev.mongocamp.server.exception.MongoCampException
 import dev.mongocamp.server.model.MongoCampConfiguration
 import dev.mongocamp.server.model.MongoCampConfigurationExtensions._
 import dev.mongocamp.server.service.ConfigurationService.getConfig
@@ -197,6 +199,79 @@ class ConfigSuite extends munit.FunSuite with LazyLogging {
     assertEquals(config2.get.typedValue[Option[Long]](), Some(1L))
     val delete = ConfigurationService.removeConfig(testConfig2)
     assertEquals(delete, true)
+  }
+
+  private def stored(configType: String, value: Any) = MongoCampConfiguration("sample.key", value, configType, "", false)
+
+  private def statusOf(action: => Any): Int = intercept[MongoCampException](action).statusCode.code
+
+  test("a setting without a value has the empty value of its type") {
+    assertEquals(stored("Boolean", None).typedValue[Any](), false: Any)
+    assertEquals(stored("String", None).typedValue[Any](), "": Any)
+    assertEquals(stored("Double", None).typedValue[Any](), 0.0: Any)
+    assertEquals(stored("Long", None).typedValue[Any](), 0L: Any)
+    assertEquals(stored("Duration", None).typedValue[Any](), Duration.Inf: Any)
+    assertEquals(stored("List[String]", None).typedValue[Any](), Nil: Any)
+    assertEquals(stored("Option[String]", None).typedValue[Any](), None: Any)
+  }
+
+  test("an optional value of a plain type is unpacked") {
+    assertEquals(stored("Long", Some(5L)).typedValue[Any](), 5L: Any)
+  }
+
+  test("a stored value that does not fit its type is refused, a list is empty then") {
+    assertEquals(statusOf(stored("Long", "abc").typedValue[Any]()), 412)
+    assertEquals(stored("List[Long]", "abc").typedValue[Any](), Nil: Any)
+    assert(!stored("Long", "abc").validate)
+  }
+
+  test("an unknown type is not supported") {
+    assertEquals(statusOf(stored("Foo", "abc").typedValue[Any]()), 501)
+    assertEquals(statusOf(ConfigurationService.convertToDbConfiguration("sample.key", "Foo")), 412)
+  }
+
+  test("a value of another type is not converted") {
+    assertEquals(statusOf(ConfigurationService.convertToDbConfiguration("sample.key", "Long", Some(true))), 412)
+  }
+
+  test("texts in a list or an option are converted to the requested type") {
+    def converted(configType: String, value: Any) =
+      ConfigurationService.convertToDbConfiguration("sample.key", configType, Some(value)).value
+    assertEquals(converted("List[Long]", List("1", "2")), List(1L, 2L): Any)
+    assertEquals(converted("List[Double]", List("1.5")), List(1.5): Any)
+    val durations = ConfigurationService.convertToDbConfiguration("sample.key", "List[Duration]", Some(List("2s")))
+    assertEquals(durations.typedValue[Any](), List(Duration("2s")): Any)
+  }
+
+  test("a stored optional value is read as an option") {
+    assertEquals(stored("Option[String]", "a").typedValue[Any](), Some("a"): Any)
+    assertEquals(stored("Option[Long]", 5).typedValue[Any](), Some(5L): Any)
+    assertEquals(stored("Option[Duration]", "2s").typedValue[Any](), Some(Duration("2s")): Any)
+    assertEquals(stored("Option[Boolean]", true).typedValue[Any](), Some(true): Any)
+    assertEquals(stored("Option[String]", null).typedValue[Any](), None: Any)
+  }
+
+  test("an update converts the value of an option and of a number to the type of the setting") {
+    def update(configType: String, value: Any, key: String = "sample.key") =
+      ConfigurationValueService.valueForUpdate(MongoCampConfiguration(key, null, configType, "", false), value)
+    assertEquals(update("Option[Long]", null), None: Any)
+    assertEquals(update("Option[Long]", None), None: Any)
+    assertEquals(update("Option[Long]", Some("5")), 5L: Any)
+    assertEquals(update("Option[Long]", "6"), 6L: Any)
+    assertEquals(statusOf(update("Option[Long]", "x")), 400)
+    assertEquals(statusOf(update("Option[Long]", Some("x"))), 400)
+    assertEquals(update("Long", 5), 5L: Any)
+    assertEquals(update("Double", 1.5), 1.5: Any)
+    assertEquals(update("Double", 2L), 2.0: Any)
+    assertEquals(update("Double", 3), 3.0: Any)
+    assertEquals(update("Double", " 4.5 "), 4.5: Any)
+    assertEquals(update("Duration", Duration("2s")), "2 seconds": Any)
+  }
+
+  test("the limits of a number also hold for a number that is sent as text") {
+    val configuration = MongoCampConfiguration(DefaultConfigurations.ConfigKeyAuthApiKeyLength, 32L, "Long", "", false)
+    assertEquals(statusOf(ConfigurationValueService.valueForUpdate(configuration, "5")), 400)
+    assertEquals(ConfigurationValueService.valueForUpdate(configuration, "64"), 64L: Any)
   }
 
 }

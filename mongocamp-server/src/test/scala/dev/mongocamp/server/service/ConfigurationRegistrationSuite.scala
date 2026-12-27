@@ -1,0 +1,152 @@
+package dev.mongocamp.server.service
+
+import better.files.File
+import dev.mongocamp.driver.mongodb._
+import dev.mongocamp.server.database.ConfigDao
+import dev.mongocamp.server.event.config.ConfigRegisterEvent
+import dev.mongocamp.server.event.Event
+import dev.mongocamp.server.test.MongoCampBaseServerSuite
+import dev.mongocamp.server.tests.EventQueue
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.TimeUnit
+import java.util.UUID
+
+class ConfigurationRegistrationSuite extends MongoCampBaseServerSuite {
+
+  // the settings that are read at the start only. A change of this list is a change of the behaviour of the server
+  private val NeedRestart = Set(
+    "SERVER_INTERFACE",
+    "SERVER_PORT",
+    "PLUGINS_IGNORED",
+    "PLUGINS_URLS",
+    "PLUGINS_DIRECTORY",
+    "PLUGINS_MODULES",
+    "PLUGINS_MAVEN_REPOSITORIES",
+    "AUTH_HANDLER",
+    "AUTH_BEARER",
+    "AUTH_BASIC",
+    "AUTH_TOKEN",
+    "FILE_HANDLER",
+    "FILE_UPLOAD_MEMORY_MAX_BYTES",
+    "FILE_DOWNLOAD_MEMORY_MAX_BYTES",
+    "FILE_TRANSFER_WAIT_MAX",
+    "FILE_TRANSFER_WAITING_MAX",
+    "REQUEST_MEMORY_MAX_BYTES",
+    "DOCS_SWAGGER",
+    "DOCS_OPENAPI"
+  )
+
+  test("exactly the listed settings need a restart") {
+    val marked = ConfigurationRegistry.persistentDefaults.filter(_.needsRestartForActivation).map(_.key).toSet
+    assertEquals(marked, NeedRestart)
+  }
+
+  test("every setting that the documentation marks with a restart is marked in the server") {
+    val documentation = Iterator
+      .iterate(File(System.getProperty("user.dir")))(_.parent)
+      .takeWhile(_ != null)
+      .map(_ / "docs" / "config" / "environment-db.md")
+      .find(_.exists)
+      .getOrElse(fail("docs/config/environment-db.md not found"))
+    val documented = documentation.lines
+      .filter(line => line.startsWith("|") && line.contains("Needs a restart"))
+      .map(_.split('|')(1).trim)
+      .toSet
+    assert(documented.nonEmpty)
+    assertEquals(documented.diff(NeedRestart), Set.empty[String])
+  }
+
+  private def uniqueKey = s"TEST_SETTING_${UUID.randomUUID().toString.take(8).toUpperCase}"
+
+  private def remove(key: String): Unit = {
+    ConfigDao().deleteMany(Map("key" -> key)).result()
+    ConfigurationRead.invalidate(key)
+  }
+
+  private def nextEventOf(events: LinkedBlockingQueue[Event], key: String): ConfigRegisterEvent =
+    Iterator
+      .continually(Option(events.poll(10, TimeUnit.SECONDS)).getOrElse(fail(s"no event for $key")))
+      .collectFirst { case event: ConfigRegisterEvent if event.configKey == key => event }
+      .get
+
+  test("a new setting is stored once, with its value and its restart flag") {
+    val key = uniqueKey
+    try {
+      val events = EventQueue.subscribe(classOf[ConfigRegisterEvent])
+      assert(ConfigurationService.registerConfig(key, "String", Some("a"), needsRestartForActivation = true))
+      val event = nextEventOf(events, key)
+      assertEquals((event.persistent, event.needsRestartForActivation), (true, true))
+      assert(!ConfigurationService.registerConfig(key, "String", Some("b")))
+      val stored = ConfigurationService.getConfig(key).get
+      assertEquals((stored.value, stored.needsRestartForActivation), ("a": Any, true))
+    }
+    finally remove(key)
+  }
+
+  test("a given value wins over the one of application.conf") {
+    // every system property is a path of the configuration
+    val key = "JAVA_VM_NAME"
+    try {
+      assert(ConfigurationService.registerConfig(key, "String", Some("own")))
+      assertEquals(ConfigurationService.getConfigValue[String](key), "own")
+    }
+    finally remove(key)
+  }
+
+  test("a setting of the start takes the given value once and always needs a restart") {
+    val key = uniqueKey
+    try {
+      val events = EventQueue.subscribe(classOf[ConfigRegisterEvent])
+      assert(ConfigurationService.registerNonPersistentConfig(key, "String", Some("own")))
+      val event = nextEventOf(events, key)
+      assertEquals((event.persistent, event.needsRestartForActivation), (false, true))
+      assert(!ConfigurationService.registerNonPersistentConfig(key, "String", Some("other")))
+      assertEquals(ConfigurationService.getConfigValue[String](key), "own")
+    }
+    finally ConfigurationRegistry.nonPersistentConfigs.remove(key)
+  }
+
+  test("an empty value of a setting of the start is no value") {
+    val key = uniqueKey
+    try {
+      ConfigurationService.registerNonPersistentConfig(key, "String", Some(""))
+      assertEquals(ConfigurationService.getConfig(key).get.value, None: Any)
+    }
+    finally ConfigurationRegistry.nonPersistentConfigs.remove(key)
+  }
+
+  test("an environment variable wins over application.conf") {
+    val key      = "HOME"
+    val previous = ConfigurationRegistry.nonPersistentConfigs.remove(key)
+    try {
+      ConfigurationService.registerNonPersistentConfig(key, "String")
+      assertEquals(ConfigurationService.getConfigValue[String](key), System.getenv(key))
+    }
+    finally {
+      ConfigurationRegistry.nonPersistentConfigs.remove(key)
+      previous.foreach(ConfigurationRegistry.nonPersistentConfigs.put(key, _))
+    }
+  }
+
+  test("a former default is not replaced while the environment sets the setting") {
+    val key = "PAGING_MAX_ROWS"
+    ConfigurationService.getConfig(key)
+    val original = ConfigurationService.getConfigFromDatabase(key).get.value
+    System.setProperty(key, "4321")
+    try {
+      ConfigurationService.replaceFormerDefault(key, original)
+      assertEquals(ConfigurationService.getConfigFromDatabase(key).get.value, original)
+    }
+    finally System.clearProperty(key)
+  }
+
+  test("a stored optional value is read again") {
+    val key = uniqueKey
+    try {
+      ConfigurationService.registerConfig(key, "Option[String]", Some("a"))
+      assertEquals(ConfigurationService.getConfigValue[Option[String]](key), Some("a"))
+    }
+    finally remove(key)
+  }
+
+}
