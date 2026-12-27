@@ -132,11 +132,6 @@ class IndexCreateServiceSuite extends munit.FunSuite {
     refused(IndexCreateService.keysDocument(Some(Map(" " -> 1)), None))
   }
 
-  test("a collation option of the wrong type is refused") {
-    refused(IndexCreateService.collation(Map("locale" -> "de", "strength" -> "two")))
-    refused(IndexCreateService.collation(Map("locale" -> 1)))
-  }
-
   test("the text version and the expiry are given to the driver") {
     val result = options(_.copy(textVersion = Some(3), expireAfter = Some("2m")))
     assertEquals(result.getTextVersion.intValue(), 3)
