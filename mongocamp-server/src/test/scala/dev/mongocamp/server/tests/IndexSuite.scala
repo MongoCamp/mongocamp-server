@@ -116,4 +116,14 @@ class IndexSuite extends MongoCampBaseServerSuite {
     MongoDatabase.databaseProvider.dao(indexCollection).drop().result()
   }
 
+  test("a dropped index is reported as dropped and is gone") {
+    val collection = "indexDropTest"
+    val name       = executeRequestToResponse(adminApi.createIndexForField("", "", adminBearerToken, "")(collection, "droppedField", Some(true))).name
+    try {
+      assertEquals(executeRequestToResponse(adminApi.deleteIndex("", "", adminBearerToken, "")(collection, name)).dropped, true)
+      assert(!executeRequestToResponse(adminApi.listIndices("", "", adminBearerToken, "")(collection)).exists(_.name == name))
+    }
+    finally MongoDatabase.databaseProvider.dao(collection).drop().result()
+  }
+
 }
