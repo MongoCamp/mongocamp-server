@@ -3,10 +3,12 @@ package dev.mongocamp.server.plugin.s3
 import better.files.File
 import com.sun.net.httpserver.HttpServer
 import dev.mongocamp.server.exception.MongoCampException
+import java.io.ByteArrayInputStream
 import java.io.IOException
 import java.io.RandomAccessFile
 import java.net.InetSocketAddress
 import java.net.URI
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -15,11 +17,17 @@ import org.apache.pekko.stream.scaladsl.Sink
 import org.apache.pekko.util.ByteString
 import scala.concurrent.duration.DurationInt
 import scala.concurrent.Await
+import scala.concurrent.Promise
 import software.amazon.awssdk.auth.credentials.AwsBasicCredentials
 import software.amazon.awssdk.auth.credentials.StaticCredentialsProvider
 import software.amazon.awssdk.core.exception.SdkException
+import software.amazon.awssdk.core.ResponseInputStream
 import software.amazon.awssdk.http.urlconnection.UrlConnectionHttpClient
+import software.amazon.awssdk.http.Abortable
+import software.amazon.awssdk.http.AbortableInputStream
 import software.amazon.awssdk.regions.Region
+import software.amazon.awssdk.services.s3.model.GetObjectRequest
+import software.amazon.awssdk.services.s3.model.GetObjectResponse
 import software.amazon.awssdk.services.s3.S3Client
 import sttp.model.StatusCode
 
@@ -120,5 +128,65 @@ class S3StorageSuite extends munit.FunSuite {
       intercept[SdkException](storage.put("large", file))
     }
     finally file.delete()
+  }
+
+  // the way the storage ends the answer of S3: "close" reads what is left, "abort" drops the connection
+  private def endOfDownload(size: Int, chunks: Option[Int]): String = {
+    val ended = Promise[String]()
+    val client = new S3Client {
+      override def serviceName(): String = "s3"
+      override def close(): Unit         = ()
+      override def getObject(request: GetObjectRequest): ResponseInputStream[GetObjectResponse] = {
+        val content = new ByteArrayInputStream(new Array[Byte](size)) {
+          override def close(): Unit = {
+            ended.trySuccess("close")
+            ()
+          }
+        }
+        val abort: Abortable = () => {
+          ended.trySuccess("abort")
+          ()
+        }
+        new ResponseInputStream(GetObjectResponse.builder().build(), AbortableInputStream.create(content, abort))
+      }
+    }
+    implicit val system: ActorSystem = ActorSystem("s3-storage-end")
+    try {
+      val source = new S3Storage(client, "bucket").read("key")
+      Await.result(chunks.fold(source)(source.take(_)).runWith(Sink.ignore), 10.seconds)
+      Await.result(ended.future, 10.seconds)
+    }
+    finally {
+      Await.result(system.terminate(), 20.seconds)
+      ()
+    }
+  }
+
+  test("a download that was read to its end is closed, one that was not is aborted") {
+    val chunk = 64 * 1024
+    assertEquals(endOfDownload(100000, None), "close")
+    assertEquals(endOfDownload(2 * chunk, None), "close")
+    assertEquals(endOfDownload(5 * chunk, Some(1)), "abort")
+  }
+
+  test("a folder without files is cleared without a request to delete") {
+    val requests = new CopyOnWriteArrayList[String]()
+    val empty    = "<ListBucketResult><Name>bucket</Name><KeyCount>0</KeyCount><IsTruncated>false</IsTruncated></ListBucketResult>".getBytes
+    val server   = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0)
+    server.createContext(
+      "/",
+      exchange => {
+        requests.add(exchange.getRequestMethod)
+        exchange.sendResponseHeaders(200, empty.length)
+        exchange.getResponseBody.write(empty)
+        exchange.close()
+      }
+    )
+    server.start()
+    try {
+      new S3Storage(clientOf(server.getAddress.getPort), "bucket").deleteAll("nothing/")
+      assertEquals(requests.toArray.toList, List[AnyRef]("GET"))
+    }
+    finally server.stop(0)
   }
 }
