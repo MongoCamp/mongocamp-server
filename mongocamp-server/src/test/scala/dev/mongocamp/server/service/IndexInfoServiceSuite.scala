@@ -72,4 +72,15 @@ class IndexInfoServiceSuite extends munit.FunSuite {
       (None, None, None, None, None)
     )
   }
+
+  test("a direction is 1, -1, another number or the type of the key") {
+    val index = info("""{"v": 2, "key": {"a": 1.0, "b": -1.0, "c": 2.5, "d": "hashed"}, "name": "mine"}""")
+    assertEquals(index.keys.map(_.direction), List("1", "-1", "2.5", "hashed"))
+  }
+
+  test("a text index without weights has the internal key") {
+    val index = info("""{"v": 2, "key": {"_fts": "text", "_ftsx": 1}, "name": "mine"}""")
+    assertEquals(index.keys, List(IndexKey("_fts", "text")))
+  }
+
 }
