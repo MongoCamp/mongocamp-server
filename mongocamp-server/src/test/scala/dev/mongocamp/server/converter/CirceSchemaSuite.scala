@@ -38,7 +38,8 @@ class CirceSchemaSuite extends munit.FunSuite {
     assertEquals(read("""{"a": true, "b": false}"""), Map[String, Any]("a" -> true, "b" -> false))
     assertEquals(IsoInstant.parse("2024-06-15T12:00:00Z").map(_.getMillis), Some(1718452800000L))
     assertEquals(IsoInstant.parse("2024-06-15T14:00:00.000000001+02:00").map(_.getMillis), Some(1718452800000L))
-    List("2024-06-15T12:00:00", "2024-13-15T12:00:00Z", "x2024-06-15T12:00:00Z").foreach(
+    // the last one has an offset and is long enough, but it has no seconds
+    List("2024-06-15T12:00:00", "2024-13-15T12:00:00Z", "x2024-06-15T12:00:00Z", "2024-06-15T12:00+02:00").foreach(
       text => assertEquals(IsoInstant.parse(text), Option.empty[DateTime])
     )
   }
