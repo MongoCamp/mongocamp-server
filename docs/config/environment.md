@@ -10,9 +10,13 @@ The configuration settings for the applications are loaded from docker container
 
 These variables are only read from the environment of the container.
 
-The image calculates the heap from the memory limit of the container: the limit without the memory that the server needs besides the heap, 205 MB plus 20 % of the limit. That is a heap of 205 MB with a limit of 512 MB, 615 MB with 1 GB and 1.4 GB with 2 GB. Without a limit it uses 512 MB. Use a limit of at least 512 MB, 1 GB or more is faster with many parallel uploads and downloads. In our tests a server with 512 MB handled 50 parallel uploads but not 100, and one with 1 GB handled 100 with little memory left. Use 2 GB if that many uploads at the same time are normal. From a heap of 600 MB on the server reads uploads in larger parts, which is faster (`-Dpekko.io.tcp.direct-buffer-size` in `SERVER_OPTS` sets another size). The first line of the log shows the selected options.
+The image calculates the heap from the memory limit of the container: the limit without the memory that the server needs besides the heap, 205 MB plus 20 % of the limit. That is a heap of 205 MB with a limit of 512 MB, 615 MB with 1 GB and 1.4 GB with 2 GB. Without a limit it uses 512 MB. Use a limit of at least 512 MB, 1 GB or more is faster with many parallel uploads and downloads: if the memory is used, [further ones wait](/guide/api-behaviour#limits). In our tests a server with 512 MB handled 100 parallel uploads or downloads.
 
-The network buffer for the data that a client sends is limited to 512 KB for every connection, because this memory also counts for the limit of the container. For fast uploads over a connection with a high latency a larger one can help: `-Dpekko.http.server.socket-options.so-receive-buffer-size=4m` in `SERVER_OPTS`. It needs more memory for every upload.
+Pages and JSON bodies are in the memory as a whole and do not wait. In our tests 20 clients that read pages of 5000 documents at the same time ended a server with 512 MB, one with 1 GB handled 50 of them. Pages of 5000 documents with 20 KB each (100 MB) ended a server with 1 GB with 5 clients. Use a lower `PAGING_MAX_ROWS` for a collection with large documents, and the export and the import for many documents.
+
+From a heap of 600 MB on the server reads uploads in larger parts, which is faster (`-Dpekko.io.tcp.direct-buffer-size` in `SERVER_OPTS` sets another size). The first line of the log shows the selected options.
+
+The network buffer for the data that a client sends is limited to 512 KB for every connection, 128 KB with a memory limit below 2 GB, because this memory also counts for the limit of the container. For fast uploads over a connection with a high latency a larger one can help: `-Dpekko.http.server.socket-options.so-receive-buffer-size=4m` in `SERVER_OPTS`. It needs more memory for every upload.
 
 `DELETE /system` restarts the server inside of the container. With `force=true` the container ends, a restart policy such as `restart: always` starts it again.
 
