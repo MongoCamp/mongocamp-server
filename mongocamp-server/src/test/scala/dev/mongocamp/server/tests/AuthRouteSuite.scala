@@ -19,6 +19,7 @@ import scala.concurrent.duration.DurationInt
 import scala.concurrent.Await
 import scala.concurrent.ExecutionContext.Implicits.global
 import scala.concurrent.Future
+import scala.jdk.CollectionConverters._
 import scala.util.Try
 
 class PasswordEventListener(received: CopyOnWriteArrayList[String]) extends Actor {
@@ -63,39 +64,44 @@ class AuthRouteSuite extends MongoCampBaseServerSuite {
     }
   }
 
-  // the password is hashed slowly on purpose, so the user can be changed while a login is checked
-  private def loginDuring(userId: String)(change: => Unit): Unit = {
-    val login = Future(Await.result(AuthRoutes.generateAuthToken(Login(userId, "password-before"), "1.2.3.4"), 20.seconds))
-    Thread.sleep(30)
-    change
-    val result = Try(Await.result(login, 30.seconds))
-    assert(result.failed.toOption.exists(_.isInstanceOf[MongoCampException]), s"the login of the former password succeeded: $result")
+  private def isHashing: Boolean =
+    Thread.getAllStackTraces.values().asScala.exists(_.exists(_.getClassName.endsWith(".SCrypt")))
+
+  // The password is hashed slowly on purpose, so the user can be changed while a login is checked.
+  // `false` if the login was faster than the change, then the round says nothing.
+  private def loginDuring(change: String => Unit): Boolean = {
+    var isDuringLogin = false
+    withUser {
+      userId =>
+        val login = Future(Await.result(AuthRoutes.generateAuthToken(Login(userId, "password-before"), "1.2.3.4"), 20.seconds))
+        // the stored password is read before the hash is calculated
+        while (!isHashing && !login.isCompleted) Thread.sleep(1)
+        change(userId)
+        isDuringLogin = !login.isCompleted
+        val result = Try(Await.result(login, 30.seconds))
+        if (isDuringLogin)
+          assert(result.failed.toOption.exists(_.isInstanceOf[MongoCampException]), s"the login of the former password succeeded: $result")
+    }
+    isDuringLogin
   }
+
+  private def threeTimesDuringLogin(change: String => Unit): Unit =
+    assertEquals(Iterator.continually(loginDuring(change)).take(30).filter(identity).take(3).size, 3, "every login was faster than the change")
 
   test("a login does not survive a password that is changed while it is checked") {
     val hash = SecretHash.hashPassword("password-after")
-    (1 to 3).foreach {
-      _ =>
-        withUser {
-          userId =>
-            loginDuring(userId) {
-              userDao.updateOne(Map("userId" -> userId), Map("$set" -> Map("password" -> hash))).result()
-              ()
-            }
-        }
+    threeTimesDuringLogin {
+      userId =>
+        userDao.updateOne(Map("userId" -> userId), Map("$set" -> Map("password" -> hash))).result()
+        ()
     }
   }
 
   test("a login does not survive a user that is deleted while it is checked") {
-    (1 to 3).foreach {
-      _ =>
-        withUser {
-          userId =>
-            loginDuring(userId) {
-              userDao.deleteOne(Map("userId" -> userId)).result()
-              ()
-            }
-        }
+    threeTimesDuringLogin {
+      userId =>
+        userDao.deleteOne(Map("userId" -> userId)).result()
+        ()
     }
   }
 }
