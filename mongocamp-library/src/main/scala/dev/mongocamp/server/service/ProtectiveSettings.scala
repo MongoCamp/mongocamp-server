@@ -21,7 +21,9 @@ object ProtectiveSettings {
     DefaultConfigurations.ConfigKeyFileUploadMaxBytes -> (0L, Long.MaxValue),
     DefaultConfigurations.ConfigKeyFileUploadMemoryMaxBytes -> (0L, Long.MaxValue),
     DefaultConfigurations.ConfigKeyFileDownloadMemoryMaxBytes -> (0L, Long.MaxValue),
-    DefaultConfigurations.ConfigKeyFileTransferWaitingMax -> (0L, Int.MaxValue.toLong)
+    DefaultConfigurations.ConfigKeyFileTransferWaitingMax -> (0L, Int.MaxValue.toLong),
+    DefaultConfigurations.ConfigKeyPagingMaxBytes -> (0L, Long.MaxValue),
+    DefaultConfigurations.ConfigKeyRequestMemoryMaxBytes -> (0L, Long.MaxValue)
   )
 
   /** What is wrong with the text of an environment variable. */

@@ -1,0 +1,229 @@
+package dev.mongocamp.server.tests
+
+import dev.mongocamp.driver.mongodb._
+import dev.mongocamp.server.config.DefaultConfigurations
+import dev.mongocamp.server.database.MongoDatabase
+import dev.mongocamp.server.file.RequestMemory
+import dev.mongocamp.server.file.TransferBudget
+import dev.mongocamp.server.file.TransferState
+import dev.mongocamp.server.service.ConfigurationService
+import dev.mongocamp.server.test.MongoCampBaseServerSuite
+import dev.mongocamp.server.test.TestServer
+import io.circe.parser.parse
+import java.io.ByteArrayInputStream
+import java.net.http.HttpClient
+import java.net.http.HttpRequest
+import java.net.http.HttpRequest.BodyPublisher
+import java.net.http.HttpRequest.BodyPublishers
+import java.net.http.HttpResponse
+import java.net.http.HttpResponse.BodyHandlers
+import java.net.Socket
+import java.net.URI
+import org.mongodb.scala.bson.collection.immutable.Document
+import scala.concurrent.duration.DurationInt
+import scala.concurrent.Await
+import scala.concurrent.Future
+import scala.jdk.FutureConverters.CompletionStageOps
+
+class RequestMemorySuite extends MongoCampBaseServerSuite {
+
+  override protected def onlyServerInProcess: Boolean = true
+
+  private val collection  = "request-memory"
+  private val documents   = 1500
+  private val text        = "x" * 1000
+  private val total       = 100L * 1024 * 1024
+  private lazy val client = HttpClient.newHttpClient()
+
+  private def set(key: String, value: String): Unit = ConfigurationService.updateConfig(key, value)
+
+  override def beforeAll(): Unit = {
+    super.beforeAll()
+    val dao = MongoDatabase.databaseProvider.dao(collection)
+    dao.drop().result()
+    dao.insertMany((1 to documents).map(i => Document("_id" -> i, "text" -> text))).result()
+  }
+
+  override def beforeEach(context: BeforeEach): Unit = {
+    RequestMemory.bodies = RequestMemory.budget(total, 10)
+    RequestMemory.objects = RequestMemory.budget(total, 10)
+    set(DefaultConfigurations.ConfigKeyFileTransferWaitDefault, "200ms")
+  }
+
+  override def afterAll(): Unit = {
+    set(DefaultConfigurations.ConfigKeyFileTransferWaitDefault, "30s")
+    MongoDatabase.databaseProvider.dao(collection).drop().result()
+    super.afterAll()
+  }
+
+  private def fill(budget: TransferBudget): List[TransferBudget#Reservation] = {
+    val held = List(budget.reserve(total, 1.second))
+    assertEquals(budget.state, TransferState(1, 0, 0, total))
+    held
+  }
+
+  private def request(path: String): HttpRequest.Builder =
+    HttpRequest.newBuilder(URI.create(TestServer.serverBaseUrl + path)).header("Authorization", s"Bearer $adminBearerToken").header("Content-Type", "application/json")
+
+  private def send(request: HttpRequest.Builder): Future[HttpResponse[String]] = client.sendAsync(request.build(), BodyHandlers.ofString()).asScala
+
+  private def result[T](future: Future[T]): T = Await.result(future, 20.seconds)
+
+  private def page(rows: Int, query: String = ""): Future[HttpResponse[String]] =
+    send(request(s"/mongodb/collections/$collection/documents?sort=_id&rowsPerPage=$rows$query"))
+
+  private def aggregate(rows: Int, query: String = ""): Future[HttpResponse[String]] =
+    send(
+      request(s"/mongodb/collections/$collection/aggregate?rowsPerPage=$rows$query")
+        .POST(BodyPublishers.ofString("""{"pipeline":[{"stage":"sort","value":{"_id":1}}],"allowDiskUse":false}"""))
+    )
+
+  private def json(bytes: Int): String = s"""{"text":"${"x" * bytes}"}"""
+
+  private def insert(body: BodyPublisher, query: String = "", authorization: Option[String] = None): Future[HttpResponse[String]] = {
+    val put = request(s"/mongodb/collections/$collection-bodies/documents$query").PUT(body)
+    send(authorization.fold(put)(put.setHeader("Authorization", _)))
+  }
+
+  private def chunked(body: String): BodyPublisher = BodyPublishers.ofInputStream(() => new ByteArrayInputStream(body.getBytes))
+
+  private def eventually(what: => String)(condition: => Boolean): Unit = {
+    val end = System.currentTimeMillis() + 15000
+    while (!condition && System.currentTimeMillis() < end) Thread.sleep(20)
+    assert(condition, what)
+  }
+
+  private def assertFree(budget: TransferBudget): Unit = eventually(budget.state.toString)(budget.state.running == 0 && budget.state.reservedBytes == 0)
+
+  private def assertRefused(response: HttpResponse[String]): Unit = {
+    assertEquals(response.statusCode(), 503, response.body().take(300))
+    assertEquals(response.headers().firstValue("Retry-After").orElse(""), "10")
+    assertEquals(response.headers().firstValue("x-error-code").orElse(""), "5035")
+  }
+
+  private def ids(response: HttpResponse[String]): Vector[Int] = {
+    assertEquals(response.statusCode(), 200, response.body().take(300))
+    parse(response.body()).toOption.flatMap(_.asArray).get.map(_.hcursor.get[Int]("_id").toOption.get)
+  }
+
+  List[(String, (Int, String) => Future[HttpResponse[String]])](
+    "list"        -> page,
+    "after"       -> ((rows, query) => page(rows, s"&after=$query")),
+    "aggregation" -> aggregate
+  ).foreach {
+    case (name, read) =>
+      test(s"$name: a large page waits for memory, a small one does not") {
+        val held = fill(RequestMemory.objects)
+        assertEquals(ids(result(read(20, ""))), (1 to 20).toVector)
+        assertRefused(result(read(1000, "")))
+        val patient = read(1000, "&wait=true")
+        eventually("the page does not wait")(RequestMemory.objects.state.waiting == 1)
+        Thread.sleep(500)
+        assert(!patient.isCompleted)
+        held.foreach(_.release())
+        val response = result(patient)
+        assertEquals(ids(response), (1 to 1000).toVector)
+        assertEquals(response.headers().firstValue("x-pagination-count-rows").orElse(""), documents.toString)
+        assertFree(RequestMemory.objects)
+        assertEquals(ids(result(read(5000, ""))), (1 to documents).toVector)
+        assertFree(RequestMemory.objects)
+      }
+
+      test(s"$name: a page with more than PAGING_MAX_BYTES is a 400") {
+        try {
+          set(DefaultConfigurations.ConfigKeyPagingMaxBytes, "500000")
+          val refused = result(read(1000, ""))
+          assertEquals(refused.statusCode(), 400, refused.body().take(300))
+          assert(refused.body().contains("PAGING_MAX_BYTES"), refused.body().take(300))
+          assertEquals(ids(result(read(400, ""))).size, 400)
+          assertFree(RequestMemory.objects)
+        }
+        finally set(DefaultConfigurations.ConfigKeyPagingMaxBytes, "0")
+      }
+  }
+
+  List[(String, String => BodyPublisher)]("with a length" -> (BodyPublishers.ofString(_)), "without a length" -> chunked).foreach {
+    case (name, publisher) =>
+      test(s"a large body $name waits for memory, a small one does not") {
+        val held = fill(RequestMemory.bodies)
+        assertEquals(result(insert(publisher(json(1000)))).statusCode(), 200)
+        assertRefused(result(insert(publisher(json(1000000)))))
+        val patient = insert(publisher(json(1000000)), "?wait=true")
+        eventually("the body does not wait")(RequestMemory.bodies.state.waiting == 1)
+        Thread.sleep(300)
+        assert(!patient.isCompleted)
+        held.foreach(_.release())
+        assertEquals(result(patient).statusCode(), 200)
+        assertFree(RequestMemory.bodies)
+        assertFree(RequestMemory.objects)
+      }
+
+      test(s"a large body $name is received and then waits for the memory of its objects") {
+        val held = fill(RequestMemory.objects)
+        assertRefused(result(insert(publisher(json(1000000)))))
+        val patient = insert(publisher(json(1000000)), "?wait=true")
+        eventually("the body does not wait")(RequestMemory.objects.state.waiting == 1)
+        assertEquals(RequestMemory.bodies.state.running, 1)
+        held.foreach(_.release())
+        assertEquals(result(patient).statusCode(), 200)
+        assertFree(RequestMemory.bodies)
+        assertFree(RequestMemory.objects)
+      }
+
+      test(s"a body $name of more than 8 MB is refused as before") {
+        assertEquals(result(insert(publisher(json(9000000)))).statusCode(), 413)
+        assertFree(RequestMemory.bodies)
+      }
+  }
+
+  test("a large body of a client without rights takes no memory") {
+    fill(RequestMemory.bodies)
+    assertEquals(result(insert(BodyPublishers.ofString(json(1000000)), authorization = Some("Bearer wrong"))).statusCode(), 401)
+    assertEquals(RequestMemory.bodies.state.refused, 0L)
+  }
+
+  test("one that is too large for its part runs alone, a smaller size makes place again") {
+    val budget = RequestMemory.budget(1000, 10)
+    val large  = budget.reserve(1000, 1.second)
+    val small  = budget.reserve(100, 5.seconds)
+    assertEquals(budget.state, TransferState(1, 1, 0, 1000))
+    large.resize(700)
+    result(small.granted)
+    assertEquals(budget.state, TransferState(2, 0, 0, 800))
+    large.release()
+    small.release()
+    assertEquals(budget.state, TransferState(0, 0, 0, 0))
+  }
+
+  test("a large filter and a large page do not wait for each other") {
+    val ids     = (1 to 60000).mkString(",")
+    val request = this.request(s"/mongodb/collections/$collection/documents?rowsPerPage=1000&count=none")
+    val find    = request.POST(BodyPublishers.ofString(s"""{"filter":{"_id":{"$$in":[$ids]}},"sort":{"_id":1},"projection":{}}"""))
+    val answers = (1 to 5).map(_ => send(find))
+    answers.foreach(answer => assertEquals(this.ids(result(answer)).size, 1000))
+    assertFree(RequestMemory.bodies)
+    assertFree(RequestMemory.objects)
+  }
+
+  test("a client that goes away gives the memory of its answer back") {
+    // more than the buffers of the connection
+    val large = MongoDatabase.databaseProvider.dao(s"$collection-large")
+    large.insertMany((1 to 20).map(i => Document("_id" -> i, "text" -> "x" * 2000000))).result()
+    set(DefaultConfigurations.ConfigKeyPagingMaxBytes, "50000000")
+    val uri    = URI.create(TestServer.serverBaseUrl)
+    val socket = new Socket(uri.getHost, uri.getPort)
+    socket.getOutputStream.write(
+      s"GET /mongodb/collections/$collection-large/documents?rowsPerPage=20 HTTP/1.1\r\nHost: localhost\r\nAuthorization: Bearer $adminBearerToken\r\n\r\n".getBytes
+    )
+    assertEquals(new String(socket.getInputStream.readNBytes(12)), "HTTP/1.1 200")
+    // the answer is ready, now only its own bytes count
+    val reserved = RequestMemory.objects.state.reservedBytes
+    assert(reserved > 40000000 && reserved < 41000000, reserved.toString)
+    Thread.sleep(300)
+    assertEquals(RequestMemory.objects.state.running, 1)
+    socket.close()
+    assertFree(RequestMemory.objects)
+    set(DefaultConfigurations.ConfigKeyPagingMaxBytes, "0")
+    large.drop().result()
+  }
+}

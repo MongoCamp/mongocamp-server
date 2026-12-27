@@ -104,7 +104,7 @@ object FileTransfers extends LazyLogging {
   /** How long `?wait=true` waits. Read once, the timeout of the connections is set to it at the start. */
   lazy val longestWait: FiniteDuration = duration(DefaultConfigurations.ConfigKeyFileTransferWaitMax)
 
-  private def maxWait(isPatient: Boolean): FiniteDuration =
+  private[server] def maxWait(isPatient: Boolean): FiniteDuration =
     if (isPatient) longestWait else duration(DefaultConfigurations.ConfigKeyFileTransferWaitDefault).min(longestWait)
 
   private val lastWarning = new AtomicLong(0)

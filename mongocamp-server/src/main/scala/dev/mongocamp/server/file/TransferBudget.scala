@@ -19,8 +19,18 @@ import sttp.model.StatusCode
   *   a transfer never holds more than this
   * @param waitingMax
   *   a waiting transfer needs memory too, the next one is refused at once
+  * @param busy
+  *   the error for a refused one
+  * @param aloneIfTooLarge
+  *   one that is larger than its part also takes the place of the small ones
   */
-class TransferBudget(val total: Long, largest: Long, waitingMax: Int) {
+class TransferBudget(
+  val total: Long,
+  largest: Long,
+  waitingMax: Int,
+  busy: () => MongoCampException = () => TransferBudget.busy,
+  aloneIfTooLarge: Boolean = false
+) {
 
   private class Part(val size: Long) {
     var used: Long                           = 0
@@ -35,7 +45,7 @@ class TransferBudget(val total: Long, largest: Long, waitingMax: Int) {
   private var closed          = false
   private val smallUpTo: Long = largest / 4
 
-  class Reservation private[TransferBudget] (bytes: Long) {
+  class Reservation private[TransferBudget] (private var bytes: Long) {
     private[TransferBudget] val isSmall                           = bytes <= smallUpTo
     private[TransferBudget] val promise                           = Promise[Unit]()
     private[TransferBudget] var usedPart: Option[Part]            = None
@@ -44,10 +54,15 @@ class TransferBudget(val total: Long, largest: Long, waitingMax: Int) {
     /** Fails with `503` if there is no place in time. */
     def granted: Future[Unit] = promise.future
 
+    private def take(part: Part, sign: Int): Unit = {
+      part.used += sign * bytes
+      if (aloneIfTooLarge && (part eq general)) forSmall.used += sign * math.max(0, bytes - general.size)
+    }
+
     private[TransferBudget] def startIn(part: Part): Boolean = {
       val starts = part.hasPlace(bytes)
       if (starts) {
-        part.used += bytes
+        take(part, 1)
         running += 1
         usedPart = Some(part)
         timeout.foreach(_.cancel(false))
@@ -56,11 +71,22 @@ class TransferBudget(val total: Long, largest: Long, waitingMax: Int) {
       starts
     }
 
+    /** For a running one that needs less, or more than it was expected to: it never waits again, two of them would wait for each other. */
+    def resize(newBytes: Long): Unit = TransferBudget.this.synchronized {
+      usedPart.foreach {
+        part =>
+          take(part, -1)
+          bytes = math.max(1, math.min(newBytes, largest))
+          take(part, 1)
+          startWaiting()
+      }
+    }
+
     /** Ends the transfer, or the waiting for it. Only the first call counts. */
     def release(): Unit = TransferBudget.this.synchronized {
       usedPart match {
         case Some(part) =>
-          part.used -= bytes
+          take(part, -1)
           running -= 1
           usedPart = None
           startWaiting()
@@ -98,14 +124,14 @@ class TransferBudget(val total: Long, largest: Long, waitingMax: Int) {
 
   private def refuse(reservation: Reservation): Unit = {
     refused += 1
-    reservation.promise.tryFailure(TransferBudget.busy)
+    reservation.promise.tryFailure(busy())
   }
 
   private def stopWaiting(reservation: Reservation): Boolean = {
     val wasWaiting = queueOf(reservation).removeFirst(_ eq reservation).isDefined
     if (wasWaiting) {
       reservation.timeout.foreach(_.cancel(false))
-      reservation.promise.tryFailure(TransferBudget.busy)
+      reservation.promise.tryFailure(busy())
       // it can have been the one the others had to wait for
       startWaiting()
     }
@@ -124,7 +150,10 @@ class TransferBudget(val total: Long, largest: Long, waitingMax: Int) {
 
   private def waitingCount: Int = general.waiting.size + forSmall.waiting.size
 
-  def state: TransferState = synchronized(TransferState(running, waitingCount, refused, general.used + forSmall.used))
+  def state: TransferState = synchronized(TransferState(running, waitingCount, refused, reserved))
+
+  // what a too large one takes from the small ones is already in its own part
+  private def reserved: Long = general.used + forSmall.used - (if (aloneIfTooLarge) math.max(0, general.used - general.size) else 0)
 }
 
 case class TransferState(running: Int, waiting: Int, refused: Long, reservedBytes: Long)
@@ -136,11 +165,13 @@ object TransferBudget {
 
   private val RetryAfterSeconds = 10L
 
-  private def busy: MongoCampException =
+  private def busy: MongoCampException = busy("too many transfers of files at the same time, try again later", ErrorCodes.tooManyTransfers)
+
+  private[server] def busy(message: String, errorCode: Int): MongoCampException =
     MongoCampException(
-      "too many transfers of files at the same time, try again later",
+      message,
       StatusCode.ServiceUnavailable,
-      ErrorCodes.tooManyTransfers,
+      errorCode,
       retryAfterSeconds = Some(RetryAfterSeconds)
     )
 

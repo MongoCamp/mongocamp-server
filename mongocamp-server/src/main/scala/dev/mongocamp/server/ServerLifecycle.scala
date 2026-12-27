@@ -1,6 +1,7 @@
 package dev.mongocamp.server
 
 import dev.mongocamp.server.file.FileTransfers
+import dev.mongocamp.server.file.RequestMemory
 import dev.mongocamp.driver.mongodb.jdbc.MongoJdbcDriver
 import dev.mongocamp.server.auth.AuthHolder
 import dev.mongocamp.server.config.DefaultConfigurations
@@ -50,6 +51,7 @@ private[server] trait ServerLifecycle extends RestServer {
     ReflectionService.registerClassLoaders(getClass)
     doBeforeServerStartUp()
     FileTransfers.init()
+    RequestMemory.init()
     Http()
       .newServerAt(interface, port)
       // the address of the client, for the limit of the failed logins
@@ -130,6 +132,7 @@ private[server] trait ServerLifecycle extends RestServer {
     if (!shutdownStarted) {
       shutdownStarted = true
       FileTransfers.close()
+      RequestMemory.close()
       // first of all: a running request still needs the event system and the request log
       runningRequests.finish(() => binding, MaxWaitForRequests)
       // the last one first: the event system was the first to start and is used by the others

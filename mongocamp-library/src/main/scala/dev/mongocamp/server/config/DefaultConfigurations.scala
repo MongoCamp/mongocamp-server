@@ -37,6 +37,8 @@ object DefaultConfigurations {
   lazy val ConfigKeyFileTransferWaitingMax     = "FILE_TRANSFER_WAITING_MAX"
   lazy val ConfigKeyImportMaxBytes             = "IMPORT_MAX_BYTES"
   lazy val ConfigKeyPagingMaxRows              = "PAGING_MAX_ROWS"
+  lazy val ConfigKeyPagingMaxBytes             = "PAGING_MAX_BYTES"
+  lazy val ConfigKeyRequestMemoryMaxBytes      = "REQUEST_MEMORY_MAX_BYTES"
   lazy val ConfigKeyFilterOperatorsDenied      = "FILTER_OPERATORS_DENIED"
   lazy val ConfigKeyQueryMaxTime               = "QUERY_MAX_TIME"
   lazy val ConfigKeyExportMaxTime              = "EXPORT_MAX_TIME"

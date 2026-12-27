@@ -20,6 +20,7 @@ import dev.mongocamp.server.event.document.UpdateDocumentEvent
 import dev.mongocamp.server.event.EventSystem
 import dev.mongocamp.server.exception.ErrorDescription
 import dev.mongocamp.server.exception.MongoCampException
+import dev.mongocamp.server.file.RequestMemory
 import dev.mongocamp.server.model.auth.AuthorizedCollectionRequest
 import dev.mongocamp.server.model.CountResponse
 import dev.mongocamp.server.model.DeleteResponse
@@ -58,6 +59,7 @@ object DocumentRoutes extends CollectionBaseRoute with RoutesPlugin {
     .in(query[List[String]]("projection").description("MongoDB projection").default(List.empty).example(List.empty))
     .in(PagingFunctions.pagingWithCountParameter)
     .in(ExtendedJsonFunctions.extendedJsonParameter)
+    .in(RequestMemory.input)
     .out(jsonBody[List[Map[String, Any]]])
     .out(PagingFunctions.pagingOptionalCountOutput)
     .summary("Documents in Collection")
@@ -66,15 +68,16 @@ object DocumentRoutes extends CollectionBaseRoute with RoutesPlugin {
     .method(Method.GET)
     .name("listDocuments")
     .serverLogic(
-      collectionRequest => parameter => findAllInCollection(collectionRequest, (parameter._1, parameter._2, parameter._3, parameter._4), parameter._5)
+      collectionRequest => parameter => findAllInCollection(collectionRequest, (parameter._1, parameter._2, parameter._3, parameter._4), parameter._5, parameter._6)
     )
 
   def findAllInCollection(
     authorizedCollectionRequest: AuthorizedCollectionRequest,
     parameter: (Option[LuceneFilter], List[String], List[String], Paging),
-    extendedJson: Option[String] = None
+    extendedJson: Option[String] = None,
+    memory: RequestMemory = RequestMemory.unlimited
   ): Future[Either[(StatusCode, ErrorDescription, ErrorDescription), (List[Map[String, Any]], PaginationInfo)]] =
-    findByLuceneFilter(authorizedCollectionRequest, parameter._1, parameter._2, parameter._3, parameter._4, extendedJson)
+    findByLuceneFilter(authorizedCollectionRequest, parameter._1, parameter._2, parameter._3, parameter._4, extendedJson, memory)
 
   private def findByLuceneFilter(
     authorizedCollectionRequest: AuthorizedCollectionRequest,
@@ -82,11 +85,12 @@ object DocumentRoutes extends CollectionBaseRoute with RoutesPlugin {
     sortFields: List[String],
     projectionFields: List[String],
     paging: Paging,
-    extendedJson: Option[String]
+    extendedJson: Option[String],
+    memory: RequestMemory
   ): Future[Either[(StatusCode, ErrorDescription, ErrorDescription), (List[Map[String, Any]], PaginationInfo)]] = {
     val filter: Map[String, Any] = LuceneQueryTools.toFilterMap(luceneFilter, authorizedCollectionRequest.collection)
     val request                  = MongoFindRequest(filter, FieldList.sort(sortFields), FieldList.projection(projectionFields))
-    findInCollection(authorizedCollectionRequest, (request, paging), extendedJson)
+    findInCollection(authorizedCollectionRequest, (request, paging), extendedJson, memory)
   }
 
   val searchEndpoint = readCollectionEndpoint
@@ -96,6 +100,7 @@ object DocumentRoutes extends CollectionBaseRoute with RoutesPlugin {
     .in(LuceneQueryTools.caseInsensitiveInput)
     .in(PagingFunctions.pagingWithCountParameter)
     .in(ExtendedJsonFunctions.extendedJsonParameter)
+    .in(RequestMemory.input)
     .out(jsonBody[List[Map[String, Any]]])
     .out(PagingFunctions.pagingOptionalCountOutput)
     .summary("Search Documents in Collection")
@@ -106,7 +111,7 @@ object DocumentRoutes extends CollectionBaseRoute with RoutesPlugin {
     .method(Method.POST)
     .name("searchDocuments")
     .serverLogic(
-      collectionRequest => parameter => searchInCollection(collectionRequest, parameter._1, parameter._2, parameter._3, parameter._4)
+      collectionRequest => parameter => searchInCollection(collectionRequest, parameter._1, parameter._2, parameter._3, parameter._4, parameter._5)
     )
 
   def searchInCollection(
@@ -114,10 +119,11 @@ object DocumentRoutes extends CollectionBaseRoute with RoutesPlugin {
     request: SearchRequest,
     caseInsensitive: Boolean,
     paging: Paging,
-    extendedJson: Option[String] = None
+    extendedJson: Option[String] = None,
+    memory: RequestMemory = RequestMemory.unlimited
   ): Future[Either[(StatusCode, ErrorDescription, ErrorDescription), (List[Map[String, Any]], PaginationInfo)]] = {
     val luceneFilter = LuceneQueryTools.bodyFilter(request.filter, caseInsensitive)
-    findByLuceneFilter(authorizedCollectionRequest, luceneFilter, request.sort.getOrElse(List()), request.projection.getOrElse(List()), paging, extendedJson)
+    findByLuceneFilter(authorizedCollectionRequest, luceneFilter, request.sort.getOrElse(List()), request.projection.getOrElse(List()), paging, extendedJson, memory)
   }
 
   val countEndpoint = readCollectionEndpoint
@@ -161,6 +167,7 @@ object DocumentRoutes extends CollectionBaseRoute with RoutesPlugin {
     )
     .in(PagingFunctions.pagingWithCountParameter)
     .in(ExtendedJsonFunctions.extendedJsonParameter)
+    .in(RequestMemory.input)
     .out(jsonBody[List[Map[String, Any]]])
     .out(PagingFunctions.pagingOptionalCountOutput)
     .summary("Documents in Collection")
@@ -169,13 +176,14 @@ object DocumentRoutes extends CollectionBaseRoute with RoutesPlugin {
     .method(Method.POST)
     .name("find")
     .serverLogic(
-      collectionRequest => parameter => findInCollection(collectionRequest, (parameter._1, parameter._2), parameter._3)
+      collectionRequest => parameter => findInCollection(collectionRequest, (parameter._1, parameter._2), parameter._3, parameter._4)
     )
 
   def findInCollection(
     authorizedCollectionRequest: AuthorizedCollectionRequest,
     parameter: (MongoFindRequest, Paging),
-    extendedJson: Option[String] = None
+    extendedJson: Option[String] = None,
+    memory: RequestMemory = RequestMemory.unlimited
   ): Future[Either[(StatusCode, ErrorDescription, ErrorDescription), (List[Map[String, Any]], PaginationInfo)]] = {
     handle {
       val mode          = ExtendedJsonWriter.parseMode(extendedJson)
@@ -194,7 +202,7 @@ object DocumentRoutes extends CollectionBaseRoute with RoutesPlugin {
         searchRequest.projection
       )
 
-      val findResult = mongoPaginatedFilter.paginate(parameter._2)
+      val findResult = mongoPaginatedFilter.paginate(parameter._2, memory)
       val documents = findResult.databaseObjects.map(
         document => SecretFieldService.without(collection, MongoCampBsonConverter.documentToMap(document, mode))
       )

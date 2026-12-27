@@ -12,7 +12,7 @@ These variables are only read from the environment of the container.
 
 The image calculates the heap from the memory limit of the container: the limit without the memory that the server needs besides the heap, 205 MB plus 20 % of the limit. That is a heap of 205 MB with a limit of 512 MB, 615 MB with 1 GB and 1.4 GB with 2 GB. Without a limit it uses 512 MB. Use a limit of at least 512 MB, 1 GB or more is faster with many parallel uploads and downloads: if the memory is used, [further ones wait](/guide/api-behaviour#limits). In our tests a server with 512 MB handled 100 parallel uploads or downloads.
 
-Pages and JSON bodies are in the memory as a whole and do not wait. In our tests 20 clients that read pages of 5000 documents at the same time ended a server with 512 MB, one with 1 GB handled 50 of them. Pages of 5000 documents with 20 KB each (100 MB) ended a server with 1 GB with 5 clients. Use a lower `PAGING_MAX_ROWS` for a collection with large documents, and the export and the import for many documents.
+JSON bodies and pages are in the memory as a whole. Large ones (more than 256 KB) wait for a place, see [Limits](/guide/api-behaviour#limits). With 512 MB only few of them run at the same time, use more memory if they are frequent. The import and the export are streams and need less memory for many documents.
 
 From a heap of 600 MB on the server reads uploads in larger parts, which is faster (`-Dpekko.io.tcp.direct-buffer-size` in `SERVER_OPTS` sets another size). The first line of the log shows the selected options.
 

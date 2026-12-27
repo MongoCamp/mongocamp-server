@@ -119,6 +119,8 @@ See [Lucene filters](/guide/api-behaviour#lucene-filters).
 | Change | What to do |
 |---|---|
 | `rowsPerPage` is at most 5000, a greater one answers `400` | Read page by page, use the [export](/guide/api-behaviour#export), or change `PAGING_MAX_ROWS` |
+| A page with more documents than the memory allows answers `400` (`PAGING_MAX_BYTES`), from 8 MB with a container of 512 MB | Use a smaller `rowsPerPage`, a `projection` or the export, or change `PAGING_MAX_BYTES` |
+| `503` with `Retry-After` for a JSON body or a page of more than 256 KB if the server has no memory for a further one after 30 seconds | Send the request again, or use `?wait=true` to wait up to 10 minutes |
 | `$where`, `$function` and `$accumulator` in a filter or a projection answer `403` | Use `$expr`, or allow them with `FILTER_OPERATORS_DENIED` |
 | New: `after` and the header `x-pagination-next` read the [pages of a large collection](/guide/api-behaviour#pages-of-large-collections) without skipping | Add the header to `CORS_HEADERS_EXPOSED` if you set your own values |
 | The database stops a list, a search, a count or an aggregation after 60 seconds (`503`, code `5033`), an export after one hour | Add an index, or change `QUERY_MAX_TIME` and `EXPORT_MAX_TIME` |
@@ -151,6 +153,7 @@ See [Lucene filters](/guide/api-behaviour#lucene-filters).
 |---|---|
 | Expressions without `?` are accepted (`30 2 * * 1-5`, `@daily`) | Nothing, expressions of Quartz still work. See [Jobs](/guide/api-behaviour#jobs) for the days of the week. |
 | An invalid expression is a `400`, 1.x answered `412` | |
+| A job that stopped after a short interruption of the database runs again. The first start releases all triggers that are marked as broken, once for a database | Delete a job before the update if it should not run any more |
 
 ## Docker image
 
