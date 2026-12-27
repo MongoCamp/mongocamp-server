@@ -13,7 +13,7 @@ object ConfigurationService extends ConfigurationRead {
   def removeConfig(configKey: String): Boolean = {
     val nonPersistentRemove = nonPersistentConfigs.remove(configKey)
     if (nonPersistentRemove.isEmpty) {
-      val deleteResult = ConfigDao().deleteOne(Map("key" -> configKey)).result()
+      val deleteResult = ConfigDao().deleteMany(Map("key" -> configKey)).result()
       ConfigurationRead.invalidate(configKey)
       deleteResult.wasAcknowledged()
     }

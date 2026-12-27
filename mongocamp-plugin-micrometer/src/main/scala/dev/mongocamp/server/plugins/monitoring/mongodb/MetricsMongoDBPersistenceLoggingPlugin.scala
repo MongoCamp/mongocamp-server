@@ -6,11 +6,11 @@ import dev.mongocamp.server.database.MongoDatabase
 import dev.mongocamp.server.model.MongoCampConfiguration
 import dev.mongocamp.server.plugin.ServerPlugin
 import dev.mongocamp.server.plugins.monitoring.MetricsConfiguration
+import dev.mongocamp.server.plugins.monitoring.PluginDefaults
 import dev.mongocamp.server.service.ConfigurationService
 import dev.mongocamp.server.Server
 import scala.collection.mutable.ArrayBuffer
 import scala.concurrent.duration.Duration
-import scala.concurrent.duration.DurationInt
 
 object MetricsMongoDBPersistenceLoggingPlugin extends ServerPlugin with LazyLogging {
   private val ConfKeyMicrometerStep         = "LOGGING_METRICS_MONGODB_STEP"
@@ -20,12 +20,23 @@ object MetricsMongoDBPersistenceLoggingPlugin extends ServerPlugin with LazyLogg
   private val ConfKeyLoggingEventToMongoDb  = "LOGGING_METRICS_MONGODB_EVENT"
 
   override def activate(): Unit = {
-    // the defaults are here and not in a reference.conf: that is not found for a plugin of the plugins directory, it has its own class loader
-    ConfigurationService.registerConfig(ConfKeyMicrometerStep, MongoCampConfiguration.confTypeDuration, Option(60.minutes))
-    ConfigurationService.registerConfig(ConfKeyLoggingJvmToMongoDb, MongoCampConfiguration.confTypeBoolean, Option(false))
-    ConfigurationService.registerConfig(ConfKeyLoggingSystemToMongoDb, MongoCampConfiguration.confTypeBoolean, Option(false))
-    ConfigurationService.registerConfig(ConfKeyLoggingMongoToMongoDb, MongoCampConfiguration.confTypeBoolean, Option(false))
-    ConfigurationService.registerConfig(ConfKeyLoggingEventToMongoDb, MongoCampConfiguration.confTypeBoolean, Option(false))
+    ConfigurationService.registerConfig(ConfKeyMicrometerStep, MongoCampConfiguration.confTypeDuration, PluginDefaults.duration(ConfKeyMicrometerStep))
+    ConfigurationService.registerConfig(ConfKeyLoggingJvmToMongoDb, MongoCampConfiguration.confTypeBoolean, PluginDefaults.boolean(ConfKeyLoggingJvmToMongoDb))
+    ConfigurationService.registerConfig(
+      ConfKeyLoggingSystemToMongoDb,
+      MongoCampConfiguration.confTypeBoolean,
+      PluginDefaults.boolean(ConfKeyLoggingSystemToMongoDb)
+    )
+    ConfigurationService.registerConfig(
+      ConfKeyLoggingMongoToMongoDb,
+      MongoCampConfiguration.confTypeBoolean,
+      PluginDefaults.boolean(ConfKeyLoggingMongoToMongoDb)
+    )
+    ConfigurationService.registerConfig(
+      ConfKeyLoggingEventToMongoDb,
+      MongoCampConfiguration.confTypeBoolean,
+      PluginDefaults.boolean(ConfKeyLoggingEventToMongoDb)
+    )
 
     val stepDuration                                        = ConfigurationService.getConfigValue[Duration](ConfKeyMicrometerStep)
     val configMap                                           = Map("step" -> s"${stepDuration.toMillis}ms")

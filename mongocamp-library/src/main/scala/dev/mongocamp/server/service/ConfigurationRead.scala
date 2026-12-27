@@ -151,7 +151,7 @@ trait ConfigurationRead extends LazyLogging {
     // a plugin whose default was not found has stored an entry without a value
     val withoutValue = value.isDefined && stored.exists(_.value == null)
     if (withoutValue) {
-      ConfigDao().deleteOne(Map("key" -> configKey)).result()
+      ConfigDao().deleteMany(Map("key" -> configKey)).result()
       ConfigurationRead.invalidate(configKey)
     }
     if (stored.isEmpty || withoutValue) {
