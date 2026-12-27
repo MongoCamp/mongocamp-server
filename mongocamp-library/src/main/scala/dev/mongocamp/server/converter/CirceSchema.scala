@@ -69,8 +69,8 @@ trait CirceSchema extends LowPriorityCirceSchema {
     override def apply(a: Date): Json = Encoder.encodeString.apply(a.toInstant.toString)
 
     override def apply(c: HCursor): Result[Date] = Decoder.decodeString
-      .map(
-        s => new DateTime(s).toDate
+      .emapTry(
+        s => Try(new DateTime(s).toDate)
       )
       .apply(c)
   }
@@ -79,8 +79,8 @@ trait CirceSchema extends LowPriorityCirceSchema {
     override def apply(a: DateTime): Json = Encoder.encodeString.apply(a.toInstant.toString)
 
     override def apply(c: HCursor): Result[DateTime] = Decoder.decodeString
-      .map(
-        s => new DateTime(s)
+      .emapTry(
+        s => Try(new DateTime(s))
       )
       .apply(c)
   }
@@ -89,8 +89,8 @@ trait CirceSchema extends LowPriorityCirceSchema {
     override def apply(a: ObjectId): Json = Encoder.encodeString.apply(a.toHexString)
 
     override def apply(c: HCursor): Result[ObjectId] = Decoder.decodeString
-      .map(
-        s => new ObjectId(s)
+      .emapTry(
+        s => Try(new ObjectId(s))
       )
       .apply(c)
   }

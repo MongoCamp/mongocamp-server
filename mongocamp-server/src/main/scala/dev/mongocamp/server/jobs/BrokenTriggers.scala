@@ -20,7 +20,7 @@ object BrokenTriggers extends LazyLogging {
   private[server] val MarkerId = "MongoCampServer:brokenTriggersReleased"
 
   // the collection of the locks is only used by its ids
-  private[server] def collection = MongoDatabase.databaseProvider.collection("mc_jobs_LOCKS")
+  private[server] def collection = MongoDatabase.databaseProvider.collection(s"${MongoDatabase.JobCollectionsPrefix}LOCKS")
 
   /** Two instances that start at the same time can both do it, that changes nothing. */
   def releaseOnce(scheduler: Scheduler): Unit =
