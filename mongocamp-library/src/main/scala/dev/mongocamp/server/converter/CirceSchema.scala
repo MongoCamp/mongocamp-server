@@ -1,5 +1,6 @@
 package dev.mongocamp.server.converter
 
+import dev.mongocamp.driver.mongodb.mapFromDocument
 import dev.mongocamp.server.model.MongoCampConfiguration
 import io.circe.Decoder
 import io.circe.Decoder.Result
@@ -173,24 +174,26 @@ trait CirceSchema extends LowPriorityCirceSchema {
 
   def encodeAnyToJson(a: Any, depth: Int = 0): Json = {
     a match {
-      case s: String         => Json.fromString(s)
-      case b: Boolean        => Json.fromBoolean(b)
-      case l: Long           => Json.fromLong(l)
-      case i: Int            => Json.fromInt(i)
-      case bi: BigInt        => Json.fromBigInt(bi)
-      case bd: BigDecimal    => Json.fromBigDecimal(bd)
-      case d: Double         => Json.fromDoubleOrNull(d)
-      case f: Float          => Json.fromFloatOrNull(f)
-      case d: Date           => Encoder.encodeString.apply(d.toInstant.toString)
-      case d: DateTime       => Encoder.encodeString.apply(d.toInstant.toString)
-      case d: Duration       => Json.fromString(d.toString)
-      case o: ObjectId       => Encoder.encodeString.apply(o.toHexString)
-      case m: Map[String, _] => encodeMapStringAny(m)
+      case s: String      => Json.fromString(s)
+      case b: Boolean     => Json.fromBoolean(b)
+      case l: Long        => Json.fromLong(l)
+      case i: Int         => Json.fromInt(i)
+      case bi: BigInt     => Json.fromBigInt(bi)
+      case bd: BigDecimal => Json.fromBigDecimal(bd)
+      case d: Double      => Json.fromDoubleOrNull(d)
+      case f: Float       => Json.fromFloatOrNull(f)
+      case d: Date        => Encoder.encodeString.apply(d.toInstant.toString)
+      case d: DateTime    => Encoder.encodeString.apply(d.toInstant.toString)
+      case d: Duration    => Json.fromString(d.toString)
+      case o: ObjectId    => Encoder.encodeString.apply(o.toHexString)
+      case m: Map[?, ?]   => encodeMapStringAny(m.asInstanceOf[Map[String, Any]])
+      // before Product: it is a case class too
+      case r: Document => encodeAnyToJson(mapFromDocument(r))
       case seq: Seq[_] =>
         Json.arr(
           seq.map(
             e => encodeAnyToJson(e, depth)
-          ): _*
+          )*
         )
       case set: Set[_] =>
         Json.arr(
@@ -198,11 +201,10 @@ trait CirceSchema extends LowPriorityCirceSchema {
             .map(
               e => encodeAnyToJson(e, depth)
             )
-            .toList: _*
+            .toList*
         )
       case product: Product =>
         encodeAnyToJson(product.productElementNames.zip(product.productIterator).toMap)
-      case r: Document => encodeAnyToJson(r.toMap)
       case _ =>
         Json.Null
     }
