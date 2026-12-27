@@ -10,6 +10,7 @@ import org.bson.BsonDouble
 import org.bson.BsonInt32
 import org.bson.BsonInt64
 import org.bson.BsonJavaScript
+import org.bson.BsonJavaScriptWithScope
 import org.bson.BsonString
 import org.bson.BsonSymbol
 import org.bson.BsonUndefined
@@ -168,6 +169,14 @@ class ExtendedJsonWriterSuite extends munit.FunSuite {
     val nested = MongoCampBsonConverter.convertFields(Map("c" -> List(Map("$string" -> "x"), Map("d" -> Map("$string" -> "y")))))
     assertEquals(nested("c"), List("x", Map("d" -> "y")))
     intercept[MongoCampException](MongoCampBsonConverter.convertFields(Map("c" -> Map("$string" -> 5))))
+  }
+
+  test("a value with one field of the driver keeps its content, a text in it that looks like a date is marked") {
+    val script = new BsonJavaScriptWithScope("f()", new BsonDocument("a", new BsonInt32(1)))
+    val values = new BsonDocument("script", script).append("symbol", new BsonSymbol("2024-06-15T12:00:00Z"))
+    val map    = ExtendedJsonWriter.toMap(values, ExtendedJsonWriter.Relaxed)
+    assertEquals(map("script"), Map("$code" -> "f()", "$scope" -> Map("a" -> 1L)))
+    assertEquals(map("symbol"), Map("$symbol" -> Map("$string" -> "2024-06-15T12:00:00Z")))
   }
 
   test("relaxed: the greatest and the smallest safe integer are numbers") {
