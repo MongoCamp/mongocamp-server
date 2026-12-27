@@ -6,8 +6,10 @@ import java.sql.SQLException
 import java.util.List as JList
 import org.quartz.impl.jdbcjobstore.Constants
 import org.quartz.impl.jdbcjobstore.StdJDBCDelegate
+import org.quartz.spi.ClassLoadHelper
 import org.quartz.spi.OperableTrigger
 import org.quartz.JobDetail
+import org.quartz.JobKey
 import org.quartz.TriggerKey
 import scala.jdk.CollectionConverters._
 
@@ -27,6 +29,30 @@ class MongoDbJdbcDelegate extends StdJDBCDelegate {
     }
     changed
   }
+
+  // whether the last job of this thread could not be read because of the database
+  private val isJobUnreadable = ThreadLocal.withInitial[Boolean](() => false)
+
+  override def selectJobDetail(connection: Connection, jobKey: JobKey, loadHelper: ClassLoadHelper): JobDetail = {
+    isJobUnreadable.set(false)
+    try super.selectJobDetail(connection, jobKey, loadHelper)
+    catch {
+      case e: SQLException =>
+        isJobUnreadable.set(true)
+        throw e
+    }
+  }
+
+  /** Quartz marks a trigger as broken if its job cannot be read, and never executes it again, also not after a restart. That is right for a job whose class is
+    * missing, but not for a connection that broke off: then the trigger keeps its state, and the scheduler releases it.
+    */
+  override def updateTriggerState(connection: Connection, triggerKey: TriggerKey, state: String): Int =
+    if (state == Constants.STATE_ERROR && isJobUnreadable.get()) {
+      isJobUnreadable.set(false)
+      logger.warn(s"the job of the trigger $triggerKey could not be read from the database, it is tried again")
+      0
+    }
+    else super.updateTriggerState(connection, triggerKey, state)
 
   /** Without transactions a broken connection leaves a trigger that is marked as acquired but that nobody has in hand. It would not be executed again before all
     * instances are restarted. There are two cases: its fired trigger was not written, or it was written and only the answer got lost.
