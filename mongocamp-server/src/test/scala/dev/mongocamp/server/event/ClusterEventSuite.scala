@@ -1,6 +1,5 @@
 package dev.mongocamp.server.event
 
-import better.files.Resource
 import dev.mongocamp.server.event.user.LoginEvent
 import dev.mongocamp.server.model.auth.UserInformation
 import java.util.concurrent.CopyOnWriteArrayList
@@ -14,10 +13,10 @@ class ClusterEventSuite extends munit.FunSuite {
 
   private val event = LoginEvent(UserInformation("somebody", "", None, List("role")))
 
-  // the discovery of the server needs multicast, both instances are in this process here
+  // the server finds others by their address, both instances are in this process here
   private def newChannel(): JChannel = {
-    val config = Resource.getAsString("jgroups.xml").replace("<PING num_discovery_runs=\"3\"/>", "<LOCAL_PING/>").replace("desired_avg_gossip=\"5000\"", "desired_avg_gossip=\"300\"")
-    ClusterChannel.create(new java.io.ByteArrayInputStream(config.getBytes("UTF-8")))
+    val config = ClusterChannel.serverConfig().replace("<PING num_discovery_runs=\"3\"/>", "<LOCAL_PING/>").replace("desired_avg_gossip=\"5000\"", "desired_avg_gossip=\"300\"")
+    ClusterChannel.create(config)
   }
 
   private def waitFor(what: String)(condition: => Boolean): Unit = {
@@ -84,5 +83,40 @@ class ClusterEventSuite extends munit.FunSuite {
     val error = intercept[IllegalArgumentException](message.getObject[Any]())
     assert(error.getCause.isInstanceOf[java.io.InvalidClassException], error.toString)
     intercept[java.io.InvalidClassException](Util.objectFromStream[Any](new java.io.DataInputStream(new java.io.ByteArrayInputStream(bytes))))
+  }
+
+  test("two instances find each other with the configuration of the server and jgroups.tcpping.initial_hosts") {
+    // the port plus 50000 is used too
+    val ports = Iterator
+      .continually(10000 + scala.util.Random.nextInt(4900))
+      .filter(port => scala.util.Try(new java.net.ServerSocket(port).close()).isSuccess)
+      .distinct
+      .take(2)
+      .toList
+    def channelAt(port: Int, hosts: String): JChannel = {
+      val settings = Map("jgroups.bind.port" -> port.toString, "jgroups.tcpping.initial_hosts" -> hosts)
+      settings.foreach((key, value) => System.setProperty(key, value))
+      try ClusterChannel.create(ClusterChannel.serverConfig())
+      finally settings.keys.foreach(System.clearProperty)
+    }
+    val hosts    = ports.map(port => s"127.0.0.1[$port]").mkString(",")
+    val name     = s"cluster-tcpping-${System.nanoTime()}"
+    val channels = ports.map(channelAt(_, hosts))
+    try {
+      channels.foreach(_.connect(name))
+      waitFor(s"no cluster: ${channels.map(_.getView)}")(channels.forall(_.getView.size() == 2))
+    }
+    finally channels.foreach(_.close())
+  }
+
+  test("an instance without other hosts starts alone and at once") {
+    val channel = ClusterChannel.create(ClusterChannel.serverConfig())
+    try {
+      val start = System.currentTimeMillis()
+      channel.connect(s"cluster-alone-${System.nanoTime()}")
+      assertEquals(channel.getView.size(), 1)
+      assert(System.currentTimeMillis() - start < 5000)
+    }
+    finally channel.close()
   }
 }
