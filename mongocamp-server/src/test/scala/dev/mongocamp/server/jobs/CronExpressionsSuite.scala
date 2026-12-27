@@ -76,4 +76,9 @@ class CronExpressionsSuite extends munit.FunSuite {
         intercept[IllegalArgumentException](CronExpressions.toQuartz(expression))
       }
   )
+
+  test("a name that is no day of the week is refused") {
+    val error = intercept[IllegalArgumentException](CronExpressions.toQuartz("0 0 * * FOO"))
+    assert(error.getMessage.contains("no day of the week"), error.getMessage)
+  }
 }

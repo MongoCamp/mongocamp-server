@@ -2,9 +2,12 @@ package dev.mongocamp.server.tests
 
 import dev.mongocamp.driver.mongodb._
 import dev.mongocamp.server.auth.TokenCache
+import dev.mongocamp.server.config.DefaultConfigurations
 import dev.mongocamp.server.database.MongoDaoHolder.tokenCacheDao
 import dev.mongocamp.server.database.TestAdditions
 import dev.mongocamp.server.model.auth.TokenCacheElement
+import dev.mongocamp.server.model.auth.UserInformation
+import dev.mongocamp.server.service.ConfigurationService
 import dev.mongocamp.server.test.client.api.AuthApi
 import dev.mongocamp.server.test.client.model.Login
 import dev.mongocamp.server.test.MongoCampBaseServerSuite
@@ -73,5 +76,51 @@ class TokenCacheSuite extends MongoCampBaseServerSuite {
     tokenCacheDao.insertOne(TokenCacheElement(legacyToken, TestAdditions.adminUser, new DateTime().plusHours(1))).result()
     try assertEquals(TokenCache.validateToken(legacyToken).isDefined, false)
     finally tokenCacheDao.deleteOne(Map(TokenCache.keyToken -> legacyToken)).result()
+  }
+
+  private def isStored(token: String): Boolean =
+    tokenCacheDao.find(Map(TokenCache.keyToken -> TokenCache.hashToken(token))).resultOption().isDefined
+
+  test("the entry of an expired token is removed when the token is presented") {
+    val token = s"expired-${UUID.randomUUID()}"
+    tokenCacheDao.insertOne(TokenCacheElement(TokenCache.hashToken(token), TestAdditions.adminUser, new DateTime().minusHours(1))).result()
+    assertEquals(TokenCache.validateToken(token).isDefined, false)
+    val end = System.currentTimeMillis() + 5000
+    while (isStored(token) && System.currentTimeMillis() < end) Thread.sleep(50)
+    assert(!isStored(token))
+  }
+
+  test("superseding a token ends the ones whose grace period is over, also if nobody presents them") {
+    val old   = newToken()
+    val other = newToken()
+    TokenCache.supersede(old, 100.millis)
+    Thread.sleep(200)
+    TokenCache.supersede(other, 1.minute)
+    assert(!isStored(old), "the entry of the former token is still there")
+    assertEquals(TokenCache.validateToken(other).isDefined, true)
+  }
+
+  test("the limit of tokens for a user is also kept without the token database") {
+    val userId     = s"tokenCacheLimit-${System.nanoTime()}"
+    val user       = UserInformation(userId, "", None, Nil)
+    val cacheDb    = DefaultConfigurations.ConfigKeyAuthCacheDb
+    val maxPerUser = DefaultConfigurations.ConfigKeyAuthTokensMaxPerUser
+    val before     = (ConfigurationService.getConfigValue[Boolean](cacheDb), ConfigurationService.getConfigValue[Long](maxPerUser))
+    val tokens = (1 to 3).map(
+      number => s"$userId-$number"
+    )
+    try {
+      ConfigurationService.updateConfig(cacheDb, false)
+      ConfigurationService.updateConfig(maxPerUser, 2L)
+      tokens.foreach(
+        token => TokenCache.saveToken(token, user, new DateTime().plusHours(1))
+      )
+      assertEquals(tokens.map(TokenCache.validateToken(_).isDefined).toList, List(false, true, true))
+    }
+    finally {
+      ConfigurationService.updateConfig(cacheDb, before._1)
+      ConfigurationService.updateConfig(maxPerUser, before._2)
+      tokens.foreach(TokenCache.invalidateToken)
+    }
   }
 }
