@@ -140,7 +140,7 @@ object AuthRoutes extends BaseRoute {
   ): Future[Either[(StatusCode, ErrorDescription, ErrorDescription), LoginResult]] = {
     handle {
       val loginResult: LoginResult =
-        AuthHolder.handler.generateLoginResult(AuthHolder.handler.findUser(loginInformation.userId), token.flatMap(TokenCache.sessionStart))
+        AuthHolder.handler.generateLoginResult(AuthHolder.handler.findUser(loginInformation.userId), token.flatMap(TokenCache.sessionStart), token)
       // the token or the password of this call can have been revoked before the new token was there, that must end the new one too
       val stillLoggedIn = token match {
         case Some(oldToken) if ConfigurationService.getConfigValue[Boolean](DefaultConfigurations.ConfigKeyAuthBearer) => TokenCache.isActive(oldToken)

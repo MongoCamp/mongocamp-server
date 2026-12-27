@@ -237,7 +237,13 @@ object TokenCache extends LazyLogging {
   private def cachedTokensOfUser(userId: String): List[(String, CachedToken)] =
     internalTokenCache.asMap().filter(_._2.user.userId == userId).toList
 
-  def saveToken(token: String, userInformation: UserInformation, validTo: DateTime, sessionStart: DateTime = new DateTime()): Unit = {
+  def saveToken(
+    token: String,
+    userInformation: UserInformation,
+    validTo: DateTime,
+    sessionStart: DateTime = new DateTime(),
+    replacedToken: Option[String] = None
+  ): Unit = {
     internalTokenCache.put(token, CachedToken(userInformation, sequence.incrementAndGet(), validTo, Some(sessionStart)))
     val element = dev.mongocamp.server.model.auth.TokenCacheElement(hashToken(token), userInformation.userId, validTo, Some(sessionStart))
     if (authTokenCacheDB) {
@@ -245,18 +251,23 @@ object TokenCache extends LazyLogging {
       tokenCacheDao.insertOne(element).result()
     }
     val max = ConfigurationService.getConfigValue[Long](DefaultConfigurations.ConfigKeyAuthTokensMaxPerUser)
-    if (max > 0) endOldestTokens(userInformation.userId, token, max.toInt)
+    if (max > 0) endOldestTokens(userInformation.userId, token, replacedToken, max.toInt)
   }
 
   /** Every login and refresh makes a token, without a limit a stolen token could fill the collection. The new token is never ended, also if it expires before
-    * the older ones.
+    * the older ones. The token that it replaces counts, but has its grace period and is not ended here: the refresh with it would fail.
     */
-  private def endOldestTokens(userId: String, newToken: String, max: Int): Unit = {
+  private def endOldestTokens(userId: String, newToken: String, replacedToken: Option[String], max: Int): Unit = {
     if (authTokenCacheDB) {
       val others: Map[String, Any] = Map(keyUserId -> userId, keyToken -> Map("$ne" -> hashToken(newToken)))
       val tooMany                  = tokenCacheDao.count(others).result().toInt - (max - 1)
       if (tooMany > 0) {
-        val oldest = tokenCacheDao.find(others, sort = Map(keyValidTo -> 1), limit = tooMany).resultList().map(_.token).toSet
+        val kept = (newToken :: replacedToken.toList).map(hashToken)
+        val oldest = tokenCacheDao
+          .find(Map(keyUserId -> userId, keyToken -> Map("$nin" -> kept)), sort = Map(keyValidTo -> 1), limit = tooMany)
+          .resultList()
+          .map(_.token)
+          .toSet
         tokensOfUser(userId)
           .filter(
             token => oldest.contains(hashToken(token))
@@ -270,6 +281,9 @@ object TokenCache extends LazyLogging {
         .filter(_._1 != newToken)
         .sortBy(-_._2.sequence)
         .drop(max - 1)
+        .filterNot(
+          entry => replacedToken.contains(entry._1)
+        )
         .foreach(
           entry => forget(entry._1)
         )

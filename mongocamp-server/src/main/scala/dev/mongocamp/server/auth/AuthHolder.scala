@@ -65,8 +65,10 @@ trait AuthHolder {
 
   /** @param sessionStart
     *   the time of the login if the token replaces another one. A session ends after AUTH_SESSION_MAX_DURATION, however often its token is refreshed
+    * @param replacedToken
+    *   the token of the refresh, the limit of tokens for a user does not end it
     */
-  def generateLoginResult(user: UserInformation, sessionStart: Option[DateTime] = None) = {
+  def generateLoginResult(user: UserInformation, sessionStart: Option[DateTime] = None, replacedToken: Option[String] = None) = {
     val resultUser   = user.toResultUser
     val now          = new DateTime()
     val start        = sessionStart.getOrElse(now)
@@ -77,7 +79,7 @@ trait AuthHolder {
     val expirationDate = if (maxOfSession > 0 && start.plus(maxOfSession).isBefore(endOfToken)) start.plus(maxOfSession) else endOfToken
     if (!expirationDate.isAfter(now)) throw MongoCampException("the session has ended, a new login is necessary", StatusCode.Unauthorized)
     val token = encodeToken(resultUser, expirationDate)
-    TokenCache.saveToken(token, user, expirationDate, start)
+    TokenCache.saveToken(token, user, expirationDate, start, replacedToken)
     val loginResult = dev.mongocamp.server.model.auth.LoginResult(token, resultUser, expirationDate.toDate)
     loginResult
   }
