@@ -5,9 +5,9 @@ commands += Command.command("ci-docker")(
   (state: State) => {
     val semVersion = new Semver(version.value)
     if (semVersion.isStable) {
-      // the job image-arm64 of the release adds the image for arm64 to these tags, it needs the one with the architecture in its name
+      // only the tag with the architecture: the job image-arm64 of the release makes the tags of the version and latest at the end, for both architectures
       val listOfPlatforms = List("linux/amd64")
-      val listOfTags      = List("latest", version.value, s"${version.value}-amd64", s"${semVersion.getMajor}.${semVersion.getMinor}", s"${semVersion.getMajor}")
+      val listOfTags      = List(s"${version.value}-amd64")
       val containerNameList = listOfTags
         .map(
           tag => s"mongocamp/mongocamp-server:$tag"

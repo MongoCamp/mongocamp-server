@@ -8,7 +8,7 @@ ThisBuild / organizationHomepage := Some(uri(MongoCampHomepage))
 
 ThisBuild / homepage := Some(uri(json.stringValue("homepage")))
 
-ThisBuild / scmInfo := Some(ScmInfo(uri("https://github.com/MongoCamp/mongodb-server"), "scm:https://github.com/MongoCamp/mongodb-server.git"))
+ThisBuild / scmInfo := Some(ScmInfo(uri("https://github.com/MongoCamp/mongocamp-server"), "scm:git:https://github.com/MongoCamp/mongocamp-server.git"))
 
 ThisBuild / developers := List(
   Developer(id = "mongocamp", name = "MongoCamp-Team", email = "info@mongocamp.dev", url = uri(MongoCampHomepage)),
