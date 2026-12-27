@@ -48,4 +48,14 @@ class CirceSchemaSuite extends munit.FunSuite {
     val document = org.mongodb.scala.Document("name" -> "a", "inner" -> org.mongodb.scala.Document("count" -> 1))
     assertEquals(Format.encodeAnyToJson(Map("document" -> document)).noSpaces, """{"document":{"name":"a","inner":{"count":1}}}""")
   }
+
+  test("every kind of value of a document has a JSON form, an unknown one is null") {
+    val values = scala.collection.immutable
+      .ListMap[String, Any]("big" -> BigInt("123456789012345678901"), "float" -> 1.5f, "time" -> new DateTime(0L), "set" -> Set(1), "unknown" -> new Object())
+    assertEquals(
+      Format.encodeAnyToJson(values).noSpaces,
+      """{"big":123456789012345678901,"float":1.5,"time":"1970-01-01T00:00:00.000Z","set":[1],"unknown":null}"""
+    )
+  }
+
 }
