@@ -1,3 +1,259 @@
+## [v2.0.0] - 2026-12-28
+### :boom: BREAKING CHANGES
+- due to [`afdf922`](https://github.com/MongoCamp/mongocamp-server/commit/afdf9225008a8a03b65babab339b6b8ddf9f8c9b) - store passwords as scrypt hashes and api keys as hashes:
+
+  PATCH /auth/profile/password and /auth/profile/apikey need currentPassword, an api key is only returned when it is generated, and older servers cannot check the new hashes.
+
+- due to [`feca6a8`](https://github.com/MongoCamp/mongocamp-server/commit/feca6a859c0c67e839b108c1d20b404b712a21e8) - answer 404 for missing resources and 403 for missing grants:
+
+  a collection, document, bucket, file, index, database, user,  
+  role, job or configuration that does not exist is answered with 404 instead of  
+  200. A configuration that cannot be changed at runtime is a 400. A missing  
+  grant is answered with 403 instead of 401, a stored 401 that no update set is  
+  replaced at the start. AUTH_GRANT_DENIED_STATUS=401 restores the old status.
+
+- due to [`6985ed3`](https://github.com/MongoCamp/mongocamp-server/commit/6985ed3d52114cc34e17de8a8ee1bdaa8241f246) - return documents as relaxed Extended JSON by default:
+
+  an ObjectId is {"$oid": ...}, a date {"$date": ...} and an  
+  integer beyond 2^53 {"$numberLong": ...} in the answers of the document and  
+  aggregation routes and in the ndjson and json export. extendedJson=plain  
+  returns the format of 1.x, a csv export stays plain.
+
+- due to [`f529ee7`](https://github.com/MongoCamp/mongocamp-server/commit/f529ee7b5f2f46c4c91bed9973de31f809207047) - convert lucene filters like nuxt-mongocamp-server:
+
+  wildcards are case-sensitive and dates without an offset are  
+  read in UTC. The schema routes have the parameters depth and sampleSize, which  
+  is 1000 by default.
+
+- due to [`6031c38`](https://github.com/MongoCamp/mongocamp-server/commit/6031c380f63ac0127623fe5d75aa025afecb6d21) - run the server only on the JVM, with a start script and an AOT cache:
+
+  run the server only on the JVM, with a start script and an AOT cache
+
+- due to [`eac4d65`](https://github.com/MongoCamp/mongocamp-server/commit/eac4d659affda79f9ddaec11bd6b63800f8f32e6) - close the findings of the security review:
+
+  close the findings of the security review
+
+- due to [`65b4752`](https://github.com/MongoCamp/mongocamp-server/commit/65b475225a5f6d1079fcf6cc6d4be5f94794273f) - analyse the schema of a collection with the mongodb-driver instead of own code:
+
+  analyse the schema of a collection with the mongodb-driver instead of own code
+
+- due to [`7230425`](https://github.com/MongoCamp/mongocamp-server/commit/72304258f879df5a4b9f14f16da9447108696dc4) - stricter names, passwords and sessions, exact ids, sorts and numbers, routes for health and readiness:
+
+  stricter names, passwords and sessions, exact ids, sorts and numbers, routes for health and readiness
+
+- due to [`6449404`](https://github.com/MongoCamp/mongocamp-server/commit/64494047a962169addab79d572d7666fc05e2820) - remove functions without a caller and branches that never run:
+
+  remove functions without a caller and branches that never run
+
+
+### :sparkles: New Features
+- [`afdf922`](https://github.com/MongoCamp/mongocamp-server/commit/afdf9225008a8a03b65babab339b6b8ddf9f8c9b) - **auth**: store passwords as scrypt hashes and api keys as hashes
+- [`7809354`](https://github.com/MongoCamp/mongocamp-server/commit/78093549fcddbe221e3662d26a6ad75fa6781827) - **auth**: limit failed logins per user and address
+- [`23af11a`](https://github.com/MongoCamp/mongocamp-server/commit/23af11ab911b232f82cca099c9967084bee885ca) - **auth**: read the client address behind a number of trusted proxies
+- [`feca6a8`](https://github.com/MongoCamp/mongocamp-server/commit/feca6a859c0c67e839b108c1d20b404b712a21e8) - answer 404 for missing resources and 403 for missing grants
+- [`6985ed3`](https://github.com/MongoCamp/mongocamp-server/commit/6985ed3d52114cc34e17de8a8ee1bdaa8241f246) - return documents as relaxed Extended JSON by default
+- [`4086bd5`](https://github.com/MongoCamp/mongocamp-server/commit/4086bd53686acabc19fb05174033ccfadb76d5fe) - **jobs**: accept cron expressions in the format of nuxt-mongocamp-server
+- [`f529ee7`](https://github.com/MongoCamp/mongocamp-server/commit/f529ee7b5f2f46c4c91bed9973de31f809207047) - **filter**: convert lucene filters like nuxt-mongocamp-server
+- [`c5d7e58`](https://github.com/MongoCamp/mongocamp-server/commit/c5d7e58547b752224e35daeb7c5201049ff9165f) - **auth**: limit the tokens of a user and count failed logins across instances
+- [`72c6289`](https://github.com/MongoCamp/mongocamp-server/commit/72c628933155d998e92834c523c5636e85387470) - **auth**: revalidate tokens, refuse disabled users and answer 404 for unknown routes
+- [`bc38eac`](https://github.com/MongoCamp/mongocamp-server/commit/bc38eaca46a0d70b3c1845354950f32a86f4c47a) - accept uploads to a bucket up to FILE_UPLOAD_MAX_BYTES (4 GiB)
+- [`d936f15`](https://github.com/MongoCamp/mongocamp-server/commit/d936f15043e29dc1edaf940f5edc6671fb4c11a8) - publish all former documents of update and delete many
+- [`dd080a3`](https://github.com/MongoCamp/mongocamp-server/commit/dd080a3702108168f7dc00335527d9d3defd4069) - configurable operators in filters and time limits for reads
+- [`343f0a2`](https://github.com/MongoCamp/mongocamp-server/commit/343f0a26bbc75aaa9bef24d5ec6aebf6a35fea0c) - finish running requests and downloads before the server stops
+- [`7b3851a`](https://github.com/MongoCamp/mongocamp-server/commit/7b3851a4905f0d72ebad288976d3e2f4f6a6940c) - request a restart of the server with an exit code
+- [`6031c38`](https://github.com/MongoCamp/mongocamp-server/commit/6031c380f63ac0127623fe5d75aa025afecb6d21) - run the server only on the JVM, with a start script and an AOT cache
+- [`1327c14`](https://github.com/MongoCamp/mongocamp-server/commit/1327c14a7745828986677559750fd1f935b33723) - size the heap by the memory limit of the container without a fixed cap
+- [`c61324d`](https://github.com/MongoCamp/mongocamp-server/commit/c61324d6f1bf04ebb590df1ca908d750fbfb40ca) - limit logins per address and user, end sessions and keep the last admin
+- [`7d53e43`](https://github.com/MongoCamp/mongocamp-server/commit/7d53e435a173b338bd6415c2dea95e0eb3719096) - calculate the heap from the limit and the need of the server besides it
+- [`7230425`](https://github.com/MongoCamp/mongocamp-server/commit/72304258f879df5a4b9f14f16da9447108696dc4) - stricter names, passwords and sessions, exact ids, sorts and numbers, routes for health and readiness
+- [`a4f3e7c`](https://github.com/MongoCamp/mongocamp-server/commit/a4f3e7cdc9bce59f24ed7cfcd6d78b1c4c4a8a90) - send parts of a file (Range) and answer a known file without content (ETag)
+- [`e9979c0`](https://github.com/MongoCamp/mongocamp-server/commit/e9979c0cd5317b55051a1c24671753a541cb6b78) - pages behind a cursor, signed links to files and a faster overview of the collections
+- [`6fbe275`](https://github.com/MongoCamp/mongocamp-server/commit/6fbe27595a5c55aeadf7822b970688d60532f2df) - plugin that stores files in S3
+- [`e521fee`](https://github.com/MongoCamp/mongocamp-server/commit/e521feec6da143780a382ea364199174d92a3698) - failures of jobs, locks, events and the database are counted and shown as metrics
+- [`ad1e4a3`](https://github.com/MongoCamp/mongocamp-server/commit/ad1e4a300659c09d124dd5269832f11e0513e9a0) - uploads and downloads of files wait for memory instead of filling it
+- [`142af5d`](https://github.com/MongoCamp/mongocamp-server/commit/142af5de4ff1414e27c35896cd45b4cd8287d5d4) - memory for transfers from the limit of the container, metrics and docs
+- [`98748fa`](https://github.com/MongoCamp/mongocamp-server/commit/98748fa00bae82badfacccc1906f3fe58f1d5646) - large JSON bodies, pages and aggregations wait for memory
+- [`9f370a9`](https://github.com/MongoCamp/mongocamp-server/commit/9f370a98352012ec806e076afa281d9bd5d5c3c4) - CONNECTION_URI for TLS and replica sets, PLUGINS_PUBLIC_REPOSITORIES, a wrong boolean stops the start
+
+### :bug: Bug Fixes
+- [`d61fecf`](https://github.com/MongoCamp/mongocamp-server/commit/d61fecff657fc7cfb189a818ed03f9f7384c918d) - **jobs**: run scheduled jobs only once in a cluster
+- [`1f05943`](https://github.com/MongoCamp/mongocamp-server/commit/1f059430aafc6ab2a1e6084fba790da12c71584b) - **native**: start the native image with the updated dependencies
+- [`213c221`](https://github.com/MongoCamp/mongocamp-server/commit/213c221f9c1fb95d11869edeaf1303084fcbfa4a) - **auth**: do not answer password hashes and api keys of the users collection
+- [`9b8324c`](https://github.com/MongoCamp/mongocamp-server/commit/9b8324c8d3f75c71fc6eba7715a920774f0dc019) - **config**: mask secret values and refuse values of the wrong type
+- [`8a3f976`](https://github.com/MongoCamp/mongocamp-server/commit/8a3f9765a7e9bd96bade49326b04db1cb4bc856d) - answer 400 for invalid file ids and index durations
+- [`ebb4fb2`](https://github.com/MongoCamp/mongocamp-server/commit/ebb4fb2f8b63bbaef0b74e255d3d5fa10162705c) - **config**: do not answer the values of the configuration collection in the document routes
+- [`8fbca49`](https://github.com/MongoCamp/mongocamp-server/commit/8fbca4926e043c899ff7ab5b3524d9f069e9fa00) - **auth**: answer the field disabled only for a disabled user
+- [`bb3a227`](https://github.com/MongoCamp/mongocamp-server/commit/bb3a227653d2bd74096be3704cf0ca7ea5efdf15) - limit what a single request can use of the memory of the server
+- [`e2aa614`](https://github.com/MongoCamp/mongocamp-server/commit/e2aa614c2799d8838c4c5e37a7cf71476c926851) - use fewer connections, queries and files, and end the server cleanly
+- [`e4c1519`](https://github.com/MongoCamp/mongocamp-server/commit/e4c1519060601722d3aab8cde5705d0cfc063f64) - limit the work of logins, plugin downloads and lists
+- [`3d0abab`](https://github.com/MongoCamp/mongocamp-server/commit/3d0ababbeb2c1e27cf5c00e49476593fff53b6bb) - keep secrets out of events and clean up small findings
+- [`4cdca27`](https://github.com/MongoCamp/mongocamp-server/commit/4cdca27f8ab8d4d84ccaf3ae9ef98211bdd38061) - **native**: register the class of the limited token cache
+- [`8ac1a2c`](https://github.com/MongoCamp/mongocamp-server/commit/8ac1a2cbb6e6f3a0cf8ae0c0e5ab3ac8ca2573df) - **native**: publish update events with decimal numbers
+- [`8dc63ab`](https://github.com/MongoCamp/mongocamp-server/commit/8dc63abc6fed8d39a2e9fa63d8d9bfe9911a2b11) - do not repeat the download of a module that no repository has
+- [`f4e1465`](https://github.com/MongoCamp/mongocamp-server/commit/f4e1465010437472a5ca6024dafe002688f6be0e) - logins at the same time do not get past the limit
+- [`cfb0733`](https://github.com/MongoCamp/mongocamp-server/commit/cfb0733cc0fcf6ff9abfcb8abf64f3babf44c7e1) - start with foreign plugin folders and own heap options, end without memory
+- [`eac4d65`](https://github.com/MongoCamp/mongocamp-server/commit/eac4d659affda79f9ddaec11bd6b63800f8f32e6) - close the findings of the security review
+- [`6cfb4e5`](https://github.com/MongoCamp/mongocamp-server/commit/6cfb4e52cd5fc458b7092c20986d740bd663cf04) - close further ways to secret fields and server collections
+- [`7017f10`](https://github.com/MongoCamp/mongocamp-server/commit/7017f10dd594fe380e0ca4aed8706f117460e789) - end the process if the server cannot start, tell why a job is not scheduled
+- [`e10eaf8`](https://github.com/MongoCamp/mongocamp-server/commit/e10eaf80274b6c646651f4b0ced7ba9da4de3988) - a wrong variable stops the start with an exit code
+- [`b52326d`](https://github.com/MongoCamp/mongocamp-server/commit/b52326dd473c16a1cef7bb62f76f8c96ac824c18) - encrypt the events between instances and read no foreign java objects
+- [`4b06e94`](https://github.com/MongoCamp/mongocamp-server/commit/4b06e945ff0b849c3cb5bc51d20eb03c74567428) - check plugin sources, bucket rights and pipeline targets, and log less
+- [`763ac8a`](https://github.com/MongoCamp/mongocamp-server/commit/763ac8a9f9473084b2f8ef00ceb3a01287d890ea) - answer a single user with the static auth handler
+- [`be74928`](https://github.com/MongoCamp/mongocamp-server/commit/be7492831c79d8cb313f27c89685cd303271c8d5) - read settings safely while a plugin registers one
+- [`1d58908`](https://github.com/MongoCamp/mongocamp-server/commit/1d58908f3afa56d4b7622d9f478b00aa9bc32cd6) - move files of GridFS in small steps instead of holding them in the memory
+- [`5df61ef`](https://github.com/MongoCamp/mongocamp-server/commit/5df61efe85e93276eccfb0afabbcc0b156095d87) - describe lists and fields with several types correctly in the json schema
+- [`6beb21a`](https://github.com/MongoCamp/mongocamp-server/commit/6beb21aae29267747bf3f744ed81e4ddf606618c) - write uploads to the disk in steps so that they do not fill the memory of the container
+- [`d5ab38c`](https://github.com/MongoCamp/mongocamp-server/commit/d5ab38ca61ac99fc74bd034b491d3b4c310b5ba9) - wait for the password of the admin before the training of the AOT cache
+- [`d44e44d`](https://github.com/MongoCamp/mongocamp-server/commit/d44e44de7d0dce83c94060c5ac1939328e182cef) - limit the receive buffer of a connection, uploads ended a container with 512 MB
+- [`f3b1758`](https://github.com/MongoCamp/mongocamp-server/commit/f3b17589cf19777ee0f2f7343a07f838e8b826b2) - read uploads in smaller parts, 50 at the same time filled the heap of a container with 512 MB
+- [`88b4fa9`](https://github.com/MongoCamp/mongocamp-server/commit/88b4fa96a9d3e979b4d4f54c71d69e0002503efb) - leave more memory for the connections, 100 parallel uploads ended a container with 1 GB
+- [`2f48660`](https://github.com/MongoCamp/mongocamp-server/commit/2f48660a1572bc89d99a665697c8ec4a266681f0) - all uploads together share what is not on the disk yet, 100 at the same time ended a container with 1 GB
+- [`a2b7e6f`](https://github.com/MongoCamp/mongocamp-server/commit/a2b7e6f17671a387a239058ae67d552531272672) - logins at the same time do not get past the limits of a user, an address or several instances
+- [`3bfe6cb`](https://github.com/MongoCamp/mongocamp-server/commit/3bfe6cb794e44426e39d5c7ebb3da87c6f1e1988) - no files stay in S3 after a failed delete or a deleted database
+- [`c467d0e`](https://github.com/MongoCamp/mongocamp-server/commit/c467d0e43fefc53b0df51590ce009882d9edb5a7) - give the databases of 1.x the new default CORS headers
+- [`10ed76e`](https://github.com/MongoCamp/mongocamp-server/commit/10ed76ee5cb600d75606d6f8884a3e505a675597) - a token that is ended while another request checks or refreshes it does not stay valid
+- [`684ce4e`](https://github.com/MongoCamp/mongocamp-server/commit/684ce4ed745413862abb111c430d10fea35ce472) - a job that another instance took over during a standstill is not executed twice
+- [`b0c9ba5`](https://github.com/MongoCamp/mongocamp-server/commit/b0c9ba5d7d13d798521e06019303dfc139627dae) - a job is executed again after the connection broke while its trigger was acquired
+- [`f86547e`](https://github.com/MongoCamp/mongocamp-server/commit/f86547e3ca0f35c75d7bb35a4ab0b36439feb379) - a trigger is released too if only the answer to its acquisition got lost
+- [`9298764`](https://github.com/MongoCamp/mongocamp-server/commit/9298764338334f6f6e3af6cbc7a6549b847bac67) - slow answers of S3 do not stop the running downloads
+- [`f43b523`](https://github.com/MongoCamp/mongocamp-server/commit/f43b523c977c493c0945973355536e565e3a609d) - an ended connection gives its place back, small ranges and the queue count for the memory
+- [`06913f2`](https://github.com/MongoCamp/mongocamp-server/commit/06913f2297c2272fa1e81a6641e9e19291eda854) - documents keep the order of their fields in responses and updates, property based tests of the converters
+- [`2e5a251`](https://github.com/MongoCamp/mongocamp-server/commit/2e5a2514be8170cb9864517f67b392be2262a52f) - exports and updates of many large documents do not fill the memory
+- [`82e9539`](https://github.com/MongoCamp/mongocamp-server/commit/82e95394cdbb2d36ff6de4e76af2087d55f10643) - a finished download is not kept in memory for 30 seconds
+- [`62178bb`](https://github.com/MongoCamp/mongocamp-server/commit/62178bbe2aeed7a590cd65c88286effb96068142) - a job is executed again after its trigger could not read it from the database
+- [`b08f84c`](https://github.com/MongoCamp/mongocamp-server/commit/b08f84c26cab3f38d139ec6176696867ce6e864b) - release the triggers once that a former version left as broken
+- [`52fa9f6`](https://github.com/MongoCamp/mongocamp-server/commit/52fa9f60bb65ccc1c7e067bbd8786cda676e5689) - instances find each other with jgroups.tcpping.initial_hosts
+- [`ca629df`](https://github.com/MongoCamp/mongocamp-server/commit/ca629dffa634e2c646bd96cde2afd42c0ed8d091) - the metrics plugin starts from the plugins directory
+- [`02e0c5c`](https://github.com/MongoCamp/mongocamp-server/commit/02e0c5c95192ff0ddfb860661504099cff599dae) - protect the collections of the server, limit the schema analysis, log refused logins
+- [`64968cf`](https://github.com/MongoCamp/mongocamp-server/commit/64968cfd64e77038f7d0b2417099bc9898b69e58) - defaults of the metrics plugin, remove all entries of a setting, no limit for lists in the memory
+- [`ca23b2f`](https://github.com/MongoCamp/mongocamp-server/commit/ca23b2f06be23f9ca9b7548da3f8c07ce6eebaaf) - plugins find the configuration of their libraries, a failed start always ends the process
+- [`911e94f`](https://github.com/MongoCamp/mongocamp-server/commit/911e94f7344aaada992a3471e8a384aae2dc3772) - a document inside of a value is answered with its fields
+- [`d87616a`](https://github.com/MongoCamp/mongocamp-server/commit/d87616a042d20ad2059c2e42d5353063fa34bde8) - a refresh at the limit of tokens does not end the token that it replaces
+- [`7454c31`](https://github.com/MongoCamp/mongocamp-server/commit/7454c3104b8b3039a0a0852bbcb86790b7c5c1b6) - stored optional settings and lists of durations are read correctly
+- [`f51adb2`](https://github.com/MongoCamp/mongocamp-server/commit/f51adb2f08677a3616bd6ff598ad83826c75431d) - drop a request log entry that is too large instead of retrying its batch forever
+- [`a684ada`](https://github.com/MongoCamp/mongocamp-server/commit/a684ada2f912fdbaf23608e317bf5c2950f0af22) - environment variables of optional settings are read like the inner type
+- [`8bcc89f`](https://github.com/MongoCamp/mongocamp-server/commit/8bcc89f493812e20a9336a09343c79619e947e6e) - **auth**: a refresh of the oldest token at the limit does not end the token of another client
+- [`943e2cd`](https://github.com/MongoCamp/mongocamp-server/commit/943e2cdd306149c7e50aac3566d71bcc030aa881) - **config**: an optional double with a whole number has its value
+- [`21ddf1a`](https://github.com/MongoCamp/mongocamp-server/commit/21ddf1acb282d0838998968a6cf09382d9f88bb3) - **requestlogging**: a write that fails while the server ends is tried once more
+- [`9f1cf6f`](https://github.com/MongoCamp/mongocamp-server/commit/9f1cf6f7e3c685deab4938e3227c96a9db2b675b) - **auth**: the token that a refresh replaces does not count for the limit of the tokens
+- [`05edea5`](https://github.com/MongoCamp/mongocamp-server/commit/05edea5ccf2a8d1cfcc948f44a668b05459ca745) - **paging**: a list with after accepts only 1 and -1 as directions of the sort
+- [`ee8810f`](https://github.com/MongoCamp/mongocamp-server/commit/ee8810f631ae1ff2fe4fca88a526a5aa39ab7047) - **config**: wrong values of optional settings and of the settings of the start are refused
+- [`7e3659a`](https://github.com/MongoCamp/mongocamp-server/commit/7e3659a9a52dbf208cfb70ff94f825cfbd7a0417) - **test-server**: the tests connect to 127.0.0.1 when the server listens on all addresses
+- [`c99e678`](https://github.com/MongoCamp/mongocamp-server/commit/c99e678a629adcd05c42ef181af034728628b806) - the events that already wait are handled before the server ends, the last requests were missing in the request log
+
+### :zap: Performance Improvements
+- [`e97568c`](https://github.com/MongoCamp/mongocamp-server/commit/e97568c85505c485cf50948b30f07eda17176733) - **config**: fill the cache of the configurations
+- [`f1daa77`](https://github.com/MongoCamp/mongocamp-server/commit/f1daa770d4f1be14e114e6dc01096bc0ae95f75d) - **test**: scan the class path only for new class loaders
+- [`ebcf39b`](https://github.com/MongoCamp/mongocamp-server/commit/ebcf39bb948529d5a6f1a160b9674498686cf4a8) - convert documents to Extended JSON without the text in between
+- [`e824060`](https://github.com/MongoCamp/mongocamp-server/commit/e8240603bc281103f076183906d700f2f77d069a) - count and read a page at the same time
+- [`ff70d52`](https://github.com/MongoCamp/mongocamp-server/commit/ff70d52c6ef4ddce41f8b5739e65dda61fe0680d) - a virtual thread for every request
+- [`035141a`](https://github.com/MongoCamp/mongocamp-server/commit/035141aa653b2f36ea1cb56a5e7146201e172a75) - download files of GridFS without loading their information twice
+
+### :recycle: Refactors
+- [`e4e5d1b`](https://github.com/MongoCamp/mongocamp-server/commit/e4e5d1bbf608416f25359e9496d8d093e8167e16) - let the file plugin store a file with its information
+- [`82c938a`](https://github.com/MongoCamp/mongocamp-server/commit/82c938ab36d1a97d2aaf372762da91acf17f745b) - share the authorization of collection and bucket routes
+- [`5b00e54`](https://github.com/MongoCamp/mongocamp-server/commit/5b00e541b391fb48d1778def8628145ec6f259ea) - add EditableAuthHolder for the changes of users and roles
+- [`fc6e9d2`](https://github.com/MongoCamp/mongocamp-server/commit/fc6e9d220cfaa3ba2e5cababc583b1215b0762d4) - split the admin routes into users and roles
+- [`090ac69`](https://github.com/MongoCamp/mongocamp-server/commit/090ac6953bb6b5005f2686238458b2f400dfe2a4) - split the collection routes by topic
+- [`f245ba3`](https://github.com/MongoCamp/mongocamp-server/commit/f245ba3a9333f21dc78493f181b01d67b61077c2) - split the schema service into pipeline, analysis and JSON schema
+- [`6355fe2`](https://github.com/MongoCamp/mongocamp-server/commit/6355fe2482a829e14a8dff9b5725f29f9a0b9f72) - split configuration into registry, cache and type converter
+- [`312a40f`](https://github.com/MongoCamp/mongocamp-server/commit/312a40f530d23739bb65c92d938223398613030a) - move server lifecycle and CORS preflight out of Server
+- [`02c646b`](https://github.com/MongoCamp/mongocamp-server/commit/02c646b9b5506bb08599caa3c5c4c6bfcba962d2) - one helper for the answers of the routes
+- [`fd6b11e`](https://github.com/MongoCamp/mongocamp-server/commit/fd6b11ee6e7985b800942bf395dbfd99c6cd8887) - move files of GridFS with the mongodb-driver instead of own code
+- [`65b4752`](https://github.com/MongoCamp/mongocamp-server/commit/65b475225a5f6d1079fcf6cc6d4be5f94794273f) - analyse the schema of a collection with the mongodb-driver instead of own code
+- [`655572b`](https://github.com/MongoCamp/mongocamp-server/commit/655572bbadbb48fd0713396b3282198010c4fd3a) - no compiler warnings, a new one stops the build
+- [`1c07937`](https://github.com/MongoCamp/mongocamp-server/commit/1c079371ee128da51aea5412693e60cd5c67b532) - the error paths of the start and the shutdown can be tested
+- [`6449404`](https://github.com/MongoCamp/mongocamp-server/commit/64494047a962169addab79d572d7666fc05e2820) - remove functions without a caller and branches that never run
+
+### :white_check_mark: Tests
+- [`0dbec5f`](https://github.com/MongoCamp/mongocamp-server/commit/0dbec5f87e226769f3673ad0a4b95379ca91db58) - run the tests against the native image
+- [`712a650`](https://github.com/MongoCamp/mongocamp-server/commit/712a650b73ddd69147aeb3595bf2fca326d41669) - scan the class path only once and wait for the stored metrics
+- [`cdd136e`](https://github.com/MongoCamp/mongocamp-server/commit/cdd136ec3c602367b98ba5a5436a815459244243) - export of all columns does not depend on a random sample
+- [`63f447f`](https://github.com/MongoCamp/mongocamp-server/commit/63f447f2b1f022d47301c00c49c8af24d2629bcd) - count the failed logins of a test inside of one time window
+- [`31d80fa`](https://github.com/MongoCamp/mongocamp-server/commit/31d80fa8c519038aa00588168524549211e8c99a) - do not delete the data of a MongoDB that is not for tests
+- [`4fe7dec`](https://github.com/MongoCamp/mongocamp-server/commit/4fe7dec9cdd9565aae153be8b3fe756034402e30) - cover the lucene filters of the issues 69 and 70
+- [`2d82162`](https://github.com/MongoCamp/mongocamp-server/commit/2d8216284731c1fa2d0ef45985f5bdaa9ca8322b) - a late error of Pekko or a repository without an answer does not break a run any more
+- [`9386ac0`](https://github.com/MongoCamp/mongocamp-server/commit/9386ac00feb1120c68814dd1582f55e75a726357) - let the operating system pick the port of the test server
+- [`6b63dbe`](https://github.com/MongoCamp/mongocamp-server/commit/6b63dbe6678421ae7b0dc607f22c54e92faec1d6) - check the update from 1.x and the restore of a backup in the CI
+- [`2f4face`](https://github.com/MongoCamp/mongocamp-server/commit/2f4face51931cf388af18b7957fa6c7cd6e36a6f) - cover the limits of the login that mutations did not break
+- [`eeafc47`](https://github.com/MongoCamp/mongocamp-server/commit/eeafc479a5279ca8d71f391d5bc03b26b7174968) - let the suites run more than once in a process
+- [`e82dc31`](https://github.com/MongoCamp/mongocamp-server/commit/e82dc31dfa94babf147109310082379fb6b12a5a) - cover the gaps in the login and the permissions that mutations showed
+- [`3eeac47`](https://github.com/MongoCamp/mongocamp-server/commit/3eeac47ace1b42ec149504b538d165ead8b05e0f) - a token that another instance ended is valid for the revalidation time at most
+- [`d9a2c9b`](https://github.com/MongoCamp/mongocamp-server/commit/d9a2c9b307a6768f1f0b3c37a281c35e4c67a1ae) - the plugin test does not need a public repository
+- [`aad566c`](https://github.com/MongoCamp/mongocamp-server/commit/aad566c983ea2a1c4ca4d60e9f2083c9edcb37d4) - close the gaps that the mutation test found in the login
+- [`41cbe60`](https://github.com/MongoCamp/mongocamp-server/commit/41cbe60f548bb9eb198af5046bd383c7c55349aa) - number of settings, list of collections without the order of the suites
+- [`1a6ac9d`](https://github.com/MongoCamp/mongocamp-server/commit/1a6ac9de1f02fc789109011d92a3830133417291) - the queries on the collections of the server use an index
+- [`bcb8d9e`](https://github.com/MongoCamp/mongocamp-server/commit/bcb8d9ee67007c5d08a24e0966f0a32a1e983e4e) - suites do not depend on the login limits of the ones before
+- [`528cb89`](https://github.com/MongoCamp/mongocamp-server/commit/528cb8991a18bdbd08e51ed35ef03f51e3cb4706) - every test has its own queue of events, script for mutation tests
+- [`0ba7cdb`](https://github.com/MongoCamp/mongocamp-server/commit/0ba7cdb82eae2456217defbbd34059d68f9ffe33) - limits, conversions, grants and job locks that no test noticed, settings without the database are readable before the registration
+- [`447a96f`](https://github.com/MongoCamp/mongocamp-server/commit/447a96fb450a1893a096d417b617a7e15cb30932) - header of a download, downloads that nobody reads and the memory for uploads
+- [`2140af7`](https://github.com/MongoCamp/mongocamp-server/commit/2140af79ba0ffd918a9ee5cb4a6a53708b10b63e) - options of indexes and collections, ends of the values of the settings
+- [`ecf7398`](https://github.com/MongoCamp/mongocamp-server/commit/ecf7398e727b871f98c68ce2a44845ae848ed7b0) - the lists of all collections do not depend on the order of the suites
+- [`605e5db`](https://github.com/MongoCamp/mongocamp-server/commit/605e5dbc618b788f33be3b2cb688c58bd102af51) - redirects and logins of plugin downloads, login limits without former attempts
+- [`636a364`](https://github.com/MongoCamp/mongocamp-server/commit/636a3648323482d87c21b494cbf78d0a71f2edd1) - the test server reads its settings again, whatever suite ran before
+- [`389d803`](https://github.com/MongoCamp/mongocamp-server/commit/389d803923198ad9ba947523bc6ee639f9ae989f) - ends of exact numbers, nested JSON and dates
+- [`61333b5`](https://github.com/MongoCamp/mongocamp-server/commit/61333b5ccc8313c8fb76e521bf6ce296157f8473) - a container that the tests started needs no check for foreign data
+- [`5ea4d67`](https://github.com/MongoCamp/mongocamp-server/commit/5ea4d679496224327fe3e4d60290a8e5e7eca7ab) - no wrong failure if expired tokens are deleted, a listener with its own name
+- [`119c76f`](https://github.com/MongoCamp/mongocamp-server/commit/119c76f9a71f6903022e3e54fbd7616738136465) - gaps in the request log and the S3 storage that the mutation tests found
+- [`d9596a1`](https://github.com/MongoCamp/mongocamp-server/commit/d9596a1d2b7e4c31d0375782e2b296b58c0efb40) - the tests of the request log can run twice
+- [`fee5b71`](https://github.com/MongoCamp/mongocamp-server/commit/fee5b713e8d957ad390719bd9d11cde15fe66f15) - limits of api keys, password hashes, logins, settings and pipelines that the mutation tests found
+- [`2fd7958`](https://github.com/MongoCamp/mongocamp-server/commit/2fd795862672436046b862d0408f6a7dca5fa33a) - request memory and file transfers at their limits
+- [`ce2d3cb`](https://github.com/MongoCamp/mongocamp-server/commit/ce2d3cbdba7afa00958cd786d35c18af8a9b546c) - limits of the pages
+- [`d07725c`](https://github.com/MongoCamp/mongocamp-server/commit/d07725c98ae1451cae8644e867a138e2428a4bc5) - users in the request events
+- [`d4472ff`](https://github.com/MongoCamp/mongocamp-server/commit/d4472ffe284a4cee25910b1ba4a72f775a9f1adc) - refused updates of file information
+- [`08d75a7`](https://github.com/MongoCamp/mongocamp-server/commit/08d75a7a052574b32a424ac6f2acb9ebcad9aa58) - routes of the API documentation
+- [`88f13e7`](https://github.com/MongoCamp/mongocamp-server/commit/88f13e7773431f2b7bd7e0c902b00abf4f1e9623) - names of the collections of the server
+- [`e2f2ee3`](https://github.com/MongoCamp/mongocamp-server/commit/e2f2ee3155ec32d4364a8b256299e3ba70bd3520) - gaps in the configuration, plugin module, error and option services
+- [`0d18cc6`](https://github.com/MongoCamp/mongocamp-server/commit/0d18cc6f5c7a5b832b706d8ad16cc7545f5ac4ee) - gaps in the index, import and export services
+- [`d4f16b9`](https://github.com/MongoCamp/mongocamp-server/commit/d4f16b9c0b21de7c70d052917e0a7fb163aca77b) - remove a check of the collation that could not fail
+- [`2ddbdb0`](https://github.com/MongoCamp/mongocamp-server/commit/2ddbdb0a4d4ce4824512313c91f44a53bbbb33d9) - authentication methods, cluster events, jobs, job locks and token cache
+- [`4da91ac`](https://github.com/MongoCamp/mongocamp-server/commit/4da91ac1191aae364fa5bc0c145b9fe9a39ce7d2) - **s3**: end of a download, empty folder, empty prefix
+- [`4475241`](https://github.com/MongoCamp/mongocamp-server/commit/44752419f6b54f7e49f31d242a8498fef16e0c7a) - format the new tests
+- [`9b74b61`](https://github.com/MongoCamp/mongocamp-server/commit/9b74b61e455ec9037cf565f62510c14a137b4ace) - **requestlogging**: refused entries and an unchanged retention
+- [`89f36a1`](https://github.com/MongoCamp/mongocamp-server/commit/89f36a152a323f642588122930f34c5a8bc813e1) - blank names, password events and unknown roles of the administration
+- [`f80773c`](https://github.com/MongoCamp/mongocamp-server/commit/f80773cb3f6348503b4857e961aa50b6e2cd75f2) - bucket grants, empty buckets and file list parameters
+- [`6d2affb`](https://github.com/MongoCamp/mongocamp-server/commit/6d2affbe1b82dcf89131bc201d5d628fcf06ec42) - options of bucket collections cannot be changed
+- [`c5beb2c`](https://github.com/MongoCamp/mongocamp-server/commit/c5beb2cbeaa460819114c4cf0827245a6eacebe6) - details of a collection status only on request
+- [`01c5652`](https://github.com/MongoCamp/mongocamp-server/commit/01c56521789860ecd428e83f5d5110d00be7c536) - update without a change names no document
+- [`aae3093`](https://github.com/MongoCamp/mongocamp-server/commit/aae309377ad0f2734e9d6364db5c2d93f9aca207) - negative limit and csv export without columns
+- [`9127543`](https://github.com/MongoCamp/mongocamp-server/commit/91275434235ea9ab7c7682156bc6891b3bede12d) - too long import line is a bad request
+- [`4dfdebb`](https://github.com/MongoCamp/mongocamp-server/commit/4dfdebbf3fdee2fd42d6283bd68935e5939f1478) - dropped index is reported as dropped
+- [`d36b7ed`](https://github.com/MongoCamp/mongocamp-server/commit/d36b7ed0367ad24aa91aeb769a6c482ee4be8c17) - cluster information
+- [`f54043c`](https://github.com/MongoCamp/mongocamp-server/commit/f54043cfa5bd9851e7b1ddafdd8ccf91eb06a657) - batches, memory and size limit of the pages
+- [`cd24fe8`](https://github.com/MongoCamp/mongocamp-server/commit/cd24fe801456c0544fde3b71ddd1a7703dce40fc) - wait for the answer of the database
+- [`c8ce24c`](https://github.com/MongoCamp/mongocamp-server/commit/c8ce24ccd48e61827535b0c4d76adada559ea8c8) - count with a where clause and pages by number
+- [`825fec8`](https://github.com/MongoCamp/mongocamp-server/commit/825fec8d32569e7366eeb380817e4d86cd978264) - timers and reserved bytes of the transfer budget
+- [`c20e734`](https://github.com/MongoCamp/mongocamp-server/commit/c20e734346179a9532f47dc4ce2f0dc71b6b269a) - a time without seconds is no date
+- [`d5128a0`](https://github.com/MongoCamp/mongocamp-server/commit/d5128a03621a41f20d33c2b57097f5f03e2c2c3e) - values with one field of the driver
+- [`4bc7649`](https://github.com/MongoCamp/mongocamp-server/commit/4bc7649c6ec74a4f41b3575572ad2665bf96e0b8) - a form without content
+- [`9409280`](https://github.com/MongoCamp/mongocamp-server/commit/94092805835b1a0fb9f9f9624544663bf75e898e) - JSON form of every kind of value
+- [`ed690d5`](https://github.com/MongoCamp/mongocamp-server/commit/ed690d565bf840d00a47f77b3d9d295202165271) - forms of the values of a date
+- [`a55fba7`](https://github.com/MongoCamp/mongocamp-server/commit/a55fba7f024acee146dca21eac52ec9d9264d74d) - missing parts of the wrappers
+- [`097303a`](https://github.com/MongoCamp/mongocamp-server/commit/097303a598d2569ab176d26315c0125d286d9761) - longest token of a cursor
+- [`fcfa0d3`](https://github.com/MongoCamp/mongocamp-server/commit/fcfa0d31dfde58f0e1a040e24e436defc047dffd) - stages with dollar sign and the size limit of former documents
+- [`6e57a51`](https://github.com/MongoCamp/mongocamp-server/commit/6e57a51507ee8d1bae0c3da295d508b40996d8cc) - gaps in configuration conversion, system statistics, secret fields, exception handler, upload and import
+- [`cbc1ec2`](https://github.com/MongoCamp/mongocamp-server/commit/cbc1ec24d91a9aacff98b854b8bfa791c726dcb6) - loading and downloading of plugins, errors that are no exception
+- [`0ab25bd`](https://github.com/MongoCamp/mongocamp-server/commit/0ab25bd529d9864507360a5fd14f859b4fe01ca2) - the login races and the timers do not depend on the speed of the computer
+- [`043ee49`](https://github.com/MongoCamp/mongocamp-server/commit/043ee4993bae4049e23a3c7186d416972fd6be4a) - the review suite does not read all events for the suites after it
+- [`b247e0d`](https://github.com/MongoCamp/mongocamp-server/commit/b247e0d9f03b8191f56ea0ca783f38958daf734c) - **s3**: the interrupted download is larger than what the stream reads in advance
+- [`766556b`](https://github.com/MongoCamp/mongocamp-server/commit/766556b6c12d6bd1535fa3d71797453639a2fa49) - **auth**: gaps in the password hash, the static users and the limit of the logins
+- [`7ecdec9`](https://github.com/MongoCamp/mongocamp-server/commit/7ecdec99b3ddf37dffe9904f98efa1c739ac3a1d) - **auth**: a refused password check is not remembered, requests at the same time share one calculation
+- [`e680d9f`](https://github.com/MongoCamp/mongocamp-server/commit/e680d9f013a4a515474a7e271851bb8bcc4a51ed) - the refusal of a body over 8 MB no longer depends on the speed of the client
+
+### :wrench: Chores
+- [`2b5ad45`](https://github.com/MongoCamp/mongocamp-server/commit/2b5ad45ee3d694d3ddc46cd44adddd93071c0a6d) - 20 dependency updates for mongocamp-server
+- [`c9a109b`](https://github.com/MongoCamp/mongocamp-server/commit/c9a109b51cacce095045a766ea32a6ec18400ab8) - update mongodb-driver to 4.0.1
+- [`6aadf5e`](https://github.com/MongoCamp/mongocamp-server/commit/6aadf5e557eb607cca9816f8d025cc89739cb311) - update npm packages with known vulnerabilities
+- [`e895075`](https://github.com/MongoCamp/mongocamp-server/commit/e8950751e5f011f2eebe74749f66849642f2b1ce) - 3 dependency updates for mongocamp-server
+- [`4526bba`](https://github.com/MongoCamp/mongocamp-server/commit/4526bbaac6c45dcb2cb2b1d74824d1e730ee68a9) - 1 dependency updates for mongocamp-server
+- [`71396ab`](https://github.com/MongoCamp/mongocamp-server/commit/71396ab49d8bc2ff05b85d33d9b1e58d6d447f04) - remove the unused dependency on pekko-actor from the library
+- [`87e8334`](https://github.com/MongoCamp/mongocamp-server/commit/87e83349f9050e30eff657be10e81fe159f35d99) - ignore local working files
+- [`d5da904`](https://github.com/MongoCamp/mongocamp-server/commit/d5da904e18e3cd7bf670fa8963278576e22e2cf8) - prefix of the files for the protection area of the mutation tests
+- [`26cd501`](https://github.com/MongoCamp/mongocamp-server/commit/26cd501cb96399ca740d2287127c5b878b99cc84) - the mutation tests of the services know the suite of the connection settings
+- [`50a4781`](https://github.com/MongoCamp/mongocamp-server/commit/50a47819a6569264e82984d60da880436ee347d7) - one mutation run for the complete code, Stryker chooses the tests
+- [`483f3e4`](https://github.com/MongoCamp/mongocamp-server/commit/483f3e4e208be79968cdb17d5a22b473ed016576) - 1 dependency updates for mongocamp-server
+
+
 ## [v1.9.2] - 2026-11-15
 ### :bug: Bug Fixes
 - [`b6b7164`](https://github.com/MongoCamp/mongocamp-server/commit/b6b7164290220aa8c4068a016580b27fa8a0a82b) - **auth**: store token hashes in the token database *(commit by [@sfxcode](https://github.com/sfxcode))*
@@ -509,3 +765,4 @@
 [v1.9.0]: https://github.com/MongoCamp/mongocamp-server/compare/v1.8.2...v1.9.0
 [v1.9.1]: https://github.com/MongoCamp/mongocamp-server/compare/v1.9.0...v1.9.1
 [v1.9.2]: https://github.com/MongoCamp/mongocamp-server/compare/v1.9.1...v1.9.2
+[v2.0.0]: https://github.com/MongoCamp/mongocamp-server/compare/v1.9.2...v2.0.0
