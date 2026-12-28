@@ -295,4 +295,34 @@ class LoginLimitSuite extends MongoCampBaseServerSuite {
     }
     finally setLimit("10/15m")
   }
+
+  test("only the shared store writes into the database".tag(ServerInProcess)) {
+    val rateLimits = MongoDatabase.databaseProvider.collection("mc_rate_limits")
+    def keysAfterLogins(): List[String] = {
+      LoginLimiter.clearMemory()
+      rateLimits.deleteMany(Map()).result()
+      withUser("limitStoredUser") {
+        fail("limitStoredUser", 1)
+        assertEquals(login("limitStoredUser", "password-1").code.code, 200)
+        fail("limitStoredUser", 1)
+      }
+      assertEquals(send(Method.GET, "/auth/authenticated", None, Map("X-AUTH-APIKEY" -> "wrong-key")).code.code, 401)
+      rateLimits.find().resultList().map(_.getStringValue("key").takeWhile(_ != ':')).distinct.sorted
+    }
+    assertEquals(updateConfiguration("RATE_LIMIT_ADDRESS", "\"50/15m\"").code.code, 200)
+    try {
+      assertEquals(keysAfterLogins(), List())
+      assertEquals(updateConfiguration("RATE_LIMIT_STORE", "\"mongo\"").code.code, 200)
+      val keys = keysAfterLogins()
+      List("apikey-address", "known-login", "login").foreach(
+        key => assert(keys.contains(key), s"$key is not in $keys")
+      )
+    }
+    finally {
+      assertEquals(updateConfiguration("RATE_LIMIT_STORE", "\"memory\"").code.code, 200)
+      assertEquals(updateConfiguration("RATE_LIMIT_ADDRESS", "\"\"").code.code, 200)
+      LoginLimiter.clearMemory()
+      rateLimits.drop().result()
+    }
+  }
 }
