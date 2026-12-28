@@ -33,7 +33,7 @@ class ServerLifecycleSuite extends MongoCampBaseServerSuite {
   private def messagesDuring(action: => Unit): List[String] = {
     val logger   = LoggerFactory.getLogger(Server.getClass).asInstanceOf[Logger]
     val appender = new ListAppender[ILoggingEvent]()
-    val level = logger.getLevel
+    val level    = logger.getLevel
     appender.start()
     logger.addAppender(appender)
     logger.setLevel(Level.DEBUG)
@@ -47,18 +47,22 @@ class ServerLifecycleSuite extends MongoCampBaseServerSuite {
 
   test("a callback that fails does not stop the ones after it") {
     val calls = ListBuffer[String]()
-    Server.runAll(
-      List(() => calls += "first": Unit, () => throw new IllegalStateException("broken"), () => calls += "last": Unit)
-    ) {
+    Server.runAll(List(() => calls += "first": Unit, () => throw new IllegalStateException("broken"), () => calls += "last": Unit)) {
       case NonFatal(e) => calls += e.getMessage
     }
     assertEquals(calls.toList, List("first", "broken", "last"))
   }
 
   test("an error that is not handled goes on") {
-    val error = errorOf(Server.runAll(List(() => throw new NoClassDefFoundError("library"))) {
-      case NonFatal(_) =>
-    })
+    val error = errorOf(
+      Server.runAll(
+        List(
+          () => throw new NoClassDefFoundError("library")
+        )
+      ) {
+        case NonFatal(_) =>
+      }
+    )
     assertEquals(error.map(_.getMessage), Some("library"))
   }
 
@@ -69,12 +73,22 @@ class ServerLifecycleSuite extends MongoCampBaseServerSuite {
     thread.setContextClassLoader(before)
     try {
       var used: ClassLoader = null
-      Server.activate(new TestPlugin(() => used = thread.getContextClassLoader))
+      Server.activate(
+        new TestPlugin(
+          () => used = thread.getContextClassLoader
+        )
+      )
       assert(used eq classOf[TestPlugin].getClassLoader)
       assert(thread.getContextClassLoader eq before)
 
       val messages = messagesDuring {
-        val error = errorOf(Server.activate(new TestPlugin(() => throw new NoClassDefFoundError("library"))))
+        val error = errorOf(
+          Server.activate(
+            new TestPlugin(
+              () => throw new NoClassDefFoundError("library")
+            )
+          )
+        )
         assertEquals(error.map(_.getMessage), Some("library"))
       }
       assert(messages.exists(_.contains("PLUGINS_IGNORED")), messages.toString)
