@@ -111,7 +111,7 @@ Changes to a user apply to the tokens that are already issued (`mongo` auth hand
 - deleting a user revokes all tokens of the user.
 - new roles and a new API key apply to the existing tokens right away. Changed grants of a role always did, the server reads the roles on every check.
 
-A user holds at most 100 tokens (`AUTH_TOKENS_MAX_PER_USER`). A login or refresh over the limit ends the oldest token of the user.
+A user holds at most 100 tokens (`AUTH_TOKENS_MAX_PER_USER`). A login or refresh over the limit ends the oldest token of the user. The token that a refresh replaces does not count, so a refresh does not log out another client.
 
 With `AUTH_CACHE_DB` and several server instances, the other instances keep their in-memory copy of a token for up to 15 seconds (`AUTH_REVALIDATE_DURATION`). Then they read the token and its user (roles, `disabled`) from the database again.
 

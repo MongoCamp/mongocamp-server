@@ -259,15 +259,16 @@ object TokenCache extends LazyLogging {
     */
   private def endOldestTokens(userId: String, newToken: String, replacedToken: Option[String], max: Int): Unit = {
     if (authTokenCacheDB) {
-      val others: Map[String, Any] = Map(keyUserId -> userId, keyToken -> Map("$ne" -> hashToken(newToken)))
+      // the replaced token is no session of its own, it only lives for the grace period
+      val notCounted               = (newToken :: replacedToken.toList).map(hashToken)
+      val others: Map[String, Any] = Map(keyUserId -> userId, keyToken -> Map("$nin" -> notCounted))
       val tooMany                  = tokenCacheDao.count(others).result().toInt - (max - 1)
       if (tooMany > 0) {
-        // the replaced token is left out after the search: otherwise the next one, of another client, would be ended for it
         val oldest = tokenCacheDao
           .find(others, sort = Map(keyValidTo -> 1), limit = tooMany)
           .resultList()
           .map(_.token)
-          .toSet -- replacedToken.map(hashToken)
+          .toSet
         tokensOfUser(userId)
           .filter(
             token => oldest.contains(hashToken(token))
@@ -278,12 +279,11 @@ object TokenCache extends LazyLogging {
     }
     else {
       cachedTokensOfUser(userId)
-        .filter(_._1 != newToken)
+        .filterNot(
+          entry => entry._1 == newToken || replacedToken.contains(entry._1)
+        )
         .sortBy(-_._2.sequence)
         .drop(max - 1)
-        .filterNot(
-          entry => replacedToken.contains(entry._1)
-        )
         .foreach(
           entry => forget(entry._1)
         )

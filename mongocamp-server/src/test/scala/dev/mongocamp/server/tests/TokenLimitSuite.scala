@@ -75,16 +75,23 @@ class TokenLimitSuite extends MongoCampBaseServerSuite {
     }
   }
 
-  test("a refreshed token counts too") {
-    withUsers("tokenLimitUser") {
-      withLimit(2) {
-        val old   = login("tokenLimitUser")
-        val used  = login("tokenLimitUser")
-        val fresh = tokenOf(send(Method.GET, "/auth/token/refresh", Some(used)))
-        assertEquals(isValid(old), false)
-        assertEquals(isValid(fresh), true)
+  List("true", "false").foreach {
+    cacheDb =>
+      test(s"the token that a refresh replaces does not count, AUTH_CACHE_DB=$cacheDb") {
+        withUsers("tokenLimitUser") {
+          withConfiguration("AUTH_CACHE_DB", cacheDb, "true") {
+            withLimit(2) {
+              val other = login("tokenLimitUser")
+              val used  = login("tokenLimitUser")
+              val fresh = tokenOf(send(Method.GET, "/auth/token/refresh", Some(used)))
+              assertEquals((isValid(other), isValid(fresh)), (true, true))
+              // a login is one more session
+              val next = login("tokenLimitUser")
+              assertEquals((isValid(fresh), isValid(next)), (true, true))
+            }
+          }
+        }
       }
-    }
   }
 
   List("true", "false").foreach {

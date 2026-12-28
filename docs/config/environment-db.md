@@ -15,7 +15,7 @@ The configurations can also change by using the configuration routes.
 | AUTH_SECRET            | Private Key for JWT                                                           |   random   |
 | AUTH_CACHE_DB          | Should the JWT cached to the DB to keep it after application restart.         |    true    |
 | AUTH_REVALIDATE_DURATION | With `AUTH_CACHE_DB`: how long an instance uses its copy of a token in the memory before it asks the database again. So long a token can live on that another instance ended. `0s` asks for every request. | 15s |
-| AUTH_TOKENS_MAX_PER_USER | How many tokens a user holds at most. A login or `/auth/token/refresh` over the limit ends the oldest token of the user. `0` is no limit. | 100 |
+| AUTH_TOKENS_MAX_PER_USER | How many tokens a user holds at most. A login or `/auth/token/refresh` over the limit ends the oldest token of the user, the token that a refresh replaces does not count. `0` is no limit. | 100 |
 | AUTH_EXPIRING_DURATION | Lifetime of generated JWT                                                     |     6h     |
 | AUTH_SESSION_MAX_DURATION | How long a login lasts, however often its JWT is refreshed. Then `/auth/token/refresh` answers `401`. `0s` is no limit. | 30d |
 | AUTH_REFRESH_GRACE_DURATION | How long a JWT stays valid after it was replaced by `/auth/token/refresh`      |    60s     |
