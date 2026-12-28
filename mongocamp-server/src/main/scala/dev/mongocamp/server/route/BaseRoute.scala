@@ -23,9 +23,6 @@ import sttp.tapir.model.UsernamePassword
 
 abstract class BaseRoute extends TapirSchema with SchemaDerivation {
 
-  implicit def convertErrorResponseToResult(error: (StatusCode, ErrorDescription)): (StatusCode, ErrorDescription, ErrorDescription) =
-    (error._1, error._2, error._2)
-
   /** `disabled` is only answered for a disabled user. */
   implicit protected val userProfileEncoder: Encoder[UserProfile] = {
     implicit val grantEncoder: Encoder[Grant] = deriveEncoder[Grant]

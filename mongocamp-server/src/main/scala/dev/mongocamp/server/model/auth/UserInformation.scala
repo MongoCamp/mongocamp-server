@@ -19,10 +19,6 @@ case class UserInformation(userId: String, password: String, apiKey: Option[Stri
     */
   def resolvePermissions: UserPermissions = UserPermissions(getRoles)
 
-  def getGrants: List[Grant] = resolvePermissions.grants
-
-  def getCollectionGrants: List[Grant] = resolvePermissions.collectionGrants
-
   def permissionsFor(collection: String): CollectionPermission = resolvePermissions.permissionsFor(collection)
 
   /** Every given collection the user may use in some way, with the resolved rights. */
@@ -33,8 +29,6 @@ case class UserInformation(userId: String, password: String, apiKey: Option[Stri
   def canWrite(collection: String): Boolean = resolvePermissions.canWrite(collection)
 
   def canAdministrate(collection: String): Boolean = resolvePermissions.canAdministrate(collection)
-
-  def getBucketGrants: List[Grant] = resolvePermissions.bucketGrants
 
   def isAdmin: Boolean = resolvePermissions.isAdmin
 

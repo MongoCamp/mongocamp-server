@@ -5,10 +5,6 @@ import dev.mongocamp.server.service.reflection.ClassGraphService
 object ReflectionService {
   private val reflectionService = new ClassGraphService()
 
-  def scanClassPath(): Unit = {
-    reflectionService.scanClassPath()
-  }
-
   def instancesForType[T <: Any](clazz: Class[T]): List[T] = {
     reflectionService.instancesForType(clazz)
   }
@@ -27,10 +23,6 @@ object ReflectionService {
 
   def registerClassLoaders(classLoader: ClassLoader): Unit = {
     reflectionService.registerClassLoaders(classLoader)
-  }
-
-  def getClassListByInterfaceName(className: String): List[Class[?]] = {
-    reflectionService.getClassListByInterfaceName(className)
   }
 
   def getClassByName(className: String): Class[?] = {

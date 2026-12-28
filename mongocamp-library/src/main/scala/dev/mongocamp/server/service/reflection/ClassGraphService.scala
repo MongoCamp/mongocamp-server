@@ -88,20 +88,11 @@ class ClassGraphService extends LazyLogging {
     )
   )
 
-  def getClassListByInterfaceName(className: String): List[Class[?]] = {
-    getClassIndex().subTypesOf(className).asScala.toList.map(loadClass)
-  }
-
   def getClassByName(className: String): Class[?] = {
     if (!getClassIndex().contains(className)) {
       throw new ClassNotFoundException(className)
     }
     loadClass(className)
-  }
-
-  def getClassesForPackage[T <: Any](packageName: String): List[Class[? <: T]] = {
-    val classNames = getClassIndex().classNames().asScala.toList.filter(_.split('.').dropRight(1).mkString(".").startsWith(packageName))
-    classNames.map(loadClass(_).asInstanceOf[Class[? <: T]])
   }
 
   // ClassGraph only reads the class files, the classes are loaded with the first class loader that knows them

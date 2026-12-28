@@ -105,6 +105,8 @@ See [Lucene filters](/guide/api-behaviour#lucene-filters).
 | `AUTH_APIKEYLENGTH` has to be 16 to 1024, `AUTH_EXPIRING_DURATION` a finite time, `IMPORT_MAX_BYTES` and `FILE_UPLOAD_MAX_BYTES` not negative. The server does not start with another value in the environment | Correct the variable |
 | A redirect of `PLUGINS_URLS` is only followed to `https`, `HTTP_CLIENT_HEADERS` are only sent to the host they are configured for | Add the headers for the second host if it needs them |
 | A variable with a wrong number, time or list (it has to be JSON, `["a", "b"]`) stops the start, 1.x used `0` or an empty list | The message names the variable |
+| A plugin that registers an optional setting (`Option[Boolean]`) with a text as its value gets an error, 1.x stored it as `Option[String]` | Register the value in its type |
+| Functions that the server did not use are gone: `ReflectionService.scanClassPath` and `getClassListByInterfaceName`, `ClassGraphService.getClassListByInterfaceName` and `getClassesForPackage`, `SystemFileService.readJson`, `UserInformation.getGrants`, `getCollectionGrants` and `getBucketGrants`, `MongoPaginatedAggregation.countResult`, `BaseRoute.convertErrorResponseToResult` | `ReflectionService.getSubClassesList`, `UserInformation.resolvePermissions` |
 
 ## Schema of a collection
 

@@ -11,10 +11,4 @@ object SystemFileService extends CirceSchema {
     decoded.getOrElse(List())
   }
 
-  def readJson(fileName: String): Map[String, Any] = {
-    val fileContent = Resource.asString(fileName).getOrElse("{}")
-    val decoded     = decode[Map[String, Any]](fileContent)
-    decoded.getOrElse(Map())
-  }
-
 }
