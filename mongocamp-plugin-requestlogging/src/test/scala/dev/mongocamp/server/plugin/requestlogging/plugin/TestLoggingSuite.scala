@@ -4,6 +4,7 @@ import dev.mongocamp.driver.mongodb._
 import dev.mongocamp.server.database.MongoDatabase
 import dev.mongocamp.server.database.TestAdditions
 import dev.mongocamp.server.event.http.HttpRequestCompletedEvent
+import dev.mongocamp.server.event.EventSystem
 import dev.mongocamp.server.plugin.requestlogging.client.api.TestEndpointApi
 import dev.mongocamp.server.plugin.requestlogging.database.RequestLoggingDatabase
 import dev.mongocamp.server.plugin.requestlogging.listener.RequestLoggingActor
@@ -62,7 +63,12 @@ class TestLoggingSuite extends MongoCampBaseServerSuite {
 
   private def withActor(test: ActorRef => Unit): Unit = {
     val system = ActorSystem("requestLogTest")
-    try test(system.actorOf(Props(new RequestLoggingActor())))
+    try {
+      val actor = system.actorOf(Props(new RequestLoggingActor()))
+      test(actor)
+      // as at the end of the server
+      EventSystem.finish(List(actor), 20.seconds)
+    }
     finally Await.result(system.terminate(), 20.seconds)
   }
 
