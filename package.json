@@ -29,7 +29,7 @@
     "node" : ">=22.12.0"
   },
   "devDependencies" : {
-    "@openapitools/openapi-generator-cli" : "^2.44.1",
+    "@openapitools/openapi-generator-cli" : "^2.45.0",
     "vitepress" : "2.0.0-alpha.21"
   }
 }
