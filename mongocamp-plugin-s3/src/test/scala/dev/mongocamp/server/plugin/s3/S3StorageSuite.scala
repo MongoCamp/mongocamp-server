@@ -166,7 +166,8 @@ class S3StorageSuite extends munit.FunSuite {
     val chunk = 64 * 1024
     assertEquals(endOfDownload(100000, None), "close")
     assertEquals(endOfDownload(2 * chunk, None), "close")
-    assertEquals(endOfDownload(5 * chunk, Some(1)), "abort")
+    // more than the stream reads in advance (16 chunks), otherwise it can be at its end before the reader stops
+    assertEquals(endOfDownload(100 * chunk, Some(1)), "abort")
   }
 
   test("a folder without files is cleared without a request to delete") {
