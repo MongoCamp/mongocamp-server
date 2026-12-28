@@ -80,8 +80,10 @@ class PasswordHashingSuite extends MongoCampBaseServerSuite {
       assertEquals(loginStatus("other"), 401)
       assertEquals(storedPassword, sha256("password-1"))
       assertEquals(loginStatus("password-1"), 200)
-      assert(storedPassword.startsWith("scrypt$"), storedPassword)
+      val upgraded = storedPassword
+      assert(upgraded.startsWith("scrypt$"), upgraded)
       assertEquals(loginStatus("password-1"), 200)
+      assertEquals(storedPassword, upgraded, "replaced again")
       assertEquals(stored.getString("displayName"), "kept")
     }
   }

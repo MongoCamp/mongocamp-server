@@ -111,7 +111,59 @@ class SecretHashSuite extends munit.FunSuite {
         }.distinct,
         List(false)
       )
+      // a check that was refused has no result, it must not be remembered as one
+      results.zipWithIndex
+        .collect {
+          case (Failure(_), index) => index + 1
+        }
+        .take(3)
+        .foreach(
+          i => assert(!SecretHash.verifyPassword(s"wrong-$i", hash), s"wrong-$i")
+        )
     }
     finally pool.shutdown()
+  }
+
+  // the best of some runs: a busy computer only makes them slower
+  private def fastestMillis(runs: Int)(action: Int => Any): Double = (1 to runs).map {
+    run =>
+      val start = System.nanoTime()
+      action(run)
+      (System.nanoTime() - start) / 1e6
+  }.min
+
+  test("a wrong password takes as long for an older hash as for a user that does not exist, the right one is not delayed") {
+    SecretHash.verifyNothing(password)
+    val nothing = fastestMillis(3)(
+      _ => SecretHash.verifyNothing(password)
+    )
+    // the calculation of the weak hash itself takes less than a tenth
+    List("sha256" -> SecretHash.sha256(password), "weak scrypt" -> stored(1024, 8, 1)).foreach {
+      (name, hash) =>
+        val wrong = fastestMillis(3)(
+          run => assert(!SecretHash.verifyPassword(s"wrong-$run", hash))
+        )
+        assert(wrong > nothing * 0.5, s"$name: $wrong ms for a wrong password, $nothing ms without a user")
+        val right = fastestMillis(3)(
+          _ => assert(SecretHash.verifyPassword(password, hash))
+        )
+        assert(right < nothing * 0.5, s"$name: $right ms for the right password, $nothing ms without a user")
+    }
+  }
+
+  test("the right password is only calculated once, a wrong one every time") {
+    val hash = SecretHash.hashPassword(password)
+    assert(SecretHash.verifyPassword(password, hash))
+    val nothing = fastestMillis(3)(
+      _ => SecretHash.verifyNothing(password)
+    )
+    val right = fastestMillis(3)(
+      _ => assert(SecretHash.verifyPassword(password, hash))
+    )
+    val wrong = fastestMillis(3)(
+      _ => assert(!SecretHash.verifyPassword("wrong", hash))
+    )
+    assert(right < nothing * 0.5, s"$right ms, $nothing ms for a calculation")
+    assert(wrong > nothing * 0.5, s"$wrong ms, $nothing ms for a calculation")
   }
 }
