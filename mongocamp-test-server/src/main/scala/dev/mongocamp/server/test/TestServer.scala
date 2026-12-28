@@ -84,8 +84,13 @@ object TestServer extends LazyLogging {
   def ignoreRunningInstanceAndReset(): Unit = _serverRunning = false
 
   def serverBaseUrl: String = {
-    externalServerUrl.getOrElse("http://%s:%s".format(server.interface, server.port))
-//    "http://localhost:8080"
+    externalServerUrl.getOrElse(urlOf(server.interface, server.port))
+  }
+
+  /** `0.0.0.0` is where a server listens on all addresses, not every system lets a client connect to it. */
+  private[test] def urlOf(interface: String, port: Int): String = {
+    val host = if (interface == "0.0.0.0") "127.0.0.1" else interface
+    s"http://$host:$port"
   }
 
   def setPort(): Unit = {
