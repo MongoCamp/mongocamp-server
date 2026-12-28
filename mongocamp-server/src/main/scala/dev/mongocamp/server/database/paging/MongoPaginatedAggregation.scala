@@ -107,15 +107,4 @@ case class MongoPaginatedAggregation[A <: Any](dao: MongoDAO[A], allowDiskUse: B
     PaginationResult(documents, PaginationInfo(count, rows, page))
   }
 
-  def countResult: Long = {
-    val listOfMetaData: List[Bson] = List(Map("$count" -> AggregationKeyMetaDataTotal))
-    val listOfPaging: List[Bson]   = List(Map("$skip" -> 0), Map("$limit" -> 1))
-
-    val pipeline = aggregationPipeline ++ List(
-      Aggregates.facet(new Facet(AggregationKeyMetaData, listOfMetaData.asJava), new Facet(AggregationKeyData, listOfPaging.asJava))
-    )
-    val dbResponse = aggregate(pipeline)
-    totalCount(dbResponse)
-  }
-
 }

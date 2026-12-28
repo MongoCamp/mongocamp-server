@@ -55,13 +55,8 @@ object JobRoutes extends BaseRoute with RoutesPlugin {
 
   def registerJob(auth: UserInformation, jobConfig: JobConfig): Future[Either[(StatusCode, ErrorDescription, ErrorDescription), Option[JobInformation]]] = {
     handle {
-      val added = JobPlugin.addJob(jobConfig, Some(auth))
-      if (added) {
-        Some(JobPlugin.convertToJobInformation(jobConfig))
-      }
-      else {
-        None
-      }
+      JobPlugin.addJob(jobConfig, Some(auth))
+      Some(JobPlugin.convertToJobInformation(jobConfig))
     }
   }
 
@@ -90,13 +85,8 @@ object JobRoutes extends BaseRoute with RoutesPlugin {
   ): Future[Either[(StatusCode, ErrorDescription, ErrorDescription), Option[JobInformation]]] = {
     handle {
       val jobConfig = parameter._3
-      val updated   = JobPlugin.updateJob(auth, parameter._1, parameter._2, jobConfig)
-      if (updated) {
-        Some(JobPlugin.convertToJobInformation(jobConfig))
-      }
-      else {
-        None
-      }
+      JobPlugin.updateJob(auth, parameter._1, parameter._2, jobConfig)
+      Some(JobPlugin.convertToJobInformation(jobConfig))
     }
   }
 

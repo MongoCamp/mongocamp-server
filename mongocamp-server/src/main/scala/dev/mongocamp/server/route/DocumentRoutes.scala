@@ -336,14 +336,7 @@ object DocumentRoutes extends CollectionBaseRoute with RoutesPlugin {
       val oldValues          = dao.find(filter).resultList()
       val result             = dao.replaceOne(filter, documentFromScalaMap(convertFields(documentMap))).result()
       if (result.getMatchedCount == 0) throw ExistingResourceService.documentNotFound
-      val maybeValue: Option[String] = if (result.getModifiedCount == 1 && result.getUpsertedId == null) {
-        Some(idToString(originalDocumentId))
-      }
-      else {
-        Option(result.getUpsertedId).map(
-          value => idToString(value)
-        )
-      }
+      val maybeValue     = Option.when(result.getModifiedCount == 1)(idToString(originalDocumentId))
       val updateResponse = UpdateResponse(result.wasAcknowledged(), maybeValue.toList, result.getModifiedCount, result.getMatchedCount)
       EventSystem.publish(
         UpdateDocumentEvent(
@@ -385,14 +378,7 @@ object DocumentRoutes extends CollectionBaseRoute with RoutesPlugin {
       val oldValues = dao.find(filter).resultList()
       val result    = dao.updateOne(filter, documentFromScalaMap(operations)).result()
       if (result.getMatchedCount == 0) throw ExistingResourceService.documentNotFound
-      val maybeValue: Option[String] = if (result.getModifiedCount == 1 && result.getUpsertedId == null) {
-        Some(idToString(originalDocumentId))
-      }
-      else {
-        Option(result.getUpsertedId).map(
-          value => idToString(value)
-        )
-      }
+      val maybeValue = Option.when(result.getModifiedCount == 1)(idToString(originalDocumentId))
 
       val updateResponse = UpdateResponse(result.wasAcknowledged(), maybeValue.toList, result.getModifiedCount, result.getMatchedCount)
       EventSystem.publish(
