@@ -76,11 +76,13 @@ object PagingCursor {
 
   def apply(sort: org.bson.BsonDocument): PagingCursor = {
     val fields = sort.asScala.toList.map {
-      case (field, direction) if direction.isNumber && !field.startsWith("$") => field -> (if (direction.asNumber().doubleValue() < 0) -1 else 1)
+      case (field, direction) if isDirection(direction) && !field.startsWith("$") => field -> direction.asNumber().intValue()
       case (field, _) => throw MongoCampException.badRequestException(s"a list with the parameter after can only be sorted by 1 or -1, not by $field")
     }
     PagingCursor(if (fields.exists(_._1 == "_id")) fields else fields :+ ("_id" -> 1))
   }
+
+  private def isDirection(value: BsonValue): Boolean = value.isNumber && Set(1.0, -1.0).contains(value.asNumber().doubleValue())
 
   /** Null and missing come before every other value. */
   private def behind(field: String, direction: Int, value: BsonValue): Option[BsonDocument] = {

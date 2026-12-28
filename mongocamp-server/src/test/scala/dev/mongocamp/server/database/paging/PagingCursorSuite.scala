@@ -19,4 +19,11 @@ class PagingCursorSuite extends munit.FunSuite {
     assertEquals(intercept[MongoCampException](token(longest.get + 1)).statusCode.code, 400)
   }
 
+  test("only 1 and -1 are directions") {
+    def cursorOf(direction: String) = PagingCursor(org.bson.BsonDocument.parse(s"{a: $direction}"))
+    assertEquals(List("1", "-1", "1.0", "{$numberLong: '-1'}").map(cursorOf(_).fields.head), List("a" -> 1, "a" -> -1, "a" -> 1, "a" -> -1))
+    List("0", "5", "-2", "0.5", "NaN", "'1'").foreach(
+      direction => assertEquals(intercept[MongoCampException](cursorOf(direction)).statusCode.code, 400, direction)
+    )
+  }
 }
