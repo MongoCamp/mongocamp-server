@@ -94,14 +94,24 @@ private[service] object ConfigurationTypeConverter {
       }
     }
 
-    if (configType.equalsIgnoreCase(typed.configType) || isIntType(configType)) {
+    def invalidValue = throw MongoCampException(s"the value of $configKey is not valid, it has to be a $configType", StatusCode.PreconditionFailed)
+
+    // a text that is no value of the type
+    if (value.isDefined && typed.value.isEmpty) {
+      invalidValue
+    }
+    else if (configType.equalsIgnoreCase(typed.configType) || isIntType(configType)) {
       validatedConfiguration
     }
-    else if (mentions(configType, "Option") || mentions(configType, typed.configType)) {
+    else if (mentions(configType, "Option")) {
+      val configuration = asOption(validatedConfiguration)
+      if (configuration.configType.equalsIgnoreCase(configType)) configuration else invalidValue
+    }
+    else if (mentions(configType, typed.configType)) {
       asOption(validatedConfiguration)
     }
     else {
-      throw MongoCampException(s"invalid configuration value ${typed.value} for type $configType", StatusCode.PreconditionFailed)
+      invalidValue
     }
   }
 
@@ -171,7 +181,7 @@ private[service] object ConfigurationTypeConverter {
   private def optionType(configType: String, option: Option[?]): TypedValue = {
     def keep(detectedType: String) = TypedValue(detectedType, Some(option))
 
-    option.fold(keep(MongoCampConfiguration.confTypeStringOption)) {
+    option.fold(keep(OptionTypes.keys.find(_.equalsIgnoreCase(configType)).getOrElse(MongoCampConfiguration.confTypeStringOption))) {
       case _: String =>
         var typed = keep(MongoCampConfiguration.confTypeStringOption)
         if (isLongType(configType)) typed = TypedValue(MongoCampConfiguration.confTypeLongOption, Some(option.map(_.toString.toLong)))
