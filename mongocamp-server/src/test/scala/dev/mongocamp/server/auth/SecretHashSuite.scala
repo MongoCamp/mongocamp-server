@@ -85,7 +85,8 @@ class SecretHashSuite extends munit.FunSuite {
   }
 
   test("too many calculations at the same time are refused, not queued without end") {
-    val hash = stored(1024, 8, 8)
+    // a current hash: for an older one the calculation that only hides the answer time can be the refused one
+    val hash = SecretHash.hashPassword(password)
     // more than can calculate and wait (200), but only a few more: other suites must not be refused for long
     val threads                       = Runtime.getRuntime.availableProcessors() + 250
     val pool                          = Executors.newFixedThreadPool(threads)
@@ -120,6 +121,27 @@ class SecretHashSuite extends munit.FunSuite {
         .foreach(
           i => assert(!SecretHash.verifyPassword(s"wrong-$i", hash), s"wrong-$i")
         )
+    }
+    finally pool.shutdown()
+  }
+
+  test("requests with the same password at the same time share one calculation") {
+    val hash = SecretHash.hashPassword(password)
+    // more than may wait for a calculation, so that some would be refused if each one calculated
+    val threads                       = Runtime.getRuntime.availableProcessors() + 250
+    val pool                          = Executors.newFixedThreadPool(threads)
+    implicit val ec: ExecutionContext = ExecutionContext.fromExecutor(pool)
+    try {
+      val start = new CountDownLatch(1)
+      val checks = (1 to threads).toList.map(
+        _ =>
+          Future {
+            start.await()
+            Try(SecretHash.verifyPassword(password, hash))
+          }
+      )
+      start.countDown()
+      assertEquals(Await.result(Future.sequence(checks), 60.seconds).distinct, List(Success(true)))
     }
     finally pool.shutdown()
   }
