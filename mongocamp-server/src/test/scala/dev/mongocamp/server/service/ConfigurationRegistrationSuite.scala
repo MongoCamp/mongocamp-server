@@ -247,4 +247,51 @@ class ConfigurationRegistrationSuite extends MongoCampBaseServerSuite {
     }
     finally remove(key)
   }
+
+  test("a text is no value of an optional setting of another type") {
+    val key = uniqueKey
+    try {
+      List("Option[Boolean]", "Option[Long]", "Option[Double]", "Option[Duration]").foreach(
+        configType => {
+          intercept[MongoCampException](ConfigurationService.registerConfig(key, configType, Some("text")))
+          assertEquals(ConfigurationService.getConfig(key), None, configType)
+        }
+      )
+      intercept[MongoCampException](ConfigurationService.registerConfig(key, "Option[Boolean]", Some(Some("true"))))
+    }
+    finally remove(key)
+  }
+
+  test("an optional setting without a value keeps its type") {
+    List("Option[String]", "Option[Boolean]", "Option[Long]", "Option[Double]", "Option[Duration]").foreach {
+      configType =>
+        val key = uniqueKey
+        try {
+          ConfigurationService.registerConfig(key, configType, Some(None))
+          assertEquals(ConfigurationService.getConfig(key).map(_.configType), Some(configType))
+        }
+        finally remove(key)
+    }
+  }
+
+  test("a setting of the start takes the environment variable in its type, a wrong one stops the start") {
+    def read(configType: String, text: String): Any = {
+      val key = uniqueKey
+      try
+        withEnv(key, text) {
+          ConfigurationService.registerNonPersistentConfig(key, configType)
+          ConfigurationService.getConfigValue[Any](key)
+        }
+      finally ConfigurationRegistry.nonPersistentConfigs.remove(key)
+    }
+    assertEquals(read("Long", "42"), 42L: Any)
+    assertEquals(read("Double", "1.5"), 1.5: Any)
+    assertEquals(read("Duration", "15 seconds"), 15.seconds: Any)
+    assertEquals(read("Option[Long]", "42"), Some(42L): Any)
+    assertEquals(read("Option[String]", "a"), Some("a"): Any)
+    assertEquals(read("List[String]", """["a", "b"]"""), List("a", "b"): Any)
+    List("Long", "Double", "Duration", "Option[Long]", "Option[Double]", "Option[Duration]", "List[Long]").foreach(
+      configType => assert(intercept[MongoCampException](read(configType, "wrong")).getMessage.contains("is not valid"), configType)
+    )
+  }
 }
