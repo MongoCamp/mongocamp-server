@@ -31,13 +31,17 @@ object ClientAddress extends LazyLogging {
     val forwardedFor   = request.headers("X-Forwarded-For").toList
     val trustedCount   = ConfigurationService.getConfigValue[Long](DefaultConfigurations.ConfigKeyRateLimitTrustedProxyCount)
     val trustedProxies = ConfigurationService.getConfigValue[List[String]](DefaultConfigurations.ConfigKeyRateLimitTrustedProxies)
-    if (forwardedFor.nonEmpty && trustedCount <= 0 && trustedProxies.isEmpty && warned.compareAndSet(false, true)) {
+    if (isUnknownProxy(forwardedFor, trustedCount, trustedProxies) && warned.compareAndSet(false, true)) {
       logger.warn(
         s"a request has the header X-Forwarded-For. If the server is behind a proxy, all clients share its address and its limit for failed logins: set ${DefaultConfigurations.ConfigKeyRateLimitTrustedProxyCount}"
       )
     }
     of(connection, forwardedFor, trustedCount, trustedProxies)
   }
+
+  /** The request seems to come through a proxy, but none is configured. */
+  private[server] def isUnknownProxy(forwardedFor: List[String], trustedProxyCount: Long, trustedProxies: List[String]): Boolean =
+    forwardedFor.nonEmpty && trustedProxyCount <= 0 && trustedProxies.isEmpty
 
   def of(connection: Option[String], forwardedFor: List[String], trustedProxyCount: Long, trustedProxies: List[String]): String = {
     val entries = forwardedFor

@@ -76,4 +76,12 @@ class LoginCounterSuite extends munit.FunSuite {
     assertEquals(client(1, "1.1.1.1, unknown"), "10.42.0.7")
     assertEquals(client(1, "1.1.1.1,"), "10.42.0.7")
   }
+
+  test("a forwarded request without a configured proxy is noticed") {
+    val forwarded = List("1.1.1.1")
+    assert(ClientAddress.isUnknownProxy(forwarded, 0, Nil))
+    assert(!ClientAddress.isUnknownProxy(Nil, 0, Nil))
+    assert(!ClientAddress.isUnknownProxy(forwarded, 1, Nil))
+    assert(!ClientAddress.isUnknownProxy(forwarded, 0, List("10.0.0.1")))
+  }
 }
