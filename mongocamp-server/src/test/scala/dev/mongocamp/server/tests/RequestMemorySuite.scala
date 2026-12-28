@@ -205,11 +205,35 @@ class RequestMemorySuite extends MongoCampBaseServerSuite {
         assertFree(RequestMemory.bodies)
         assertFree(RequestMemory.objects)
       }
+  }
 
-      test(s"a body $name of more than 8 MB is refused as before") {
-        assertEquals(result(insert(publisher(json(9000000)))).statusCode(), 413)
-        assertFree(RequestMemory.bodies)
-      }
+  // The server refuses the body while it is sent and closes the connection. A client that still writes can get a broken pipe instead of the answer, so nothing
+  // is sent here after the byte that is too much.
+  private def statusOfUnfinished(lengthHeader: String, body: Iterator[Array[Byte]]): String = {
+    val uri    = URI.create(TestServer.serverBaseUrl)
+    val socket = new Socket(uri.getHost, uri.getPort)
+    try {
+      socket.setSoTimeout(20000)
+      val out = socket.getOutputStream
+      out.write(
+        s"PUT /mongodb/collections/$collection-bodies/documents HTTP/1.1\r\nHost: localhost\r\nAuthorization: Bearer $adminBearerToken\r\nContent-Type: application/json\r\n$lengthHeader\r\n\r\n".getBytes
+      )
+      body.foreach(out.write)
+      out.flush()
+      new String(socket.getInputStream.readNBytes(12))
+    }
+    finally socket.close()
+  }
+
+  test("a body with a length of more than 8 MB is refused before it is sent") {
+    assertEquals(statusOfUnfinished(s"Content-Length: ${8 * 1024 * 1024 + 1}", Iterator.empty), "HTTP/1.1 413")
+    assertFree(RequestMemory.bodies)
+  }
+
+  test("a body without a length is refused as soon as it has more than 8 MB") {
+    val chunk = ("10000\r\n" + "x" * 65536 + "\r\n").getBytes
+    assertEquals(statusOfUnfinished("Transfer-Encoding: chunked", Iterator.fill(8 * 16 + 1)(chunk)), "HTTP/1.1 413")
+    assertFree(RequestMemory.bodies)
   }
 
   test("a large body of a client without rights takes no memory") {
