@@ -8,6 +8,7 @@ import dev.mongocamp.server.event.server.ServerStartedEvent
 import dev.mongocamp.server.event.EventSystem
 import dev.mongocamp.server.file.FileTransfers
 import dev.mongocamp.server.file.RequestMemory
+import dev.mongocamp.server.model.SystemInfo
 import dev.mongocamp.server.plugin.ServerPlugin
 import dev.mongocamp.server.route.docs.ApiDocsRoutes
 import dev.mongocamp.server.service.ConfigurationService
@@ -69,7 +70,7 @@ private[server] trait ServerLifecycle extends RestServer {
           }
           AuthHolder.handler
           logger.warn("init server with interface: %s at port: %s".format(interface, port))
-          logMongoDbVersion()
+          logMongoDbVersion(MongoDbInfoService.systemInfo())
           if (ApiDocsRoutes.isSwaggerEnabled) {
             logger.warn("For Swagger go to: http://%s:%s/docs".format(interface, port))
           }
@@ -83,9 +84,9 @@ private[server] trait ServerLifecycle extends RestServer {
   private def idleTimeout(configured: Duration): Duration = configured.max(FileTransfers.longestWait + 1.minute)
 
   /** The version of the database in the log, a warning for a version that is not supported. A database that does not answer never stops the start. */
-  private def logMongoDbVersion(): Unit =
+  private[server] def logMongoDbVersion(systemInfo: => SystemInfo): Unit =
     try {
-      val info = MongoDbInfoService.systemInfo()
+      val info = systemInfo
       logger.info("MongoDB %s".format(info.mongoDbVersion))
       MongoDbInfoService
         .unsupportedVersionWarning(info)
@@ -102,25 +103,23 @@ private[server] trait ServerLifecycle extends RestServer {
     val serverPluginsToActivate = serverPlugins.filterNot(
       plugin => ConfigurationService.getConfigValue[List[String]](DefaultConfigurations.ConfigKeyPluginsIgnored).contains(plugin.getClass.getName)
     )
-    serverPluginsToActivate
-      .map(
-        plugin => {
-          val thread      = Thread.currentThread()
-          val classLoader = thread.getContextClassLoader
-          // the libraries of a plugin of the plugins directory find their reference.conf only with its class loader
-          thread.setContextClassLoader(plugin.getClass.getClassLoader)
-          try plugin.activate()
-          catch {
-            // a missing plugin can be a missing protection, so the server does not start without it
-            case e: Throwable =>
-              logger.error(s"the plugin ${plugin.getClass.getName} could not be activated, PLUGINS_IGNORED starts the server without it", e)
-              throw e
-          }
-          finally thread.setContextClassLoader(classLoader)
-          EventSystem.publish(PluginLoadedEvent(plugin.getClass.getName, "ServerPlugin"))
-          plugin
-        }
-      )
+    serverPluginsToActivate.foreach(activate)
+  }
+
+  private[server] def activate(plugin: ServerPlugin): Unit = {
+    val thread      = Thread.currentThread()
+    val classLoader = thread.getContextClassLoader
+    // the libraries of a plugin of the plugins directory find their reference.conf only with its class loader
+    thread.setContextClassLoader(plugin.getClass.getClassLoader)
+    try plugin.activate()
+    catch {
+      // a missing plugin can be a missing protection, so the server does not start without it
+      case e: Throwable =>
+        logger.error(s"the plugin ${plugin.getClass.getName} could not be activated, PLUGINS_IGNORED starts the server without it", e)
+        throw e
+    }
+    finally thread.setContextClassLoader(classLoader)
+    EventSystem.publish(PluginLoadedEvent(plugin.getClass.getName, "ServerPlugin"))
   }
 
   private def doBeforeServerStartUp(): Unit = {
@@ -128,15 +127,18 @@ private[server] trait ServerLifecycle extends RestServer {
   }
 
   private def doAfterServerStartUp(): Unit = {
-    afterServerStartCallBacks.foreach(
-      f =>
-        // the others have to run too
-        try f()
-        catch {
-          case NonFatal(e) => logger.error(s"a callback after the start failed: ${e.getMessage}", e)
-        }
-    )
+    runAll(afterServerStartCallBacks) {
+      case NonFatal(e) => logger.error(s"a callback after the start failed: ${e.getMessage}", e)
+    }
   }
+
+  /** A callback that fails does not stop the ones after it. */
+  private[server] def runAll(callBacks: Iterable[() => Unit])(failed: PartialFunction[Throwable, Unit]): Unit =
+    callBacks.foreach(
+      callBack =>
+        try callBack()
+        catch failed
+    )
 
   def registerAfterStartCallBack(f: () => Unit): Unit = {
     afterServerStartCallBacks.addOne(f)
@@ -154,14 +156,9 @@ private[server] trait ServerLifecycle extends RestServer {
       // first of all: a running request still needs the event system and the request log
       runningRequests.finish(() => binding, MaxWaitForRequests)
       // the last one first: the event system was the first to start and is used by the others
-      serverShutdownCallBacks.reverse.foreach(
-        f =>
-          // the others have to run too
-          try f()
-          catch {
-            case e: Throwable => logger.warn(s"a shutdown callback failed: ${e.getMessage}", e)
-          }
-      )
+      runAll(serverShutdownCallBacks.reverse) {
+        case e: Throwable => logger.warn(s"a shutdown callback failed: ${e.getMessage}", e)
+      }
       ActorHandler.requestActorSystem.terminate()
       actorSystem.terminate()
     }
