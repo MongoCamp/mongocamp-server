@@ -10,11 +10,13 @@ import org.apache.pekko.actor.ActorRef
 import org.apache.pekko.actor.ActorSystem
 import org.apache.pekko.actor.Props
 import org.apache.pekko.event.Logging
+import org.apache.pekko.pattern.gracefulStop
 import org.jgroups.Address
 import org.jgroups.BytesMessage
 import org.jgroups.JChannel
 import org.jgroups.Message
 import scala.concurrent.duration.DurationInt
+import scala.concurrent.duration.FiniteDuration
 import scala.concurrent.Await
 import scala.jdk.CollectionConverters._
 import scala.util.Failure
@@ -25,6 +27,8 @@ object EventSystem extends LazyLogging {
 
   // read by the threads of the channel while plugins subscribe
   private lazy val listeners = new CopyOnWriteArrayList[(ActorRef, Class[? <: Event])]()
+
+  private lazy val startedActors = new CopyOnWriteArrayList[ActorRef]()
 
   private val channel: JChannel = {
     val channel = ClusterChannel.create(ClusterChannel.serverConfig())
@@ -51,10 +55,19 @@ object EventSystem extends LazyLogging {
   }
 
   private[server] def shutdown(): Unit = {
+    // before the channel is closed: the actors ask it whether this instance is the coordinator
+    finish(startedActors.asScala.toList, 10.seconds)
     // leaves the cluster too
     channel.close()
-    // the actors write what they still hold when they are stopped
-    Try { Await.ready(eventBusActorSystem.terminate(), 10.seconds) }
+    Try { Await.ready(eventBusActorSystem.terminate(), 1.second) }
+  }
+
+  /** Ends the actors after the events they already have: the end of an actor system would drop the ones that wait. */
+  private[server] def finish(actors: List[ActorRef], wait: FiniteDuration): Unit = {
+    val ended = actors.map(gracefulStop(_, wait))
+    ended.foreach(
+      end => Try { Await.ready(end, wait) }
+    )
   }
 
   private lazy val eventBusActorSystem: ActorSystem = {
@@ -96,7 +109,9 @@ object EventSystem extends LazyLogging {
   }
 
   def startActor(props: Props, name: String): ActorRef = {
-    eventBusActorSystem.actorOf(props, name)
+    val actor = eventBusActorSystem.actorOf(props, name)
+    startedActors.add(actor)
+    actor
   }
 
   def listOfMembers: List[Address] = {
