@@ -172,4 +172,38 @@ class RequestLoggingActorSuite extends MongoCampBaseServerSuite {
         }
     }
   }
+
+  private def stopDuringWrite(error: Throwable): (Database, () => Unit) = {
+    val database = new Database
+    val system   = ActorSystem(s"request-log-${UUID.randomUUID()}")
+    val actor = system.actorOf(Props(new RequestLoggingActor {
+      override protected def batchSize: Int                                                      = 2
+      override protected def insert(entries: Vector[DatabaseRequestLoggingElement]): Future[Any] = database.insert(entries)
+    }))
+    List("1", "2", "3").foreach(actor ! event(_))
+    val running = database.next()
+    assertEquals(running.ids, List("1", "2"))
+    actor ! PoisonPill
+    // the actor waits for the running write in postStop
+    Thread.sleep(300)
+    running.fail(error)
+    (database, () => Await.ready(system.terminate(), 15.seconds): Unit)
+  }
+
+  test("a write that fails while the actor stops is tried once more, before the later entries") {
+    val (database, end) = stopDuringWrite(new IllegalStateException("database is gone"))
+    val last            = database.next()
+    last.succeed()
+    end()
+    assertEquals(last.ids, List("1", "2", "3"))
+  }
+
+  test("entries that the database refused are not tried again while the actor stops") {
+    val refused = new MongoBulkWriteException(BulkWriteResult.unacknowledged(), java.util.List.of(), null, new ServerAddress(), java.util.Set.of[String]())
+    val (database, end) = stopDuringWrite(refused)
+    val last            = database.next()
+    last.succeed()
+    end()
+    assertEquals(last.ids, List("3"))
+  }
 }

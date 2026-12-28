@@ -28,7 +28,7 @@ private[plugin] class RequestLoggingActor extends Actor with Timers with LazyLog
   implicit private val ec: ExecutionContext = context.dispatcher
   private lazy val hostName                 = InetAddress.getLocalHost.toString
   private var entries                       = Vector[DatabaseRequestLoggingElement]()
-  private var writing                       = Option.empty[Future[Any]]
+  private var writing                       = Option.empty[(Vector[DatabaseRequestLoggingElement], Future[Any])]
   private var dropped                       = 0L
 
   timers.startTimerWithFixedDelay(Write, Write, WriteInterval)
@@ -92,7 +92,7 @@ private[plugin] class RequestLoggingActor extends Actor with Timers with LazyLog
       val (batch, rest) = entries.splitAt(batchSize)
       entries = rest
       val result = insert(batch)
-      writing = Some(result)
+      writing = Some((batch, result))
       result.onComplete(
         written => self ! Written(batch, written.failed.toOption)
       )
@@ -104,10 +104,16 @@ private[plugin] class RequestLoggingActor extends Actor with Timers with LazyLog
   protected def insert(batch: Vector[DatabaseRequestLoggingElement]): Future[Any] =
     RequestLoggingDatabase.requestLoggingDao.insertMany(batch, new InsertManyOptions().ordered(false)).toFuture()
 
-  // the server ends: wait for the running write too
+  // the server ends: wait for the running write too, and try it once more when it failed
   override def postStop(): Unit =
     try {
-      writing.foreach(Await.ready(_, 4.seconds))
+      writing.foreach {
+        case (batch, result) =>
+          Await.ready(result, 4.seconds).value.flatMap(_.failed.toOption).foreach {
+            case e: MongoBulkWriteException => logger.error(s"${e.getWriteErrors.size()} requests are not in the request log: ${e.getMessage}", e)
+            case _                          => entries = batch ++ entries
+          }
+      }
       if (entries.nonEmpty) {
         Await.result(insert(entries), 4.seconds)
       }
